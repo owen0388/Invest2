@@ -1,0 +1,47 @@
+# --- secrets ---
+.env
+.env.*
+!.env.example
+ServerInfo.txt
+key.txt
+*.key
+*.pem
+
+# --- python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- frontend ---
+frontend/node_modules/
+frontend/dist/
+frontend/.check/
+
+# --- data lake (regenerable, never commit) ---
+data/raw/*
+data/normalized/*
+data/research/*
+data/findings/*
+!data/raw/.gitkeep
+!data/normalized/.gitkeep
+!data/research/.gitkeep
+!data/findings/.gitkeep
+data/meta.db*
+data/.refresh.lock
+data/logs/
+*.parquet
+*.duckdb
+*.duckdb.wal
+*.log
+*.tmp
+
+# --- os / editor ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

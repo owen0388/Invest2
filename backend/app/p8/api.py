@@ -1,0 +1,584 @@
+"""P8 只读 API。
+
+所有接口只做 SELECT：DuckDB 以 in-memory 连接打开 parquet 视图，FastAPI 侧没有
+任何写库路径。每个响应都强制携带基准口径声明与免责文案，避免前端漏挂。
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pandas as pd
+from fastapi import APIRouter, HTTPException, Query
+
+from ..core.logging import get_logger
+from ..db.lake import layer_dir
+from . import discipline as dc
+from . import views
+
+logger = get_logger(__name__)
+
+router = APIRouter(prefix="/api", tags=["p8"])
+
+BOARD_SORT = {
+    "strength_pct", "trend20_pct", "trend60_pct", "breadth_pct", "crowding_pct",
+    "turn_pct", "valuation_pct", "ep_pct", "pool_rank", "weeks_in_pool", "board_name",
+}
+ETF_SORT = {
+    "ret20", "ret60", "dd20", "overlap", "amt20", "premium", "board_deviation",
+    "strength_pct", "etf_code",
+}
+STOCK_SORT = {
+    "ret20", "ret20_pct", "dd20", "pb_pct", "ep_pct", "amt_pct", "circ_mv",
+    "elastic_np_pct", "ts_code",
+}
+
+
+def _envelope(payload: dict[str, Any]) -> dict[str, Any]:
+    """统一信封：口径声明与免责文案不允许由前端自行决定是否展示。"""
+    payload.setdefault("benchmark_disclaimer", dc.BENCHMARK_DISCLAIMER)
+    payload.setdefault("disclaimer", dc.DISCLAIMER)
+    payload.setdefault("percentile_hint", dc.PERCENTILE_HINT)
+    return payload
+
+
+def _order(col: str, allowed: set[str], default: str) -> str:
+    if col not in allowed:
+        raise HTTPException(status_code=400, detail=f"不支持的排序字段: {col}")
+    return col
+
+
+
+
+def _market_state() -> dict[str, Any]:
+    """000985 的 60 日趋势（与 P5/P6 同一口径）。驾驶舱首页与元信息共用。"""
+    out: dict[str, Any] = {"state": "unknown", "trend60": None}
+    if not views.table_exists("v_index_daily"):
+        return out
+    idx = views.query(
+        "SELECT trade_date, close FROM v_index_daily WHERE ts_code = '000985.CSI' "
+        "ORDER BY trade_date DESC LIMIT 61"
+    )
+    if len(idx) < 61:
+        return out
+    idx = idx.sort_values("trade_date")
+    c0, c1 = float(idx["close"].iloc[0]), float(idx["close"].iloc[-1])
+    trend60 = c1 / c0 - 1.0
+    return {
+        "state": "trend_bull" if trend60 > 0 else "trend_bear",
+        "trend60": trend60,
+        "as_of": str(idx["trade_date"].iloc[-1]),
+    }
+
+
+# ---------------------------------------------------------------- meta
+@router.get("/meta/status")
+def meta_status() -> dict[str, Any]:
+    anchor = ""
+    latest_trend = ""
+    reasons: list[str] = []
+    tables: list[dict[str, Any]] = []
+
+    # 依赖表新鲜度（每张表只查一次，复用结果避免重复扫描 v_board_rank / v_board_trend）
+    spec = [
+        ("p8_board_rank", "v_board_rank", "research"),
+        ("p8_etf_rank", "v_etf_rank", "research"),
+        ("p8_stock_rank", "v_stock_rank", "research"),
+        ("board_trend", "v_board_trend", "research"),
+        ("composite", "v_composite", "findings"),
+    ]
+    today = pd.Timestamp.utcnow().normalize().tz_localize(None)
+    for label, view, layer in spec:
+        if not views.table_exists(view):
+            tables.append({"name": label, "layer": layer, "rows": 0, "last_date": None,
+                           "age_days": None, "stale": True, "reason": "表不存在"})
+            continue
+        row = views.query(f"SELECT max(trade_date) AS d, count(*) AS n FROM {view}")
+        last = str(row["d"].iloc[0]) if not row.empty and row["d"].iloc[0] is not None else None
+        if view == "v_board_rank" and last:
+            anchor = last
+        elif view == "v_board_trend" and last:
+            latest_trend = last
+        age = (today - pd.Timestamp(last)).days if last else None
+        stale = bool(age is None or age > 7)
+        tables.append({
+            "name": label, "layer": layer, "rows": int(row["n"].iloc[0]),
+            "last_date": last, "age_days": age, "stale": stale,
+            "reason": "" if not stale else "超过 7 个自然日未更新",
+        })
+        if stale:
+            reasons.append(f"{label} 数据停在 {last}（{age} 天前）")
+
+    if latest_trend and anchor and anchor != latest_trend:
+        reasons.insert(0, f"板块榜锚点 {anchor} 落后于行情最新日 {latest_trend}")
+
+    # 双口径差值监控
+    caliber: dict[str, Any] = {}
+    if views.table_exists("v_caliber_diff"):
+        cd = views.query(
+            "SELECT trade_date, diff_pp, abs_diff_pp, alert, over_streak, threshold_pp "
+            "FROM v_caliber_diff ORDER BY trade_date DESC LIMIT 1"
+        )
+        if not cd.empty:
+            r = cd.iloc[0]
+            caliber = {
+                "trade_date": str(r["trade_date"]),
+                "diff_pp": None if pd.isna(r["diff_pp"]) else float(r["diff_pp"]),
+                "abs_diff_pp": None if pd.isna(r["abs_diff_pp"]) else float(r["abs_diff_pp"]),
+                "threshold_pp": None if pd.isna(r["threshold_pp"]) else float(r["threshold_pp"]),
+                "alert": bool(r["alert"]) if not pd.isna(r["alert"]) else False,
+                "over_streak": int(r["over_streak"]) if not pd.isna(r["over_streak"]) else 0,
+            }
+
+    market = _market_state()
+
+    return _envelope({
+        "anchor_date": anchor or None,
+        "oos_label": dc.oos_label(anchor) if anchor else None,
+        "checked_at": pd.Timestamp.utcnow().isoformat(),
+        "stale": bool(reasons),
+        "reasons": reasons,
+        "tables": tables,
+        "caliber_diff": caliber,
+        "market_state": market,
+        "labels": {"burned_oos": dc.BURNED_OOS, "shadow_live": dc.SHADOW_LIVE,
+                   "burned_oos_window": [dc.BURNED_OOS_START, dc.BURNED_OOS_END]},
+    })
+
+
+# ---------------------------------------------------------------- radar
+@router.get("/radar")
+def radar(
+    caliber: str | None = None,
+    level: str | None = None,
+) -> dict[str, Any]:
+    if not views.table_exists("v_board_rank"):
+        raise HTTPException(status_code=503, detail="板块榜尚未生成，请先运行 build_p8_snapshot")
+    where = ["trade_date = (SELECT max(trade_date) FROM v_board_rank)"]
+    params: list[Any] = []
+    if caliber:
+        where.append("caliber = ?")
+        params.append(caliber)
+    if level:
+        where.append("level = ?")
+        params.append(level)
+    df = views.query(
+        f"SELECT * FROM v_board_rank WHERE {' AND '.join(where)} "
+        "ORDER BY caliber, level, pool_rank",
+        params,
+    )
+    if df.empty:
+        raise HTTPException(status_code=503, detail="板块榜为空")
+
+    anchor = str(df["trade_date"].max())
+    from .rules import latest_period
+
+    lp = latest_period(anchor)
+    recs = views.records(df)
+    entry = [r for r in recs if r["zone_status"] == dc_zone("entry")]
+    hold = [r for r in recs if r["zone_status"] == dc_zone("hold")]
+    exit_ = [r for r in recs if r["zone_status"] == dc_zone("exit")]
+    watch = [r for r in recs if r["zone_status"] == dc_zone("watch")]
+
+    return _envelope({
+        "anchor_date": anchor,
+        "oos_label": dc.oos_label(anchor),
+        "pool": lp,
+        "counts": {"entry": len(entry), "hold": len(hold), "exit": len(exit_), "watch": len(watch)},
+        "zones": {"entry": entry, "hold": hold, "exit": exit_},
+        "watch": watch[:40],
+        "cash_slot_share_avg": float(df["cash_slot_share"].mean()),
+        "executable_boards": int(df["executable"].sum()),
+        "total_boards": int(len(df)),
+        "signal_note": dc.SIGNAL_STATUS_NOTE,
+    })
+
+
+# ---------------------------------------------------------------- 驾驶舱
+COCKPIT_LEVELS = {"L1", "L2"}
+COCKPIT_STYLES = {"cyclical", "dividend", "growth"}
+
+
+@router.get("/cockpit")
+def cockpit(
+    caliber: str | None = None,
+    level: str | None = None,
+    style: str | None = None,
+    executable_only: bool = False,
+    zone: str | None = None,
+) -> dict[str, Any]:
+    """按 5 大状态区分组的板块卡片（透明 5+4 规则，非黑盒评分）。"""
+    from .cockpit import ZONE_ORDER, ZONE_SUBTITLE
+
+    if not views.table_exists("v_cockpit_snapshot"):
+        raise HTTPException(status_code=503, detail="驾驶舱快照尚未生成，请先运行 build_p8_snapshot")
+    if level and level not in COCKPIT_LEVELS:
+        raise HTTPException(status_code=400, detail=f"不支持的层级: {level}")
+    if style and style not in COCKPIT_STYLES:
+        raise HTTPException(status_code=400, detail=f"不支持的行业风格: {style}")
+
+    if zone and zone not in ZONE_ORDER:
+        raise HTTPException(status_code=400, detail=f"未知状态区: {zone}")
+
+    # 下推到 SQL：只读最新交易日与命中的筛选行，禁止把历史全表拉进内存
+    meta_df = views.query(
+        "SELECT max(trade_date) AS d, "
+        "sum(CASE WHEN trade_date = (SELECT max(trade_date) FROM v_cockpit_snapshot) THEN 1 ELSE 0 END) AS n "
+        "FROM v_cockpit_snapshot"
+    )
+    if meta_df.empty or meta_df["d"].iloc[0] is None:
+        raise HTTPException(status_code=503, detail="驾驶舱快照为空")
+    anchor = str(meta_df["d"].iloc[0])
+    total_all = int(meta_df["n"].iloc[0])
+
+    where = ["trade_date = ?"]
+    params: list[Any] = [anchor]
+    if caliber:
+        where.append("caliber = ?")
+        params.append(caliber)
+    if level:
+        where.append("level = ?")
+        params.append(level)
+    if style:
+        where.append("style = ?")
+        params.append(style)
+    if executable_only:
+        where.append("executable = true")
+    if zone:
+        where.append("zone_label = ?")
+        params.append(zone)
+
+    df = views.query(
+        f"SELECT * FROM v_cockpit_snapshot WHERE {' AND '.join(where)}",
+        params,
+    )
+
+    recs = views.records(df)
+    groups: list[dict[str, Any]] = []
+    for z in ZONE_ORDER:
+        rows = [r for r in recs if r["zone_label"] == z]
+        if z in ("右侧机会区", "左侧击球区", "临界观察区"):
+            rows.sort(key=lambda r: -(r.get("opportunity_readiness") or 0))
+        elif z == "风险预警区":
+            rows.sort(key=lambda r: -(r.get("risk_level") or 0))
+        else:
+            rows.sort(key=lambda r: (r.get("pool_rank") or 999, r.get("board_name") or ""))
+        groups.append({
+            "zone_label": z, "zone_subtitle": ZONE_SUBTITLE[z],
+            "count": len(rows), "boards": rows,
+        })
+
+    counts = {z: len([r for r in recs if r["zone_label"] == z]) for z in ZONE_ORDER}
+    return _envelope({
+        "anchor_date": anchor,
+        "oos_label": dc.oos_label(anchor),
+        "market_state": _market_state(),
+        "filters": {"caliber": caliber, "level": level, "style": style,
+                    "executable_only": bool(executable_only), "zone": zone},
+        "counts": counts,
+        "total": len(recs),
+        "total_all": total_all,
+        "style_counts": {k: int(v) for k, v in df["style"].value_counts().items()} if not df.empty else {},
+        "executable_boards": int(df["executable"].sum()) if (not df.empty and "executable" in df) else 0,
+        "zones": groups,
+        "cockpit_note": dc.COCKPIT_NOTE,
+        "zone_rule_note": dc.ZONE_RULE_NOTE,
+        "signal_note": dc.SIGNAL_STATUS_NOTE,
+    })
+
+
+@router.get("/cockpit/stats")
+def cockpit_stats() -> dict[str, Any]:
+    """5 大状态区自 2026-11-25 起的活体胜率与赔率（优先直读预计算 JSON，避免每次请求扫全表）。"""
+    stats_path = layer_dir("findings") / "p8_zone_shadow_stats.json"
+    log_dir = layer_dir("findings") / "p8_zone_shadow_log"
+    payload: dict[str, Any] | None = None
+    if stats_path.exists():
+        try:
+            json_mtime = stats_path.stat().st_mtime
+            log_newer = any(
+                f.stat().st_mtime > json_mtime for f in log_dir.rglob("*.parquet")
+            ) if log_dir.exists() else False
+            if not log_newer:
+                payload = json.loads(stats_path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001 - 损坏时退回实时重算
+            payload = None
+    if payload is None:
+        from .zone_shadow import stats
+
+        payload = stats()
+    return _envelope({
+        "anchor_date": (views.query("SELECT max(trade_date) AS d FROM v_cockpit_snapshot")
+                        .pipe(lambda d: str(d["d"].iloc[0])) if views.table_exists("v_cockpit_snapshot")
+                        else None),
+        "shadow": payload,
+        "cockpit_note": dc.COCKPIT_NOTE,
+    })
+
+
+def dc_zone(kind: str) -> str:
+    from .rules import ZONE_ENTRY, ZONE_EXIT, ZONE_HOLD, ZONE_WATCH
+
+    return {"entry": ZONE_ENTRY, "hold": ZONE_HOLD, "exit": ZONE_EXIT, "watch": ZONE_WATCH}[kind]
+
+
+# ---------------------------------------------------------------- rankings
+def _rank_query(
+    view: str,
+    *,
+    where: list[str],
+    params: list[Any],
+    sort: str,
+    order: str,
+    limit: int,
+    offset: int,
+    extra_select: str = "*",
+) -> tuple[list[dict[str, Any]], int]:
+    # 榜单是「单日快照」，必须锁到最新一期。否则一旦库里同时存在两期
+    # （跨年分区未清理、或重复写入），未加约束的查询会把同一批板块返回两次。
+    where = [*where, f"trade_date = (SELECT max(trade_date) FROM {view})"]
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+    total = views.query(f"SELECT count(*) AS n FROM {view}{clause}", params)
+    n = int(total["n"].iloc[0]) if not total.empty else 0
+    df = views.query(
+        f"SELECT {extra_select} FROM {view}{clause} ORDER BY {sort} {order} LIMIT ? OFFSET ?",
+        [*params, limit, offset],
+    )
+    return views.records(df), n
+
+
+@router.get("/rankings/boards")
+def rankings_boards(
+    caliber: str | None = Query(None),
+    level: str | None = Query(None),
+    zone: str | None = Query(None, description="Top2 进场区 / 持仓区 / Top5 出场区 / 观望"),
+    executable: bool | None = Query(None),
+    sort: str = Query("strength_pct"),
+    order: str = Query("desc"),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> dict[str, Any]:
+    sort = _order(sort, BOARD_SORT, "strength_pct")
+    order = "asc" if order.lower() == "asc" else "desc"
+    where: list[str] = []
+    params: list[Any] = []
+    if caliber:
+        where.append("caliber = ?")
+        params.append(caliber)
+    if level:
+        where.append("level = ?")
+        params.append(level)
+    if zone:
+        where.append("zone_status = ?")
+        params.append(zone)
+    if executable is not None:
+        where.append("executable = ?")
+        params.append(executable)
+    rows, total = _rank_query("v_board_rank", where=where, params=params, sort=sort,
+                              order=order, limit=limit, offset=offset)
+    return _envelope({"total": total, "rows": rows, "sort": sort, "order": order})
+
+
+@router.get("/rankings/etfs")
+def rankings_etfs(
+    caliber: str | None = Query(None),
+    level: str | None = Query(None),
+    board_id: str | None = Query(None),
+    executable: bool | None = Query(None),
+    max_premium: float | None = Query(None, description="只看折溢价不超过该值（如 0.03）"),
+    sort: str = Query("ret20"),
+    order: str = Query("desc"),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> dict[str, Any]:
+    sort = _order(sort, ETF_SORT, "ret20")
+    order = "asc" if order.lower() == "asc" else "desc"
+    where: list[str] = ["etf_code IS NOT NULL AND trim(CAST(etf_code AS VARCHAR)) <> ''"]
+    params: list[Any] = []
+    for col, val in (("caliber", caliber), ("level", level), ("board_id", board_id)):
+        if val:
+            where.append(f"{col} = ?")
+            params.append(val)
+    if executable is not None:
+        where.append("executable = ?")
+        params.append(executable)
+    if max_premium is not None:
+        where.append("premium IS NOT NULL AND premium <= ?")
+        params.append(max_premium)
+    rows, total = _rank_query("v_etf_rank", where=where, params=params, sort=sort,
+                              order=order, limit=limit, offset=offset)
+    return _envelope({
+        "total": total, "rows": rows, "sort": sort, "order": order,
+        "cost_hint_annual": 0.011,
+        "coverage_note": "仅列出可映射到板块的 ETF；未覆盖的板块在雷达页标为「不可执行」。",
+        "deviation_note": dc.ETF_DEVIATION_NOTE,
+    })
+
+
+@router.get("/rankings/stocks")
+def rankings_stocks(
+    board_id: str | None = Query(None),
+    role: str | None = Query(None, description="leader / core / elastic / follow / excluded"),
+    risk: str | None = Query(None, description="只保留带风险标签的个股"),
+    caliber: str | None = Query(None),
+    keyword: str | None = Query(None),
+    sort: str = Query("ret20_pct"),
+    order: str = Query("desc"),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> dict[str, Any]:
+    sort = _order(sort, STOCK_SORT, "ret20_pct")
+    order = "asc" if order.lower() == "asc" else "desc"
+    view = "v_stock_rank"
+    where: list[str] = []
+    params: list[Any] = []
+    if board_id:
+        where.append("board_id = ?")
+        params.append(board_id)
+    if caliber:
+        where.append(
+            "board_id IN (SELECT board_id FROM v_board_rank "
+            "WHERE caliber = ? AND trade_date = (SELECT max(trade_date) FROM v_board_rank))"
+        )
+        params.append(caliber)
+    if role:
+        where.append("role_tags LIKE ?")
+        params.append(f"%{role}%")
+    if risk:
+        where.append("coalesce(risk_tags, '') <> ''")
+    if keyword:
+        where.append("(ts_code LIKE ? OR coalesce(name, '') LIKE ?)")
+        params.extend([f"%{keyword}%", f"%{keyword}%"])
+    rows, total = _rank_query(view, where=where, params=params, sort=sort,
+                              order=order, limit=limit, offset=offset)
+    return _envelope({
+        "total": total, "rows": rows, "sort": sort, "order": order,
+        "role_note": dc.ROLE_NOTE,
+        "note": "同一只股票可能属于多个板块，未指定 board_id 时会重复出现，属预期。",
+    })
+
+
+# ---------------------------------------------------------------- 板块详情
+@router.get("/boards/{board_id}")
+def board_detail(board_id: str, days: int = Query(250, ge=30, le=800)) -> dict[str, Any]:
+    if not views.table_exists("v_board_rank"):
+        raise HTTPException(status_code=503, detail="板块榜尚未生成")
+    head = views.query(
+        "SELECT * FROM v_board_rank WHERE board_id = ? "
+        "AND trade_date = (SELECT max(trade_date) FROM v_board_rank) "
+        "ORDER BY trade_date DESC LIMIT 1",
+        [board_id],
+    )
+    if head.empty:
+        raise HTTPException(status_code=404, detail=f"板块 {board_id} 不在当前榜单内")
+    info = views.records(head)[0]
+    anchor = str(info["trade_date"])
+
+    trend = views.query(
+        "SELECT trade_date, close, ma20, ma60, ret20, ret60, drawdown60, amount_pct20 "
+        "FROM v_board_trend WHERE board_id = ? ORDER BY trade_date DESC LIMIT ?",
+        [board_id, days],
+    ).sort_values("trade_date")
+
+    breadth = pd.DataFrame()
+    if views.table_exists("v_board_breadth"):
+        breadth = views.query(
+            "SELECT trade_date, up_ratio, above_ma20_ratio, new_high_20_ratio, valid_member_count "
+            "FROM v_board_breadth WHERE board_id = ? ORDER BY trade_date DESC LIMIT ?",
+            [board_id, days],
+        ).sort_values("trade_date")
+
+    etfs: list[dict[str, Any]] = []
+    if views.table_exists("v_etf_rank"):
+        etfs = views.records(views.query(
+            "SELECT * FROM v_etf_rank WHERE board_id = ? "
+            "AND trade_date = (SELECT max(trade_date) FROM v_etf_rank)",
+            [board_id],
+        ))
+
+    roles: list[dict[str, Any]] = []
+    if views.table_exists("v_stock_rank"):
+        roles = views.records(views.query(
+            "SELECT ts_code, name, role_tags, risk_tags, ret20, ret20_pct, dd20, pb_pct, ep_pct, "
+            "circ_mv, amt20, v_close_fwd FROM v_stock_rank WHERE board_id = ? "
+            "AND trade_date = (SELECT max(trade_date) FROM v_stock_rank) "
+            "ORDER BY ret20_pct DESC LIMIT 50",
+            [board_id],
+        ))
+
+    news: list[dict[str, Any]] = []
+    if views.table_exists("v_news_board"):
+        news = views.records(views.query(
+            "SELECT trade_date, news_count, titles FROM v_news_board WHERE board_id = ? "
+            "ORDER BY trade_date DESC LIMIT 5",
+            [board_id],
+        ))
+
+    track = []
+    try:
+        from .rules import pool_track
+
+        track = pool_track(board_id, limit=52)
+    except Exception:  # noqa: BLE001
+        track = []
+
+    reference: dict[str, Any] = {}
+    if views.table_exists("v_vehicle_compare"):
+        ref = views.query(
+            "SELECT segment, vehicle, role, top_n, excess_ann, gross_excess_ann, cost_drag_ann, "
+            "ann_turnover, random_p99_2, oos_label FROM v_vehicle_compare "
+            "ORDER BY segment DESC, vehicle_key"
+        )
+        reference = {
+            "rows": views.records(ref),
+            "note": "板块层参照 P7 三载体结论；segment=BURNED_OOS 的行已打标，不可当作干净样本外。",
+        }
+
+    cockpit_row: dict[str, Any] = {}
+    if views.table_exists("v_cockpit_snapshot"):
+        ck = views.query(
+            "SELECT * FROM v_cockpit_snapshot WHERE board_id = ? ORDER BY trade_date DESC LIMIT 1",
+            [board_id],
+        )
+        if not ck.empty:
+            cockpit_row = views.records(ck)[0]
+
+    return _envelope({
+        "board_id": board_id,
+        "anchor_date": anchor,
+        "oos_label": dc.oos_label(anchor),
+        "info": info,
+        "cockpit": cockpit_row,
+        "trend": views.records(trend),
+        "breadth": views.records(breadth),
+        "etfs": etfs,
+        "roles": roles,
+        "news": news,
+        "pool_track": track,
+        "reference": reference,
+        "price_note": "趋势/广度曲线为板块指数收盘（价格指数，不含分红）；个股价格列为 v_close_fwd 动态前复权。",
+    })
+
+
+# ---------------------------------------------------------------- 影子账本
+@router.get("/shadow/ledger")
+def shadow_ledger(limit: int = Query(500, ge=1, le=5000)) -> dict[str, Any]:
+    if not views.table_exists("v_shadow_log"):
+        return _envelope({"rows": [], "total": 0, "status": "empty",
+                          "note": "尚未产生冻结记录；调度脚本运行后自动追加。"})
+    df = views.query("SELECT * FROM v_shadow_log ORDER BY trade_date DESC, pool_rank LIMIT ?", [limit])
+    total = views.query("SELECT count(DISTINCT trade_date) AS n FROM v_shadow_log")
+    return _envelope({
+        "rows": views.records(df),
+        "total": int(total["n"].iloc[0]) if not total.empty else 0,
+        "status": "ok",
+        "label": dc.SHADOW_LIVE,
+        "note": "影子账本只增不改，用于 2027 年起干净样本外的现场检验；不参与任何历史统计。",
+    })
+
+
+# ---------------------------------------------------------------- 口径页
+@router.get("/methodology")
+def methodology() -> dict[str, Any]:
+    return _envelope(dc.methodology_payload())

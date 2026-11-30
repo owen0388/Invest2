@@ -1,0 +1,220 @@
+/** 模块 2-3：个股全榜（明确不设单一买入分）。 */
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { api, isAbortError } from "../api";
+import type { BoardRow, StockRow } from "../api";
+import DataTable from "../components/DataTable";
+import type { Column } from "../components/DataTable";
+import { moneyFromQian, moneyFromWan, num, pct, roleList, riskList, score, scoreTone, valueTone } from "../lib/format";
+
+export default defineComponent({
+  name: "StocksView",
+  components: { DataTable },
+  setup() {
+    const rows = ref<StockRow[]>([]);
+    const total = ref(0);
+    const error = ref("");
+    const boards = ref<BoardRow[]>([]);
+    const boardId = ref("");
+    const role = ref("");
+    const riskOnly = ref(false);
+    const keyword = ref("");
+    const sort = ref("ret20_pct");
+    const order = ref("desc");
+    const page = ref(1);
+    const pageSize = 100;
+    let ac: AbortController | null = null;
+    let kwTimer: ReturnType<typeof setTimeout> | null = null;
+
+    async function loadBoards() {
+      try {
+        const res = await api.boards({ sort: "strength_pct", order: "desc", limit: 500 });
+        boards.value = res.rows;
+      } catch {
+        boards.value = [];
+      }
+    }
+
+    async function load() {
+      if (ac) ac.abort();
+      ac = new AbortController();
+      error.value = "";
+      try {
+        const res = await api.stocks({
+          board_id: boardId.value || undefined,
+          role: role.value || undefined,
+          risk: riskOnly.value ? "1" : undefined,
+          keyword: keyword.value.trim() || undefined,
+          sort: sort.value, order: order.value, limit: pageSize,
+          offset: (page.value - 1) * pageSize,
+        }, ac.signal);
+        rows.value = res.rows;
+        total.value = res.total;
+      } catch (e) {
+        if (isAbortError(e)) return;
+        error.value = (e as Error).message;
+      }
+    }
+    onMounted(() => {
+      void Promise.all([loadBoards(), load()]);
+    });
+    onBeforeUnmount(() => {
+      ac?.abort();
+      if (kwTimer) clearTimeout(kwTimer);
+    });
+    watch([boardId, role, riskOnly, sort, order], () => {
+      page.value = 1;
+      void load();
+    });
+    watch(keyword, () => {
+      if (kwTimer) clearTimeout(kwTimer);
+      kwTimer = setTimeout(() => {
+        page.value = 1;
+        void load();
+      }, 300);
+    });
+    const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
+    function goPage(next: number) {
+      const clamped = Math.max(1, Math.min(totalPages.value, next));
+      if (clamped !== page.value) {
+        page.value = clamped;
+        void load();
+      }
+    }
+    const stockRowKey = (r: Record<string, unknown>) => `${r.board_id ?? ""}@${r.ts_code ?? ""}`;
+
+    const boardNameMap = computed(() => {
+      const m: Record<string, string> = {};
+      for (const b of boards.value) m[b.board_id] = b.board_name;
+      return m;
+    });
+
+    const epTone = (v: number | null | undefined): string => {
+      if (v === null || v === undefined || !Number.isFinite(v)) return "tone-na";
+      const pctVal = v <= 1 ? v * 100 : v;
+      if (pctVal >= 80) return "tone-cheap";      // 高 EP = 低估值（便宜）
+      if (pctVal <= 20) return "tone-expensive";  // 低 EP = 高估值（偏贵）
+      return "tone-mid";
+    };
+
+    const columns: Column[] = [
+      { key: "ts_code", label: "代码", width: "84px" },
+      { key: "name", label: "名称", width: "80px", ellipsis: true },
+      {
+        key: "board_id", label: "所属板块", width: "92px", ellipsis: true,
+        format: (r) => boardNameMap.value[String(r.board_id ?? "")] || String(r.board_id ?? "–"),
+      },
+      {
+        key: "role_tags", label: "角色", width: "84px", ellipsis: true,
+        format: (r) => roleList(r.role_tags as string).join("/") || "–",
+        tone: (r) => (roleList(r.role_tags as string).includes("leader") ? "danger-cell" : ""),
+      },
+      {
+        key: "risk_tags", label: "排雷", width: "120px", ellipsis: true,
+        format: (r) => riskList(r.risk_tags as string).join("、") || "—",
+        tone: (r) => (riskList(r.risk_tags as string).length ? "warn-cell" : ""),
+      },
+      {
+        key: "ret20", label: "20日涨跌", align: "right",
+        format: (r) => pct(r.ret20 as number), tone: (r) => ((r.ret20 as number) >= 0 ? "up" : "down"),
+      },
+      { key: "dd20", label: "20日回撤", align: "right", format: (r) => pct(r.dd20 as number) },
+      {
+        key: "pb_pct", label: "PB分位", align: "right",
+        format: (r) => score(r.pb_pct as number), tone: (r) => valueTone(r.pb_pct as number),
+      },
+      {
+        key: "ep_pct", label: "EP分位", align: "right",
+        hint: "EP = 1/PE_TTM；分位越高代表估值越便宜（绿），越低代表越贵（红）",
+        format: (r) => score(r.ep_pct as number), tone: (r) => epTone(r.ep_pct as number),
+      },
+      { key: "circ_mv", label: "流通市值", align: "right", format: (r) => moneyFromWan(r.circ_mv as number) },
+      { key: "amt20", label: "20日均额", align: "right", format: (r) => moneyFromQian(r.amt20 as number) },
+      {
+        key: "v_close_fwd", label: "展示价", align: "right",
+        hint: "动态前复权（v_close_fwd），与回测后复权口径分离",
+        format: (r) => num(r.v_close_fwd as number),
+      },
+    ];
+
+    const leaderWarn = computed(() =>
+      rows.value.filter((r) => roleList(r.role_tags).includes("leader")).length,
+    );
+
+    return {
+      rows, total, error, boards, boardId, role, riskOnly, keyword, sort, order,
+      columns, load, leaderWarn, loadBoards, page, totalPages, goPage, stockRowKey,
+    };
+  },
+  template: `
+    <section class="page">
+      <header class="page-head">
+        <div>
+          <h1>个股全榜</h1>
+          <p class="sub">角色是结构化标签，不是评分；<strong>本页不设任何单一买入分</strong></p>
+        </div>
+        <div class="head-meta"><span>共 {{ total }} 条</span></div>
+      </header>
+
+      <div class="callout danger">
+        <strong>leader = 追涨反转风险区</strong>：P7 实证 leader 组合毛超额 −13.5%~−20.9%（不含成本），
+        在 A 股个股层面 1 个月动量表现为反转。此标签用于<strong>提示风险</strong>，不是买入候选。
+        当前列表中带 leader 标签 {{ leaderWarn }} 条。
+      </div>
+
+      <div class="filters">
+        <label>板块
+          <select v-model="boardId">
+            <option value="">全市场（同一股票可能重复出现）</option>
+            <option v-for="b in boards" :key="b.board_id" :value="b.board_id">
+              {{ b.board_name }}（{{ b.caliber === 'csi_exact' ? '中证' : '申万' }} {{ b.level }}）
+            </option>
+          </select>
+        </label>
+        <label>角色
+          <select v-model="role">
+            <option value="">全部</option>
+            <option value="leader">leader（追涨风险）</option>
+            <option value="core">core（中军）</option>
+            <option value="elastic">elastic（业绩弹性）</option>
+            <option value="follow">follow</option>
+            <option value="excluded">excluded（排雷）</option>
+          </select>
+        </label>
+        <label>排序
+          <select v-model="sort">
+            <option value="ret20_pct">20日涨幅分位</option>
+            <option value="pb_pct">PB分位</option>
+            <option value="ep_pct">EP分位</option>
+            <option value="amt_pct">流动性分位</option>
+            <option value="circ_mv">流通市值</option>
+          </select>
+        </label>
+        <label>方向
+          <select v-model="order">
+            <option value="desc">降序</option>
+            <option value="asc">升序</option>
+          </select>
+        </label>
+        <label class="inline"><input type="checkbox" v-model="riskOnly" /> 只看带排雷标签</label>
+        <label>搜索
+          <input v-model="keyword" placeholder="代码或名称" @keyup.enter="load" />
+        </label>
+        <button class="btn" @click="load">查询</button>
+      </div>
+
+      <div class="panel">
+        <p class="hint-line">
+          分位列均为<strong>状态分位（0–100），非预测收益</strong>；PB 分位越高越贵，EP 分位越高越便宜。
+          排雷原因来自 P1 已落盘的 PIT 字段（ST / 预亏 / 扣非为负 / 高负债 / 经营现金流为负）。
+        </p>
+        <div v-if="error" class="danger">{{ error }}</div>
+        <DataTable :columns="columns" :rows="rows" :row-key="stockRowKey" />
+        <div v-if="totalPages > 1" class="filters" style="margin-top: 10px; justify-content: flex-end;">
+          <button class="btn" :disabled="page <= 1" @click="goPage(page - 1)">上一页</button>
+          <span class="muted">第 {{ page }} / {{ totalPages }} 页（共 {{ total }} 条）</span>
+          <button class="btn" :disabled="page >= totalPages" @click="goPage(page + 1)">下一页</button>
+        </div>
+      </div>
+    </section>
+  `,
+});

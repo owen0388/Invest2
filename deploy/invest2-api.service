@@ -1,0 +1,37 @@
+[Unit]
+Description=Invest 2.0 read-only dashboard API (localhost only)
+Documentation=file:///opt/invest2/docs/DEPLOY_INVEST2_PLAN_C.md
+After=network.target
+
+[Service]
+Type=simple
+User=invest2
+Group=invest2
+WorkingDirectory=/opt/invest2
+Environment="PYTHONPATH=/opt/invest2/backend"
+Environment="DATA_DIR=/opt/invest2/data"
+Environment="LOG_LEVEL=INFO"
+Environment="PYTHONUNBUFFERED=1"
+# Loopback only. Public access goes through nginx (Basic Auth).
+ExecStart=/opt/invest2/.venv/bin/python -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8010 --workers 1
+Restart=always
+RestartSec=5
+
+# 2-core / 3.3 GB box shared with investdata + faceseek: keep this service small.
+# It only scans parquet read-only, measured steady-state RSS is ~120-200 MB.
+MemoryHigh=450M
+MemoryMax=700M
+LimitNOFILE=8192
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# Only data/ is writable (log file + auto-created empty meta.db). Everything else read-only.
+ReadWritePaths=/opt/invest2/data
+
+StandardOutput=append:/opt/invest2/data/logs/api.out.log
+StandardError=append:/opt/invest2/data/logs/api.err.log
+
+[Install]
+WantedBy=multi-user.target

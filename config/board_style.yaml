@@ -1,0 +1,704 @@
+boards:
+  csi:000820.CSI:
+    level: L2
+    name: 煤炭指数
+    style: cyclical
+  csi:000928.SH:
+    level: L1
+    name: 能源
+    style: cyclical
+  csi:000932.SH:
+    level: L1
+    name: 消费
+    style: growth
+  csi:000933.SH:
+    level: L1
+    name: 医药
+    style: growth
+  csi:000934.SH:
+    level: L1
+    name: 金融
+    style: dividend
+  csi:000935.SH:
+    level: L1
+    name: 信息
+    style: growth
+  csi:000987.SH:
+    level: L1
+    name: 材料
+    style: cyclical
+  csi:000988.CSI:
+    level: L1
+    name: 工业
+    style: cyclical
+  csi:000989.SH:
+    level: L1
+    name: 可选
+    style: growth
+  csi:000994.CSI:
+    level: L1
+    name: 电信
+    style: dividend
+  csi:000995.CSI:
+    level: L1
+    name: 公用
+    style: dividend
+  csi:930675.CSI:
+    level: L2
+    name: 500传媒
+    style: growth
+  csi:930677.CSI:
+    level: L2
+    name: 500汽车汽配
+    style: cyclical
+  csi:930679.CSI:
+    level: L2
+    name: 500电子
+    style: growth
+  csi:930680.CSI:
+    level: L2
+    name: 500计算机
+    style: growth
+  csi:930681.CSI:
+    level: L2
+    name: 500医药
+    style: growth
+  csi:930682.CSI:
+    level: L2
+    name: 500食品饮料
+    style: growth
+  csi:930683.CSI:
+    level: L2
+    name: 500电力设备
+    style: cyclical
+  csi:930684.CSI:
+    level: L2
+    name: 500机械
+    style: cyclical
+  csi:930694.CSI:
+    level: L2
+    name: 500有色
+    style: cyclical
+  sw:801010.SI:
+    level: L1
+    name: 农林牧渔
+    style: cyclical
+  sw:801012.SI:
+    level: L2
+    name: 农产品加工
+    style: cyclical
+  sw:801014.SI:
+    level: L2
+    name: 饲料
+    style: cyclical
+  sw:801015.SI:
+    level: L2
+    name: 渔业
+    style: cyclical
+  sw:801016.SI:
+    level: L2
+    name: 种植业
+    style: cyclical
+  sw:801017.SI:
+    level: L2
+    name: 养殖业
+    style: cyclical
+  sw:801018.SI:
+    level: L2
+    name: 动物保健Ⅱ
+    style: cyclical
+  sw:801030.SI:
+    level: L1
+    name: 基础化工
+    style: cyclical
+  sw:801032.SI:
+    level: L2
+    name: 化学纤维
+    style: cyclical
+  sw:801033.SI:
+    level: L2
+    name: 化学原料
+    style: cyclical
+  sw:801034.SI:
+    level: L2
+    name: 化学制品
+    style: cyclical
+  sw:801036.SI:
+    level: L2
+    name: 塑料
+    style: cyclical
+  sw:801037.SI:
+    level: L2
+    name: 橡胶
+    style: cyclical
+  sw:801038.SI:
+    level: L2
+    name: 农化制品
+    style: cyclical
+  sw:801039.SI:
+    level: L2
+    name: 非金属材料Ⅱ
+    style: cyclical
+  sw:801040.SI:
+    level: L1
+    name: 钢铁
+    style: cyclical
+  sw:801043.SI:
+    level: L2
+    name: 冶钢原料
+    style: cyclical
+  sw:801044.SI:
+    level: L2
+    name: 普钢
+    style: cyclical
+  sw:801045.SI:
+    level: L2
+    name: 特钢Ⅱ
+    style: cyclical
+  sw:801050.SI:
+    level: L1
+    name: 有色金属
+    style: cyclical
+  sw:801051.SI:
+    level: L2
+    name: 金属新材料
+    style: cyclical
+  sw:801053.SI:
+    level: L2
+    name: 贵金属
+    style: cyclical
+  sw:801054.SI:
+    level: L2
+    name: 小金属
+    style: cyclical
+  sw:801055.SI:
+    level: L2
+    name: 工业金属
+    style: cyclical
+  sw:801056.SI:
+    level: L2
+    name: 能源金属
+    style: cyclical
+  sw:801072.SI:
+    level: L2
+    name: 通用设备
+    style: cyclical
+  sw:801074.SI:
+    level: L2
+    name: 专用设备
+    style: cyclical
+  sw:801076.SI:
+    level: L2
+    name: 轨交设备Ⅱ
+    style: cyclical
+  sw:801077.SI:
+    level: L2
+    name: 工程机械
+    style: cyclical
+  sw:801078.SI:
+    level: L2
+    name: 自动化设备
+    style: growth
+  sw:801080.SI:
+    level: L1
+    name: 电子
+    style: growth
+  sw:801081.SI:
+    level: L2
+    name: 半导体
+    style: growth
+  sw:801082.SI:
+    level: L2
+    name: 其他电子Ⅱ
+    style: growth
+  sw:801083.SI:
+    level: L2
+    name: 元件
+    style: growth
+  sw:801084.SI:
+    level: L2
+    name: 光学光电子
+    style: growth
+  sw:801085.SI:
+    level: L2
+    name: 消费电子
+    style: growth
+  sw:801086.SI:
+    level: L2
+    name: 电子化学品Ⅱ
+    style: growth
+  sw:801092.SI:
+    level: L2
+    name: 汽车服务
+    style: cyclical
+  sw:801093.SI:
+    level: L2
+    name: 汽车零部件
+    style: cyclical
+  sw:801095.SI:
+    level: L2
+    name: 乘用车
+    style: cyclical
+  sw:801096.SI:
+    level: L2
+    name: 商用车
+    style: cyclical
+  sw:801101.SI:
+    level: L2
+    name: 计算机设备
+    style: growth
+  sw:801102.SI:
+    level: L2
+    name: 通信设备
+    style: growth
+  sw:801103.SI:
+    level: L2
+    name: IT服务Ⅱ
+    style: growth
+  sw:801104.SI:
+    level: L2
+    name: 软件开发
+    style: growth
+  sw:801110.SI:
+    level: L1
+    name: 家用电器
+    style: growth
+  sw:801111.SI:
+    level: L2
+    name: 白色家电
+    style: growth
+  sw:801112.SI:
+    level: L2
+    name: 黑色家电
+    style: growth
+  sw:801113.SI:
+    level: L2
+    name: 小家电
+    style: growth
+  sw:801114.SI:
+    level: L2
+    name: 厨卫电器
+    style: growth
+  sw:801115.SI:
+    level: L2
+    name: 照明设备Ⅱ
+    style: growth
+  sw:801116.SI:
+    level: L2
+    name: 家电零部件Ⅱ
+    style: cyclical
+  sw:801120.SI:
+    level: L1
+    name: 食品饮料
+    style: growth
+  sw:801124.SI:
+    level: L2
+    name: 食品加工
+    style: growth
+  sw:801125.SI:
+    level: L2
+    name: 白酒Ⅱ
+    style: growth
+  sw:801126.SI:
+    level: L2
+    name: 非白酒
+    style: growth
+  sw:801127.SI:
+    level: L2
+    name: 饮料乳品
+    style: growth
+  sw:801128.SI:
+    level: L2
+    name: 休闲食品
+    style: growth
+  sw:801129.SI:
+    level: L2
+    name: 调味发酵品Ⅱ
+    style: growth
+  sw:801130.SI:
+    level: L1
+    name: 纺织服饰
+    style: growth
+  sw:801131.SI:
+    level: L2
+    name: 纺织制造
+    style: cyclical
+  sw:801132.SI:
+    level: L2
+    name: 服装家纺
+    style: growth
+  sw:801133.SI:
+    level: L2
+    name: 饰品
+    style: growth
+  sw:801140.SI:
+    level: L1
+    name: 轻工制造
+    style: cyclical
+  sw:801141.SI:
+    level: L2
+    name: 包装印刷
+    style: cyclical
+  sw:801142.SI:
+    level: L2
+    name: 家居用品
+    style: growth
+  sw:801143.SI:
+    level: L2
+    name: 造纸
+    style: cyclical
+  sw:801145.SI:
+    level: L2
+    name: 文娱用品
+    style: growth
+  sw:801150.SI:
+    level: L1
+    name: 医药生物
+    style: growth
+  sw:801151.SI:
+    level: L2
+    name: 化学制药
+    style: growth
+  sw:801152.SI:
+    level: L2
+    name: 生物制品
+    style: growth
+  sw:801153.SI:
+    level: L2
+    name: 医疗器械
+    style: growth
+  sw:801154.SI:
+    level: L2
+    name: 医药商业
+    style: dividend
+  sw:801155.SI:
+    level: L2
+    name: 中药Ⅱ
+    style: growth
+  sw:801156.SI:
+    level: L2
+    name: 医疗服务
+    style: growth
+  sw:801160.SI:
+    level: L1
+    name: 公用事业
+    style: dividend
+  sw:801161.SI:
+    level: L2
+    name: 电力
+    style: dividend
+  sw:801163.SI:
+    level: L2
+    name: 燃气Ⅱ
+    style: dividend
+  sw:801170.SI:
+    level: L1
+    name: 交通运输
+    style: dividend
+  sw:801178.SI:
+    level: L2
+    name: 物流
+    style: dividend
+  sw:801179.SI:
+    level: L2
+    name: 铁路公路
+    style: dividend
+  sw:801180.SI:
+    level: L1
+    name: 房地产
+    style: cyclical
+  sw:801181.SI:
+    level: L2
+    name: 房地产开发
+    style: cyclical
+  sw:801183.SI:
+    level: L2
+    name: 房地产服务
+    style: cyclical
+  sw:801191.SI:
+    level: L2
+    name: 多元金融
+    style: dividend
+  sw:801193.SI:
+    level: L2
+    name: 证券Ⅱ
+    style: dividend
+  sw:801194.SI:
+    level: L2
+    name: 保险Ⅱ
+    style: dividend
+  sw:801200.SI:
+    level: L1
+    name: 商贸零售
+    style: growth
+  sw:801202.SI:
+    level: L2
+    name: 贸易Ⅱ
+    style: cyclical
+  sw:801203.SI:
+    level: L2
+    name: 一般零售
+    style: growth
+  sw:801204.SI:
+    level: L2
+    name: 专业连锁Ⅱ
+    style: growth
+  sw:801206.SI:
+    level: L2
+    name: 互联网电商
+    style: growth
+  sw:801210.SI:
+    level: L1
+    name: 社会服务
+    style: growth
+  sw:801218.SI:
+    level: L2
+    name: 专业服务
+    style: growth
+  sw:801219.SI:
+    level: L2
+    name: 酒店餐饮
+    style: growth
+  sw:801223.SI:
+    level: L2
+    name: 通信服务
+    style: dividend
+  sw:801230.SI:
+    level: L1
+    name: 综合
+    style: cyclical
+  sw:801231.SI:
+    level: L2
+    name: 综合Ⅱ
+    style: cyclical
+  sw:801710.SI:
+    level: L1
+    name: 建筑材料
+    style: cyclical
+  sw:801711.SI:
+    level: L2
+    name: 水泥
+    style: cyclical
+  sw:801712.SI:
+    level: L2
+    name: 玻璃玻纤
+    style: cyclical
+  sw:801713.SI:
+    level: L2
+    name: 装修建材
+    style: cyclical
+  sw:801720.SI:
+    level: L1
+    name: 建筑装饰
+    style: cyclical
+  sw:801721.SI:
+    level: L2
+    name: 房屋建设Ⅱ
+    style: cyclical
+  sw:801722.SI:
+    level: L2
+    name: 装修装饰Ⅱ
+    style: cyclical
+  sw:801723.SI:
+    level: L2
+    name: 基础建设
+    style: cyclical
+  sw:801724.SI:
+    level: L2
+    name: 专业工程
+    style: cyclical
+  sw:801726.SI:
+    level: L2
+    name: 工程咨询服务Ⅱ
+    style: cyclical
+  sw:801730.SI:
+    level: L1
+    name: 电力设备
+    style: cyclical
+  sw:801731.SI:
+    level: L2
+    name: 电机Ⅱ
+    style: cyclical
+  sw:801733.SI:
+    level: L2
+    name: 其他电源设备Ⅱ
+    style: cyclical
+  sw:801735.SI:
+    level: L2
+    name: 光伏设备
+    style: cyclical
+  sw:801736.SI:
+    level: L2
+    name: 风电设备
+    style: cyclical
+  sw:801737.SI:
+    level: L2
+    name: 电池
+    style: cyclical
+  sw:801738.SI:
+    level: L2
+    name: 电网设备
+    style: cyclical
+  sw:801740.SI:
+    level: L1
+    name: 国防军工
+    style: growth
+  sw:801741.SI:
+    level: L2
+    name: 航天装备Ⅱ
+    style: growth
+  sw:801742.SI:
+    level: L2
+    name: 航空装备Ⅱ
+    style: growth
+  sw:801743.SI:
+    level: L2
+    name: 地面兵装Ⅱ
+    style: growth
+  sw:801744.SI:
+    level: L2
+    name: 航海装备Ⅱ
+    style: growth
+  sw:801745.SI:
+    level: L2
+    name: 军工电子Ⅱ
+    style: growth
+  sw:801750.SI:
+    level: L1
+    name: 计算机
+    style: growth
+  sw:801760.SI:
+    level: L1
+    name: 传媒
+    style: growth
+  sw:801764.SI:
+    level: L2
+    name: 游戏Ⅱ
+    style: growth
+  sw:801765.SI:
+    level: L2
+    name: 广告营销
+    style: growth
+  sw:801766.SI:
+    level: L2
+    name: 影视院线
+    style: growth
+  sw:801767.SI:
+    level: L2
+    name: 数字媒体
+    style: growth
+  sw:801769.SI:
+    level: L2
+    name: 出版
+    style: growth
+  sw:801770.SI:
+    level: L1
+    name: 通信
+    style: growth
+  sw:801780.SI:
+    level: L1
+    name: 银行
+    style: dividend
+  sw:801782.SI:
+    level: L2
+    name: 国有大型银行Ⅱ
+    style: dividend
+  sw:801783.SI:
+    level: L2
+    name: 股份制银行Ⅱ
+    style: dividend
+  sw:801784.SI:
+    level: L2
+    name: 城商行Ⅱ
+    style: dividend
+  sw:801785.SI:
+    level: L2
+    name: 农商行Ⅱ
+    style: dividend
+  sw:801790.SI:
+    level: L1
+    name: 非银金融
+    style: dividend
+  sw:801880.SI:
+    level: L1
+    name: 汽车
+    style: cyclical
+  sw:801881.SI:
+    level: L2
+    name: 摩托车及其他
+    style: cyclical
+  sw:801890.SI:
+    level: L1
+    name: 机械设备
+    style: cyclical
+  sw:801950.SI:
+    level: L1
+    name: 煤炭
+    style: cyclical
+  sw:801951.SI:
+    level: L2
+    name: 煤炭开采
+    style: cyclical
+  sw:801952.SI:
+    level: L2
+    name: 焦炭Ⅱ
+    style: cyclical
+  sw:801960.SI:
+    level: L1
+    name: 石油石化
+    style: dividend
+  sw:801962.SI:
+    level: L2
+    name: 油服工程
+    style: cyclical
+  sw:801963.SI:
+    level: L2
+    name: 炼化及贸易
+    style: cyclical
+  sw:801970.SI:
+    level: L1
+    name: 环保
+    style: cyclical
+  sw:801971.SI:
+    level: L2
+    name: 环境治理
+    style: cyclical
+  sw:801972.SI:
+    level: L2
+    name: 环保设备Ⅱ
+    style: cyclical
+  sw:801980.SI:
+    level: L1
+    name: 美容护理
+    style: growth
+  sw:801981.SI:
+    level: L2
+    name: 个护用品
+    style: growth
+  sw:801982.SI:
+    level: L2
+    name: 化妆品
+    style: growth
+  sw:801991.SI:
+    level: L2
+    name: 航空机场
+    style: cyclical
+  sw:801992.SI:
+    level: L2
+    name: 航运港口
+    style: cyclical
+  sw:801993.SI:
+    level: L2
+    name: 旅游及景区
+    style: growth
+  sw:801994.SI:
+    level: L2
+    name: 教育
+    style: growth
+  sw:801995.SI:
+    level: L2
+    name: 电视广播Ⅱ
+    style: growth
+note: P8.5 行业风格静态分类（写死，覆写全库 175 个板块）。dividend 估值锚 q_pb+q_dv；cyclical 锚 q_pb；growth
+  锚 q_ep（弱化 PB）
+version: 1

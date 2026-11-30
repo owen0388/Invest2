@@ -1,0 +1,18 @@
+# Server-side runtime pins for Plan C (read-only dashboard).
+# These mirror the local Windows environment that produced/validated the parquet files.
+# Do NOT loosen to ">=" here: pandas 3.x enables copy-on-write + string dtype by default and
+# changes the behaviour of the p8 views layer, which was validated on pandas 2.2.x.
+
+fastapi==0.123.9
+uvicorn[standard]==0.38.0
+starlette==0.48.0
+pydantic==2.12.3
+pydantic-settings==2.11.0
+SQLAlchemy==2.0.44
+duckdb==2.0.1
+pyarrow==22.0.0
+pandas==2.2.3
+numpy==2.0.2
+requests==2.32.3
+python-dotenv==1.1.1
+httpx==0.28.1

@@ -1,0 +1,24 @@
+[Unit]
+Description=Invest 2.0 read-only dashboard API
+After=network.target
+
+[Service]
+Type=simple
+User=invest
+Group=invest
+WorkingDirectory=/opt/invest2
+Environment="PYTHONPATH=/opt/invest2/backend"
+# 只监听本机，由 nginx 反代；想直接对外请先加认证
+ExecStart=/opt/invest2/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --workers 2
+Restart=on-failure
+RestartSec=5
+
+# 只读服务，不需要写权限（方案 A：服务器不跑调度，不写任何数据）
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/opt/invest2
+
+[Install]
+WantedBy=multi-user.target
