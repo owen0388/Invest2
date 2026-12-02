@@ -91,18 +91,33 @@ if (Test-Path $payload) { Remove-Item $payload -Force }
 if ($LASTEXITCODE -ne 0) { throw "tar failed" }
 Write-Output ("Packed: {0:N1} MB" -f ((Get-Item $payload).Length / 1MB))
 
-# ---- 3. upload ------------------------------------------------------------
-& ssh.exe $Target "mkdir -p '$RemoteRoot' '$RemoteRoot/.sync_staging' '$RemoteRoot/data/logs'"
-if ($LASTEXITCODE -ne 0) { throw "remote mkdir failed (check ssh reachability / key auth)" }
+# ---- 3. upload + extract + merge (with SSH retry & keepalive) -------------
+$sshOpts = @("-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3")
 
-& scp.exe $payload "${Target}:/tmp/invest2_sync.tgz"
-if ($LASTEXITCODE -ne 0) { throw "scp upload failed" }
+function Invoke-Retry {
+    param([string]$Label, [scriptblock]$Action, [int]$Attempts = 3)
+    for ($i = 1; $i -le $Attempts; $i++) {
+        & $Action
+        if ($LASTEXITCODE -eq 0) { return }
+        if ($i -lt $Attempts) {
+            $wait = 3 * $i
+            Write-Warning "$Label failed (attempt $i/$Attempts, exit $LASTEXITCODE); retrying in ${wait}s..."
+            Start-Sleep -Seconds $wait
+        }
+    }
+    throw "$Label failed after $Attempts attempts (exit $LASTEXITCODE)"
+}
+
+Invoke-Retry "scp upload" {
+    & scp.exe @sshOpts $payload "${Target}:/tmp/invest2_sync.tgz"
+}
 
 # ---- 4. extract + merge + fix ownership ----------------------------------
 # Use trap to guarantee staging/archive cleanup even on failure, and --delete on single-day
 # snapshot datasets so stale year partitions (e.g. year=2026 on 2027-01-04) are pruned on cloud.
 $remoteCmd = "set -e; " +
     "trap 'rm -rf ""$RemoteRoot/.sync_staging"" /tmp/invest2_sync.tgz' EXIT; " +
+    "mkdir -p '$RemoteRoot' '$RemoteRoot/data/logs'; " +
     "rm -rf '$RemoteRoot/.sync_staging' && mkdir -p '$RemoteRoot/.sync_staging'; " +
     "tar -xzf /tmp/invest2_sync.tgz -C '$RemoteRoot/.sync_staging'; " +
     "for snap in p8_board_rank p8_etf_rank p8_stock_rank p8_cockpit_snapshot; do " +
@@ -114,8 +129,9 @@ $remoteCmd = "set -e; " +
     "rsync -a --chown=$Owner '$RemoteRoot/.sync_staging/' '$RemoteRoot/'; " +
     "du -sh '$RemoteRoot/data/research' '$RemoteRoot/data/findings' 2>/dev/null || true; " +
     "ls -ld '$RemoteRoot/data/normalized/index_daily' 2>/dev/null || true"
-& ssh.exe $Target $remoteCmd
-if ($LASTEXITCODE -ne 0) { throw "remote extract/rsync failed" }
+Invoke-Retry "remote extract/rsync" {
+    & ssh.exe @sshOpts $Target $remoteCmd
+}
 
 Remove-Item $payload  -Force -ErrorAction SilentlyContinue
 Remove-Item $listFile -Force -ErrorAction SilentlyContinue

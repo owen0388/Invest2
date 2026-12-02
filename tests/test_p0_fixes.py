@@ -377,3 +377,130 @@ class TestApiAnchorFilter:
         assert len(detail_res["roles"]) == 1
         assert detail_res["roles"][0]["name"] == "新期"
         con.close()
+
+
+# --------------------------------------------------------------------- 日更补数
+class TestRefreshNowPartialDay:
+    """当日「日期存在但板块没发全」时，refresh_now 必须再抓一次，而不是只重建快照。"""
+
+    def _args(self):
+        import argparse
+
+        return argparse.Namespace(dry_run=False, no_log=True, max_days=10, full_findings=False)
+
+    def test_partial_day_triggers_resync(self, monkeypatch, p1_env):
+        import importlib.util
+        import sys
+        from pathlib import Path as _P
+
+        root = _P(__file__).resolve().parents[1]
+        spec = importlib.util.spec_from_file_location("refresh_now_mod", root / "scripts" / "refresh_now.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["refresh_now_mod"] = mod
+        spec.loader.exec_module(mod)
+
+        calls: list[list[str]] = []
+
+        def fake_run(argv):
+            calls.append(list(argv))
+            return 0, "[fake] ok"
+
+        partial_info = {
+            "asof": "2026-11-30", "missing_days": [], "partial_day": "2026-11-30",
+            "partial_boards": 11, "rows": [{"stale": True}],
+        }
+        done_info = dict(partial_info, partial_day=None, partial_boards=None)
+
+        infos = [partial_info, done_info, done_info]
+
+        monkeypatch.setattr(mod.check_fresh, "inspect", lambda *a, **k: infos.pop(0))
+        monkeypatch.setattr(mod, "_run", fake_run)
+
+        code = mod._run_refresh(self._args())
+        assert code == 0
+        assert any(c[0].endswith("schedule_daily.py") and "2026-11-30" in c for c in calls), \
+            "板块未发全时必须重新抓这一天"
+        assert calls[-1][0].endswith("build_p8_snapshot.py")
+
+    def test_partial_day_still_partial_returns_1(self, monkeypatch, p1_env):
+        import importlib.util
+        import sys
+        from pathlib import Path as _P
+
+        root = _P(__file__).resolve().parents[1]
+        spec = importlib.util.spec_from_file_location("refresh_now_mod2", root / "scripts" / "refresh_now.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["refresh_now_mod2"] = mod
+        spec.loader.exec_module(mod)
+
+        calls: list[list[str]] = []
+        monkeypatch.setattr(mod, "_run", lambda argv: (calls.append(list(argv)), (0, ""))[1])
+        partial = {"asof": "2026-11-30", "missing_days": [], "partial_day": "2026-11-30",
+                   "partial_boards": 11, "rows": [{"stale": True}]}
+        monkeypatch.setattr(mod.check_fresh, "inspect", lambda *a, **k: dict(partial))
+
+        assert mod._run_refresh(self._args()) == 1
+        assert any("schedule_daily.py" in c[0] for c in calls)
+
+
+# --------------------------------------------------------------------- 日更补数
+class TestRefreshNowPartialDay:
+    """当日「日期存在但板块没发全」时，refresh_now 必须再抓一次，而不是只重建快照。"""
+
+    def _args(self):
+        import argparse
+
+        return argparse.Namespace(dry_run=False, no_log=True, max_days=10, full_findings=False)
+
+    def test_partial_day_triggers_resync(self, monkeypatch, p1_env):
+        import importlib.util
+        import sys
+        from pathlib import Path as _P
+
+        root = _P(__file__).resolve().parents[1]
+        spec = importlib.util.spec_from_file_location("refresh_now_mod", root / "scripts" / "refresh_now.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["refresh_now_mod"] = mod
+        spec.loader.exec_module(mod)
+
+        calls: list[list[str]] = []
+
+        def fake_run(argv):
+            calls.append(list(argv))
+            return 0, "[fake] ok"
+
+        partial_info = {
+            "asof": "2026-11-30", "missing_days": [], "partial_day": "2026-11-30",
+            "partial_boards": 11, "rows": [{"stale": True}],
+        }
+        done_info = dict(partial_info, partial_day=None, partial_boards=None)
+
+        infos = [partial_info, done_info, done_info]
+
+        monkeypatch.setattr(mod.check_fresh, "inspect", lambda *a, **k: infos.pop(0))
+        monkeypatch.setattr(mod, "_run", fake_run)
+
+        code = mod._run_refresh(self._args())
+        assert code == 0
+        assert any(c[0].endswith("schedule_daily.py") and "2026-11-30" in c for c in calls),             "板块未发全时必须重新抓这一天"
+        assert calls[-1][0].endswith("build_p8_snapshot.py")
+
+    def test_partial_day_still_partial_returns_1(self, monkeypatch, p1_env):
+        import importlib.util
+        import sys
+        from pathlib import Path as _P
+
+        root = _P(__file__).resolve().parents[1]
+        spec = importlib.util.spec_from_file_location("refresh_now_mod2", root / "scripts" / "refresh_now.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["refresh_now_mod2"] = mod
+        spec.loader.exec_module(mod)
+
+        calls: list[list[str]] = []
+        monkeypatch.setattr(mod, "_run", lambda argv: (calls.append(list(argv)), (0, ""))[1])
+        partial = {"asof": "2026-11-30", "missing_days": [], "partial_day": "2026-11-30",
+                   "partial_boards": 11, "rows": [{"stale": True}]}
+        monkeypatch.setattr(mod.check_fresh, "inspect", lambda *a, **k: dict(partial))
+
+        assert mod._run_refresh(self._args()) == 1
+        assert any("schedule_daily.py" in c[0] for c in calls)

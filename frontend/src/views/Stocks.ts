@@ -4,7 +4,7 @@ import { api, isAbortError } from "../api";
 import type { BoardRow, StockRow } from "../api";
 import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
-import { moneyFromQian, moneyFromWan, num, pct, roleList, riskList, score, scoreTone, valueTone } from "../lib/format";
+import { moneyFromQian, moneyFromWan, num, pct, roleList, roleNames, riskList, score, valueTone } from "../lib/format";
 
 export default defineComponent({
   name: "StocksView",
@@ -104,8 +104,8 @@ export default defineComponent({
         format: (r) => boardNameMap.value[String(r.board_id ?? "")] || String(r.board_id ?? "–"),
       },
       {
-        key: "role_tags", label: "角色", width: "84px", ellipsis: true,
-        format: (r) => roleList(r.role_tags as string).join("/") || "–",
+        key: "role_tags", label: "角色", width: "96px", ellipsis: true,
+        format: (r) => roleNames(r.role_tags as string, "/"),
         tone: (r) => (roleList(r.role_tags as string).includes("leader") ? "danger-cell" : ""),
       },
       {
@@ -156,9 +156,9 @@ export default defineComponent({
       </header>
 
       <div class="callout danger">
-        <strong>leader = 追涨反转风险区</strong>：P7 实证 leader 组合毛超额 −13.5%~−20.9%（不含成本），
+        <strong>领涨龙头 = 追涨反转风险区</strong>：P7 实证领涨龙头组合毛超额 −13.5%~−20.9%（不含成本），
         在 A 股个股层面 1 个月动量表现为反转。此标签用于<strong>提示风险</strong>，不是买入候选。
-        当前列表中带 leader 标签 {{ leaderWarn }} 条。
+        当前列表中带「领涨龙头」标签 {{ leaderWarn }} 条。
       </div>
 
       <div class="filters">
@@ -173,11 +173,11 @@ export default defineComponent({
         <label>角色
           <select v-model="role">
             <option value="">全部</option>
-            <option value="leader">leader（追涨风险）</option>
-            <option value="core">core（中军）</option>
-            <option value="elastic">elastic（业绩弹性）</option>
-            <option value="follow">follow</option>
-            <option value="excluded">excluded（排雷）</option>
+            <option value="leader">领涨龙头（追涨风险）</option>
+            <option value="core">核心中军</option>
+            <option value="elastic">业绩弹性</option>
+            <option value="follow">板块跟随</option>
+            <option value="excluded">财务排雷</option>
           </select>
         </label>
         <label>排序

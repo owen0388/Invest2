@@ -38,6 +38,7 @@ VIEW_SPECS: dict[str, tuple[str, str]] = {
     # 上游事实表（只读引用）
     "v_board_trend": ("research", "board_trend"),
     "v_board_breadth": ("research", "board_breadth"),
+    "v_board_dimension": ("research", "board_dimension"),
     "v_composite": ("findings", "composite"),
     "v_etf_map": ("findings", "etf_board_map"),
     "v_vehicle_compare": ("findings", "p7_vehicle_compare"),

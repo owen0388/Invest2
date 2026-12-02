@@ -25,19 +25,35 @@ function parse(hash: string): Route {
 }
 
 const current = ref<Route>(parse(window.location.hash));
+const navDepth = ref(0);
 
 window.addEventListener("hashchange", () => {
   current.value = parse(window.location.hash);
 });
 
 export function navigate(name: RouteName, param = ""): void {
-  window.location.hash = param ? `#/${name}/${param}` : `#/${name}`;
+  const nextHash = param ? `#/${name}/${param}` : `#/${name}`;
+  if (window.location.hash !== nextHash) {
+    navDepth.value += 1;
+    window.location.hash = nextHash;
+  }
+}
+
+export function goBack(fallback: RouteName = "cockpit"): void {
+  if (navDepth.value > 0) {
+    navDepth.value = Math.max(0, navDepth.value - 1);
+    window.history.back();
+  } else {
+    navigate(fallback);
+  }
 }
 
 export function useRoute() {
   return {
     route: computed(() => current.value),
+    canGoBack: computed(() => navDepth.value > 0),
     navigate,
+    goBack,
   };
 }
 

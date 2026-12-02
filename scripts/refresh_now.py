@@ -109,7 +109,32 @@ def _run_refresh(args: argparse.Namespace) -> int:
 
     info = check_fresh.inspect()
     days = info["missing_days"]
+    partial = info.get("partial_day")
     print(f"[refresh] 应到 {info['asof']}，缺失 {len(days)} 个交易日")
+    if not days and partial:
+        # 当日「日期存在但板块没发全」：check_fresh 已把它从 missing_days 里剔除，
+        # 但底层数据仍需再抓一次——否则这里会一直走「仅重建快照」分支，
+        # 申万指数永远补不进来（反复运行 publish 也无效）。
+        boards = info.get("partial_boards")
+        print(f"[refresh] {partial} 只到了 {boards} 个板块（正常 ≥170），先尝试补这一天")
+        if not args.dry_run:
+            code, tail = _run(["scripts/schedule_daily.py", "--date", partial,
+                               "--findings", "composite", "--p8", "always"])
+            if code != 0:
+                print(f"[refresh] 补数失败（退出码 {code}）：\n{tail}")
+                return 3
+            after = check_fresh.inspect()
+            if after.get("partial_day") == partial:
+                print(f"[refresh] {partial} 上游仍未发全（板块数 {after.get('partial_boards')}）"
+                      f"，展示层继续回退到上一个完整交易日；稍后重跑即可")
+                code, tail = _run(["scripts/build_p8_snapshot.py"])
+                return 1
+            print("[refresh] 已补齐，继续重建快照")
+            code, tail = _run(["scripts/build_p8_snapshot.py"])
+            print(tail)
+            return 0 if code == 0 else 1
+        return 0
+
     if not days:
         snappy = [r for r in info["rows"] if r["stale"]]
         if snappy:

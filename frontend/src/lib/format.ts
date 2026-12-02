@@ -83,12 +83,18 @@ export function roleList(tags: string | null | undefined): string[] {
 }
 
 export const ROLE_LABEL: Record<string, string> = {
-  leader: "leader",
-  core: "core",
-  elastic: "elastic",
-  follow: "follow",
-  excluded: "excluded",
+  leader: "领涨龙头",
+  core: "核心中军",
+  elastic: "业绩弹性",
+  follow: "板块跟随",
+  excluded: "财务排雷",
 };
+
+export function roleNames(tags: string | null | undefined, sep = " / "): string {
+  const list = roleList(tags);
+  if (!list.length) return "–";
+  return list.map((t) => ROLE_LABEL[t] || t).join(sep);
+}
 
 export const CALIBER_LABEL: Record<string, string> = {
   csi_exact: "中证精确（csi_exact）",

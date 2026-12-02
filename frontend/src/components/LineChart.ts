@@ -23,6 +23,7 @@ function loadEcharts(): Promise<typeof import("echarts/core")> {
         comps.LegendComponent,
         comps.TooltipComponent,
         comps.DataZoomComponent,
+        comps.MarkLineComponent,
         renderers.CanvasRenderer,
       ]);
       return core;
@@ -46,8 +47,10 @@ export default defineComponent({
     valueFormat: { type: Function as PropType<(v: number) => string>, default: undefined },
     zoomable: { type: Boolean, default: true },
     syncGroup: { type: String, default: "" },
+    selectedDate: { type: String, default: "" },
   },
-  setup(props) {
+  emits: ["select-date"],
+  setup(props, { emit }) {
     const host = ref<HTMLElement | null>(null);
     const useEcharts = ref(false);
     let chart: ECharts | null = null;
@@ -100,6 +103,17 @@ export default defineComponent({
           chart.group = props.syncGroup;
           core.connect(props.syncGroup);
         }
+        chart.getZr().on("click", (params: { offsetX: number; offsetY: number }) => {
+          if (!chart || !props.labels.length) return;
+          const pt = [params.offsetX, params.offsetY];
+          if (chart.containPixel("grid", pt)) {
+            const coord = chart.convertFromPixel({ seriesIndex: 0 }, pt);
+            const idx = Array.isArray(coord) ? Math.round(coord[0]) : -1;
+            if (idx >= 0 && idx < props.labels.length) {
+              emit("select-date", props.labels[idx]);
+            }
+          }
+        });
         draw();
         if (typeof ResizeObserver !== "undefined") {
           resizeObs = new ResizeObserver(() => chart?.resize());
@@ -148,13 +162,23 @@ export default defineComponent({
               },
             ]
           : [],
-        series: props.series.map((s) => ({
+        series: props.series.map((s, idx) => ({
           name: s.name,
           type: "line",
           showSymbol: false,
           lineStyle: { width: 1.6, color: s.color },
           itemStyle: { color: s.color },
           data: s.points,
+          markLine:
+            idx === 0 && props.selectedDate && props.labels.includes(props.selectedDate)
+              ? {
+                  symbol: ["none", "none"],
+                  silent: true,
+                  lineStyle: { color: "#1f6feb", type: "dashed", width: 1.4 },
+                  label: { show: true, formatter: props.selectedDate, fontSize: 10 },
+                  data: [{ xAxis: props.selectedDate }],
+                }
+              : undefined,
         })),
       }, true);
     }
@@ -170,7 +194,7 @@ export default defineComponent({
     });
 
     watch(
-      () => [props.labels, props.series],
+      () => [props.labels, props.series, props.selectedDate],
       () => draw(),
       { deep: true },
     );

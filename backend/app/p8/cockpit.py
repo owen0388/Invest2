@@ -680,3 +680,126 @@ def load_snapshot(day: str | None = None) -> pd.DataFrame:
     if day is None:
         day = str(df["trade_date"].max())
     return df[df["trade_date"].astype(str) == str(day)].copy()
+
+
+def board_history(
+    board_id: str,
+    *,
+    days: int = 250,
+    latest_snapshot: Mapping[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """计算单个板块在历史窗口内逐日的 5+4 机会度、风险度、状态区与白话解释。
+
+    只读消费 DuckDB 视图（单板块全历史 ~1800 行，耗时约 15ms），先在全历史上算准
+    250 日滚动分位与均线偏离，再截取末尾 ``days`` 天，严格 as-of 无未来函数。
+    """
+    from . import views
+
+    if not views.table_exists("v_board_trend"):
+        return []
+    t = views.query(
+        "SELECT trade_date, close, ma20, ma60, ret20 FROM v_board_trend "
+        "WHERE board_id = ? ORDER BY trade_date",
+        [board_id],
+    )
+    if t.empty:
+        return []
+    t["trade_date"] = t["trade_date"].astype(str)
+    for c in ("close", "ma20", "ma60", "ret20"):
+        t[c] = pd.to_numeric(t[c], errors="coerce")
+    t["ma20_5ago"] = t["ma20"].shift(5)
+    t["close_20max"] = t["close"].rolling(20, min_periods=5).max()
+    t["ma60_dev"] = t["close"] / t["ma60"] - 1.0
+    t["ret20_pct"] = _expanding_pct(t["ret20"])
+    t["ma60_dev_pct"] = _expanding_pct(t["ma60_dev"])
+
+    if views.table_exists("v_board_breadth"):
+        b = views.query(
+            "SELECT trade_date, above_ma20_ratio FROM v_board_breadth "
+            "WHERE board_id = ? ORDER BY trade_date",
+            [board_id],
+        )
+        if not b.empty:
+            b["trade_date"] = b["trade_date"].astype(str)
+            b["above_ma20_ratio"] = pd.to_numeric(b["above_ma20_ratio"], errors="coerce")
+            b["above_ma20_chg10"] = b["above_ma20_ratio"].diff(10)
+            b["above_ma20_peak20"] = b["above_ma20_ratio"].rolling(20, min_periods=5).max()
+            b["breadth_dd20"] = b["above_ma20_peak20"] - b["above_ma20_ratio"]
+            t = t.merge(
+                b[["trade_date", "above_ma20_ratio", "above_ma20_chg10", "breadth_dd20"]],
+                on="trade_date", how="left",
+            )
+
+    qcols = ["q_pb", "q_ep", "q_dv", "q_amt_share", "q_mf", "q_margin"]
+    if views.table_exists("v_board_dimension"):
+        dim = views.query(
+            "SELECT trade_date, q_pb, q_ep, q_dv, q_amt_share, q_mf, q_margin "
+            "FROM v_board_dimension WHERE board_id = ? ORDER BY trade_date",
+            [board_id],
+        )
+        if not dim.empty:
+            dim["trade_date"] = dim["trade_date"].astype(str)
+            for c in qcols:
+                if c in dim.columns:
+                    dim[c] = pd.to_numeric(dim[c], errors="coerce")
+            t = t.merge(dim[["trade_date", *[c for c in qcols if c in dim.columns]]], on="trade_date", how="left")
+    for c in (*qcols, "above_ma20_ratio", "above_ma20_chg10", "breadth_dd20"):
+        if c not in t.columns:
+            t[c] = np.nan
+
+    t["in_pool"] = False
+    if views.table_exists("v_turnover_periods"):
+        tp = views.query(
+            "SELECT rebalance_date, selected FROM v_turnover_periods "
+            "WHERE \"group\" = 'W-buffer' ORDER BY rebalance_date"
+        )
+        if not tp.empty:
+            tp["rebalance_date"] = tp["rebalance_date"].astype(str)
+            tp["held"] = tp["selected"].astype(str).map(
+                lambda s: board_id in {x for x in s.split(",") if x}
+            )
+            merged_tp = pd.merge_asof(
+                t[["trade_date"]].assign(_d=pd.to_datetime(t["trade_date"])),
+                tp[["rebalance_date", "held"]].assign(_d=pd.to_datetime(tp["rebalance_date"])).sort_values("_d"),
+                on="_d", direction="backward",
+            )
+            t["in_pool"] = merged_tp["held"].eq(True).to_numpy()
+
+    style = style_map().get(board_id)
+    t["style"] = style
+    t["close_over_ma20"] = t["close"] > t["ma20"]
+    t["ma20_rising"] = t["ma20"] > t["ma20_5ago"]
+    t["near_20d_high"] = t["close"] >= t["close_20max"] * (1.0 - THRESHOLDS["near_high_gap"])
+
+    sub = t.tail(max(1, int(days))).reset_index(drop=True)
+    snap_day = str(latest_snapshot.get("trade_date", "")) if latest_snapshot else ""
+    out: list[dict[str, Any]] = []
+    for rec in sub.to_dict("records"):
+        d = str(rec["trade_date"])
+        if snap_day and d == snap_day and latest_snapshot:
+            out.append({
+                "trade_date": d,
+                "zone_label": latest_snapshot.get("zone_label"),
+                "zone_subtitle": latest_snapshot.get("zone_subtitle"),
+                "opportunity_readiness": latest_snapshot.get("opportunity_readiness"),
+                "risk_level": latest_snapshot.get("risk_level"),
+                **{k: bool(latest_snapshot.get(k)) for k in OPP_KEYS},
+                **{k: bool(latest_snapshot.get(k)) for k in RISK_KEYS},
+                "met_conditions": latest_snapshot.get("met_conditions", ""),
+                "missing_conditions": latest_snapshot.get("missing_conditions", ""),
+                "wait_for_trigger": latest_snapshot.get("wait_for_trigger", ""),
+            })
+            continue
+        ev = evaluate(rec)
+        txt = humanize(rec, ev)
+        out.append({
+            "trade_date": d,
+            "zone_label": ev["zone_label"],
+            "zone_subtitle": ev["zone_subtitle"],
+            "opportunity_readiness": ev["opportunity_readiness"],
+            "risk_level": ev["risk_level"],
+            **{k: ev[k] for k in OPP_KEYS},
+            **{k: ev[k] for k in RISK_KEYS},
+            **txt,
+        })
+    return out

@@ -271,6 +271,26 @@ export interface SeriesPoint {
   valid_member_count?: number | null;
 }
 
+export interface CockpitHistoryPoint {
+  trade_date: string;
+  zone_label: string;
+  zone_subtitle: string;
+  opportunity_readiness: number;
+  risk_level: number;
+  cond_val_low: boolean;
+  cond_crowd_low: boolean;
+  cond_trend_turn: boolean;
+  cond_breadth_up: boolean;
+  cond_flow_ok: boolean;
+  flag_crowd_high: boolean;
+  flag_accel_high: boolean;
+  flag_breadth_div: boolean;
+  flag_leader_drop: boolean;
+  met_conditions: string;
+  missing_conditions: string;
+  wait_for_trigger: string;
+}
+
 export interface BoardDetail extends Envelope {
   board_id: string;
   anchor_date: string;
@@ -284,6 +304,7 @@ export interface BoardDetail extends Envelope {
   pool_track: { rebalance_date: string; in_pool: boolean; turnover: number | null; segment: string; oos_label: string }[];
   reference: { rows: Record<string, unknown>[]; note?: string };
   cockpit?: CockpitBoard;
+  cockpit_history?: CockpitHistoryPoint[];
   price_note: string;
 }
 

@@ -1,11 +1,12 @@
 /** 模块 3：板块详情与证据链。 */
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api, isAbortError } from "../api";
-import type { BoardDetail, CockpitBoard } from "../api";
+import type { BoardDetail, CockpitBoard, CockpitHistoryPoint } from "../api";
 import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import LineChart from "../components/LineChart";
-import { CALIBER_LABEL, moneyFromQian, num, pct, riskList, roleList, score } from "../lib/format";
+import { CALIBER_LABEL, ROLE_LABEL, moneyFromQian, num, pct, riskList, roleList, roleNames, score } from "../lib/format";
+import { goBack } from "../lib/router";
 
 export default defineComponent({
   name: "BoardDetailView",
@@ -15,7 +16,15 @@ export default defineComponent({
     const data = ref<BoardDetail | null>(null);
     const error = ref("");
     const days = ref(250);
-    const dayOptions = [60, 120, 250, 500];
+    const selectedDate = ref("");
+    const dayOptions = [
+      { d: 60, label: "近 60 日" },
+      { d: 120, label: "近 120 日" },
+      { d: 250, label: "近 1 年" },
+      { d: 500, label: "近 2 年" },
+      { d: 750, label: "近 3 年" },
+      { d: 2500, label: "全部历史" },
+    ];
     let ac: AbortController | null = null;
 
     async function load() {
@@ -31,11 +40,22 @@ export default defineComponent({
     }
     onMounted(load);
     onBeforeUnmount(() => ac?.abort());
-    watch([() => props.boardId, days], load);
+    watch(() => props.boardId, () => {
+      selectedDate.value = "";
+      void load();
+    });
+    watch(days, load);
+    function onSelectDate(d: string) {
+      selectedDate.value = d;
+    }
+    function resetDate() {
+      selectedDate.value = "";
+    }
     const refRowKey = (r: Record<string, unknown>) =>
       `${r.segment ?? ""}_${r.vehicle ?? ""}_${r.role ?? ""}_${r.top_n ?? ""}`;
     const fmtIdx = (v: number) => (Number.isFinite(v) ? v.toFixed(2) : "–");
     const fmtPct = (v: number) => (Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : "–");
+    const fmtScorePct = (v: number) => (Number.isFinite(v) ? `${v.toFixed(0)}%` : "–");
 
     const trendLabels = computed(() => (data.value?.trend ?? []).map((p) => p.trade_date));
     const trendSeries = computed(() => {
@@ -54,6 +74,30 @@ export default defineComponent({
         { name: "站上 MA20 占比", color: "#7c3aed", points: b.map((p) => p.above_ma20_ratio ?? null) },
       ];
     });
+    const ckHistory = computed(() => data.value?.cockpit_history ?? []);
+    const ckLabels = computed(() => ckHistory.value.map((p) => p.trade_date));
+    const ckSeries = computed(() => [
+      { name: "机会度 (%)", color: "#d97706", points: ckHistory.value.map((p) => p.opportunity_readiness ?? null) },
+      { name: "风险度 (%)", color: "#c0392b", points: ckHistory.value.map((p) => p.risk_level ?? null) },
+    ]);
+    const ckMap = computed(() => {
+      const m: Record<string, CockpitHistoryPoint> = {};
+      for (const row of ckHistory.value) m[row.trade_date] = row;
+      return m;
+    });
+    const activeCockpit = computed<CockpitHistoryPoint | CockpitBoard | null>(() => {
+      if (selectedDate.value && ckMap.value[selectedDate.value]) {
+        return ckMap.value[selectedDate.value];
+      }
+      return data.value?.cockpit ?? (ckHistory.value.length ? ckHistory.value[ckHistory.value.length - 1] : null);
+    });
+    const activeCockpitDate = computed(() => {
+      if (selectedDate.value && ckMap.value[selectedDate.value]) return selectedDate.value;
+      return data.value?.anchor_date ?? "";
+    });
+    const isHistorical = computed(
+      () => Boolean(selectedDate.value && data.value && selectedDate.value !== data.value.anchor_date),
+    );
 
     const etfColumns: Column[] = [
       { key: "etf_code", label: "ETF", width: "96px" },
@@ -68,7 +112,11 @@ export default defineComponent({
     const roleColumns: Column[] = [
       { key: "ts_code", label: "代码", width: "92px" },
       { key: "name", label: "名称", width: "96px" },
-      { key: "role_tags", label: "角色", format: (r) => roleList(r.role_tags as string).join(" / ") || "–" },
+      {
+        key: "role_tags", label: "角色",
+        format: (r) => roleNames(r.role_tags as string),
+        tone: (r) => (roleList(r.role_tags as string).includes("leader") ? "danger-cell" : ""),
+      },
       { key: "risk_tags", label: "排雷", format: (r) => riskList(r.risk_tags as string).join("、") || "—" },
       { key: "ret20", label: "20日", align: "right", format: (r) => pct(r.ret20 as number) },
       { key: "dd20", label: "回撤", align: "right", format: (r) => pct(r.dd20 as number) },
@@ -79,7 +127,7 @@ export default defineComponent({
     const refColumns: Column[] = [
       { key: "segment", label: "分段" },
       { key: "vehicle", label: "载体" },
-      { key: "role", label: "角色", format: (r) => String(r.role || "—") },
+      { key: "role", label: "角色", format: (r) => ROLE_LABEL[String(r.role || "")] || String(r.role || "—") },
       { key: "top_n", label: "N", align: "right", format: (r) => String(r.top_n ?? "—") },
       { key: "excess_ann", label: "净超额", align: "right", format: (r) => pct(r.excess_ann as number, 2) },
       { key: "gross_excess_ann", label: "毛超额", align: "right", format: (r) => pct(r.gross_excess_ann as number, 2) },
@@ -87,14 +135,14 @@ export default defineComponent({
       { key: "oos_label", label: "标签", format: (r) => String(r.oos_label || "IS") },
     ];
 
-    const COND_LABELS: [keyof CockpitBoard, string][] = [
+    const COND_LABELS: [keyof CockpitHistoryPoint, string][] = [
       ["cond_val_low", "赔率安全垫"],
       ["cond_crowd_low", "筹码冷清出清"],
       ["cond_trend_turn", "趋势弱转强"],
       ["cond_breadth_up", "内部广度扩散"],
       ["cond_flow_ok", "资金未背离"],
     ];
-    const FLAG_LABELS: [keyof CockpitBoard, string][] = [
+    const FLAG_LABELS: [keyof CockpitHistoryPoint, string][] = [
       ["flag_crowd_high", "极度拥挤"],
       ["flag_accel_high", "加速赶顶"],
       ["flag_breadth_div", "指数广度顶背离"],
@@ -102,24 +150,29 @@ export default defineComponent({
     ];
 
     const condLights = computed(() => {
-      const ck = data.value?.cockpit;
+      const ck = activeCockpit.value;
       if (!ck) return [] as { label: string; ok: boolean; kind: string }[];
       return COND_LABELS.map(([k, label]) => ({ label, ok: Boolean(ck[k]), kind: "opp" }));
     });
     const riskLights = computed(() => {
-      const ck = data.value?.cockpit;
+      const ck = activeCockpit.value;
       if (!ck) return [] as { label: string; ok: boolean; kind: string }[];
       return FLAG_LABELS.map(([k, label]) => ({ label, ok: Boolean(ck[k]), kind: "risk" }));
     });
 
     return {
-      data, error, days, dayOptions, load, trendLabels, trendSeries, breadthLabels, breadthSeries,
-      etfColumns, roleColumns, refColumns, refRowKey, fmtIdx, fmtPct, CALIBER_LABEL, pct, score,
+      data, error, days, dayOptions, selectedDate, onSelectDate, resetDate, goBack,
+      load, trendLabels, trendSeries, breadthLabels, breadthSeries, ckHistory, ckLabels, ckSeries,
+      activeCockpit, activeCockpitDate, isHistorical,
+      etfColumns, roleColumns, refColumns, refRowKey, fmtIdx, fmtPct, fmtScorePct, CALIBER_LABEL, pct, score,
       condLights, riskLights,
     };
   },
   template: `
     <section class="page">
+      <div>
+        <button type="button" class="btn ghost" @click="goBack()">← 返回上一页</button>
+      </div>
       <div v-if="error" class="panel danger">加载失败：{{ error }}</div>
       <template v-if="data">
         <header class="page-head">
@@ -138,19 +191,29 @@ export default defineComponent({
           </div>
         </header>
 
-        <div class="panel" v-if="data.cockpit">
-          <h2>驾驶舱 · 5 项机会条件 + 4 项风险红牌</h2>
+        <div class="panel" v-if="activeCockpit">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <h2 style="margin:0;">驾驶舱 · 5 项机会条件 + 4 项风险红牌</h2>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="tag" :class="isHistorical ? 'tag-shadow' : 'tag-is'">
+                {{ isHistorical ? '历史回看：' + activeCockpitDate : '当前最新：' + activeCockpitDate }}
+              </span>
+              <button v-if="isHistorical" type="button" class="btn ghost" style="padding:3px 9px;font-size:11.5px;"
+                      @click="resetDate">回到最新日</button>
+              <span v-else class="muted">（点击下方图表任意日期可回看当天状态）</span>
+            </div>
+          </div>
           <div class="cockpit-summary">
-            <span class="zone-pill" :class="'zone-' + (data.cockpit.zone_label === '风险预警区' ? 'risk'
-              : data.cockpit.zone_label === '右侧机会区' ? 'right'
-              : data.cockpit.zone_label === '左侧击球区' ? 'left'
-              : data.cockpit.zone_label === '临界观察区' ? 'edge'
-              : data.cockpit.zone_label === '趋势持有区' ? 'trend' : 'normal')">
-              {{ data.cockpit.zone_label }}
+            <span class="zone-pill" :class="'zone-' + (activeCockpit.zone_label === '风险预警区' ? 'risk'
+              : activeCockpit.zone_label === '右侧机会区' ? 'right'
+              : activeCockpit.zone_label === '左侧击球区' ? 'left'
+              : activeCockpit.zone_label === '临界观察区' ? 'edge'
+              : activeCockpit.zone_label === '趋势持有区' ? 'trend' : 'normal')">
+              {{ activeCockpit.zone_label }}
             </span>
-            <span class="muted">{{ data.cockpit.zone_subtitle }}</span>
-            <span class="mono-note">机会度 {{ data.cockpit.opportunity_readiness.toFixed(0) }}% ·
-              风险度 {{ data.cockpit.risk_level.toFixed(0) }}%</span>
+            <span class="muted">{{ activeCockpit.zone_subtitle }}</span>
+            <span class="mono-note">机会度 {{ activeCockpit.opportunity_readiness.toFixed(0) }}% ·
+              风险度 {{ activeCockpit.risk_level.toFixed(0) }}%</span>
           </div>
           <div class="light-group-label">5 项机会条件</div>
           <div class="light-grid">
@@ -164,28 +227,37 @@ export default defineComponent({
               <span class="dot"></span>{{ l.label }}<em>{{ l.ok ? '触发' : '未触发' }}</em>
             </div>
           </div>
-          <p class="say met"><span>已达标</span>{{ data.cockpit.met_conditions }}</p>
-          <p class="say miss"><span>差什么</span>{{ data.cockpit.missing_conditions }}</p>
-          <p class="say wait"><span>等什么</span>{{ data.cockpit.wait_for_trigger }}</p>
+          <p class="say met"><span>已达标</span>{{ activeCockpit.met_conditions }}</p>
+          <p class="say miss"><span>差什么</span>{{ activeCockpit.missing_conditions }}</p>
+          <p class="say wait"><span>等什么</span>{{ activeCockpit.wait_for_trigger }}</p>
         </div>
 
         <div class="panel">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
             <h2 style="margin:0;">板块指数与均线</h2>
             <div class="win-tabs">
-              <button v-for="d in dayOptions" :key="d" type="button" class="btn"
-                      :class="days === d ? 'active' : 'ghost'" @click="days = d">近 {{ d }} 日</button>
+              <button v-for="opt in dayOptions" :key="opt.d" type="button" class="btn"
+                      :class="days === opt.d ? 'active' : 'ghost'" @click="days = opt.d">{{ opt.label }}</button>
             </div>
           </div>
           <LineChart :labels="trendLabels" :series="trendSeries" :height="280"
-                     :value-format="fmtIdx" sync-group="board-detail" />
-          <p class="muted">支持滚轮/双指缩放、拖拽平移及底部日期滑块，与下方广度图联动；板块指数为价格指数（不含分红），勿与复权个股/ETF 直接相减。</p>
+                     :value-format="fmtIdx" sync-group="board-detail"
+                     :selected-date="selectedDate" @select-date="onSelectDate" />
+          <p class="muted">点击图表任意位置可切换上方驾驶舱至当天历史快照；支持滚轮缩放、拖拽平移及三图同步联动。</p>
+        </div>
+
+        <div class="panel" v-if="ckHistory.length">
+          <h2>历史机会度与风险度（点击任意日期回看上方 5+4 灯牌）</h2>
+          <LineChart :labels="ckLabels" :series="ckSeries" :height="210"
+                     :value-format="fmtScorePct" sync-group="board-detail"
+                     :selected-date="selectedDate" @select-date="onSelectDate" />
         </div>
 
         <div class="panel">
           <h2>广度走势</h2>
           <LineChart v-if="data.breadth.length" :labels="breadthLabels" :series="breadthSeries" :height="240"
-                     :value-format="fmtPct" sync-group="board-detail" />
+                     :value-format="fmtPct" sync-group="board-detail"
+                     :selected-date="selectedDate" @select-date="onSelectDate" />
           <p v-else class="muted">该板块无广度序列。</p>
         </div>
 
@@ -197,7 +269,7 @@ export default defineComponent({
 
         <div class="panel">
           <h2>成分股角色结构（按 20 日涨幅分位排序）</h2>
-          <p class="hint-line">leader 为追涨反转风险提示；excluded 已按 P1 落盘字段排雷，原因在「排雷」列。</p>
+          <p class="hint-line">「领涨龙头」为追涨反转风险提示；「财务排雷」已按 P1 落盘字段排雷，原因在「排雷」列。</p>
           <DataTable :columns="roleColumns" :rows="data.roles" row-key="ts_code" />
         </div>
 

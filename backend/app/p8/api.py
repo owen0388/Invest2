@@ -461,7 +461,7 @@ def rankings_stocks(
 
 # ---------------------------------------------------------------- 板块详情
 @router.get("/boards/{board_id}")
-def board_detail(board_id: str, days: int = Query(250, ge=30, le=800)) -> dict[str, Any]:
+def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[str, Any]:
     if not views.table_exists("v_board_rank"):
         raise HTTPException(status_code=503, detail="板块榜尚未生成")
     head = views.query(
@@ -544,12 +544,24 @@ def board_detail(board_id: str, days: int = Query(250, ge=30, le=800)) -> dict[s
         if not ck.empty:
             cockpit_row = views.records(ck)[0]
 
+    cockpit_history: list[dict[str, Any]] = []
+    try:
+        from .cockpit import board_history
+
+        cockpit_history = board_history(
+            board_id, days=int(days), latest_snapshot=cockpit_row or None,
+        )
+    except Exception as exc:  # noqa: BLE001 - 单测桩缺表时安全降级为空列表
+        logger.debug("board_history skipped for %s: %s", board_id, exc)
+        cockpit_history = []
+
     return _envelope({
         "board_id": board_id,
         "anchor_date": anchor,
         "oos_label": dc.oos_label(anchor),
         "info": info,
         "cockpit": cockpit_row,
+        "cockpit_history": cockpit_history,
         "trend": views.records(trend),
         "breadth": views.records(breadth),
         "etfs": etfs,
