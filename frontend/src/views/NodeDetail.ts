@@ -278,13 +278,16 @@ export default defineComponent({
             </div>
           </div>
           <LineChart :labels="trendLabels" :series="trendSeries" :height="260"
-                     :value-format="fmtIdx" sync-group="node-detail" @select-date="onSelectDate" />
+                     :value-format="fmtIdx" sync-group="node-detail"
+                     :selected-date="selectedDate" @select-date="onSelectDate" />
+          <p class="muted">点击图表任意位置可定位至当天并回看上方 7 年实证分位与赔率；支持滚轮缩放、拖拽平移及双图同步联动。</p>
         </div>
 
         <div class="panel">
           <h2>环节内部广度走势</h2>
           <LineChart :labels="trendLabels" :series="breadthSeries" :height="190"
-                     :value-format="fmtPct" sync-group="node-detail" @select-date="onSelectDate" />
+                     :value-format="fmtPct" sync-group="node-detail"
+                     :selected-date="selectedDate" @select-date="onSelectDate" />
         </div>
 
         <div class="panel">

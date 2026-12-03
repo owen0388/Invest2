@@ -23,6 +23,7 @@ export default defineComponent({
     const data = ref<CompanyDetailResp | null>(null);
     const error = ref("");
     const days = ref(250);
+    const selectedDate = ref("");
     const dayOptions = [
       { d: 60, label: "近 60 日" },
       { d: 120, label: "近 120 日" },
@@ -44,7 +45,11 @@ export default defineComponent({
     }
     onMounted(load);
     onBeforeUnmount(() => ac?.abort());
-    watch([() => props.tsCode, days], load);
+    watch(() => props.tsCode, () => {
+      selectedDate.value = "";
+      void load();
+    });
+    watch(days, load);
 
     const trendLabels = computed(() => (data.value?.trend ?? []).map((p) => p.trade_date));
     const trendSeries = computed(() => {
@@ -99,9 +104,43 @@ export default defineComponent({
       return `${(v * 100).toFixed(0)}%`;
     }
     const fmtPx = (v: number) => (Number.isFinite(v) ? v.toFixed(2) : "–");
+    function onSelectDate(d: string) {
+      selectedDate.value = d;
+    }
+    function resetDate() {
+      selectedDate.value = "";
+    }
+    const empMap = computed(() => {
+      const m: Record<string, import("../api").EmpiricalCardData> = {};
+      for (const row of data.value?.empirical_history ?? []) m[row.trade_date] = row;
+      return m;
+    });
+    const activeEmpirical = computed(() => {
+      if (selectedDate.value && empMap.value[selectedDate.value]) {
+        return empMap.value[selectedDate.value];
+      }
+      return data.value?.empirical ?? null;
+    });
+    const activeEmpiricalDate = computed(() => {
+      if (selectedDate.value && empMap.value[selectedDate.value]) return selectedDate.value;
+      return data.value?.anchor_date ?? "";
+    });
+    const isHistorical = computed(
+      () => Boolean(selectedDate.value && data.value && selectedDate.value !== data.value.anchor_date),
+    );
+    const activeTrendPoint = computed(() => {
+      const t = data.value?.trend ?? [];
+      if (!t.length) return null;
+      if (selectedDate.value) {
+        const hit = t.find((p) => p.trade_date === selectedDate.value);
+        if (hit) return hit;
+      }
+      return t[t.length - 1];
+    });
 
     return {
       data, error, days, dayOptions, trendLabels, trendSeries, finColumns,
+      selectedDate, onSelectDate, resetDate, activeEmpirical, activeEmpiricalDate, isHistorical, activeTrendPoint,
       goBack, openNode, openChain, retCls, pct0, fmtPx,
       money, moneyFromQian, moneyFromWan, num, pct, roleNames, STAGE_LABEL,
     };
@@ -152,7 +191,8 @@ export default defineComponent({
           </div>
         </div>
 
-        <EmpiricalCard v-if="data.empirical" :empirical="data.empirical" mode="stock" />
+        <EmpiricalCard v-if="activeEmpirical" :empirical="activeEmpirical" mode="stock"
+                       :active-date="activeEmpiricalDate" :is-historical="isHistorical" @reset-date="resetDate" />
 
         <div class="panel">
           <h2>产业链位置与受益逻辑</h2>
@@ -212,7 +252,13 @@ export default defineComponent({
                       :class="days === opt.d ? 'active' : 'ghost'" @click="days = opt.d">{{ opt.label }}</button>
             </div>
           </div>
-          <LineChart :labels="trendLabels" :series="trendSeries" :height="260" :value-format="fmtPx" />
+          <LineChart :labels="trendLabels" :series="trendSeries" :height="260" :value-format="fmtPx"
+                     :selected-date="selectedDate" @select-date="onSelectDate" />
+          <p class="muted" v-if="activeTrendPoint" style="margin-top:6px;">
+            {{ isHistorical ? '已定位历史日' : '最新交易日' }} <strong>{{ activeTrendPoint.trade_date }}</strong>：
+            收盘 {{ num(activeTrendPoint.close) }} · MA20 {{ num(activeTrendPoint.ma20) }} · MA60 {{ num(activeTrendPoint.ma60) }}
+            （点击走势图任意位置可定位当天并回看上方 7 年实证分位与赔率；支持滚轮缩放与拖拽平移）
+          </p>
         </div>
 
         <div class="panel">

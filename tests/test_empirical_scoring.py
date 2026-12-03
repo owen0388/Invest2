@@ -43,6 +43,7 @@ class TestEmpiricalScoringApi:
 
         cd_non_chain = api.company_detail("600519.SH", days=120)
         assert cd_non_chain["empirical"] is not None
+        assert len(cd_non_chain["empirical_history"]) >= 50
         assert len(cd_non_chain["trend"]) >= 50
         assert len(cd_non_chain["profile"]["financials"]) >= 1
         assert len(cd_non_chain["profile"]["mainbz"]) >= 1

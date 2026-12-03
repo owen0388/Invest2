@@ -1086,6 +1086,16 @@ def company_detail(ts_code: str, days: int = Query(250, ge=30, le=600)) -> dict[
         if not edf.empty:
             empirical_row = _format_empirical(views.records(edf)[0], "stock")
 
+    empirical_history: list[dict[str, Any]] = []
+    if views.table_exists("v_empirical_stock_hist"):
+        eh_df = views.query(
+            "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
+            "composite_score, quintile, risk_gate, risk_flag_count "
+            "FROM v_empirical_stock_hist WHERE ts_code = ? ORDER BY trade_date DESC LIMIT ?",
+            [code, days],
+        ).sort_values("trade_date")
+        empirical_history = _enrich_empirical_history(views.records(eh_df), "stock")
+
     anchor = str(profile.get("trade_date") or "")
     return _envelope({
         "anchor_date": anchor,
@@ -1099,6 +1109,7 @@ def company_detail(ts_code: str, days: int = Query(250, ge=30, le=600)) -> dict[
             "counter_evidence": _parse_json_list(profile.get("counter_evidence_json")),
         },
         "empirical": empirical_row,
+        "empirical_history": empirical_history,
         "trend": trend,
         "announcements": announcements,
     })

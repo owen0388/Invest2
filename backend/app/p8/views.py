@@ -43,6 +43,7 @@ VIEW_SPECS: dict[str, tuple[str, str]] = {
     "v_empirical_board": ("research", "p8_empirical_board"),
     "v_empirical_board_hist": ("research", "p8_empirical_board_hist"),
     "v_empirical_stock": ("research", "p8_empirical_stock"),
+    "v_empirical_stock_hist": ("research", "p8_empirical_stock_hist"),
     "v_empirical_chain": ("research", "p8_empirical_chain"),
     "v_empirical_chain_hist": ("research", "p8_empirical_chain_hist"),
     "v_zone_shadow": ("findings", "p8_zone_shadow_log"),

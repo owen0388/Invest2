@@ -577,6 +577,7 @@ export interface CompanyDetailResp extends Envelope {
   in_chain_pool: boolean;
   profile: CompanyProfile;
   empirical?: EmpiricalCardData | null;
+  empirical_history?: EmpiricalCardData[];
   trend: SeriesPoint[];
   announcements: CompanyAnn[];
 }
