@@ -24,6 +24,7 @@ export default defineComponent({
     const data = ref<ChainDetailResp | null>(null);
     const error = ref("");
     const days = ref(250);
+    const selectedDate = ref("");
     const dayOptions = [
       { d: 60, label: "近 60 日" },
       { d: 120, label: "近 120 日" },
@@ -80,9 +81,34 @@ export default defineComponent({
     }
     const fmtIdx = (v: number) => (Number.isFinite(v) ? v.toFixed(1) : "–");
     const fmtPct = (v: number) => (Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : "–");
+    function onSelectDate(d: string) {
+      selectedDate.value = d;
+    }
+    function resetDate() {
+      selectedDate.value = "";
+    }
+    const empMap = computed(() => {
+      const m: Record<string, import("../api").EmpiricalCardData> = {};
+      for (const row of data.value?.empirical_history ?? []) m[row.trade_date] = row;
+      return m;
+    });
+    const activeEmpirical = computed(() => {
+      if (selectedDate.value && empMap.value[selectedDate.value]) {
+        return empMap.value[selectedDate.value];
+      }
+      return data.value?.empirical ?? null;
+    });
+    const activeEmpiricalDate = computed(() => {
+      if (selectedDate.value && empMap.value[selectedDate.value]) return selectedDate.value;
+      return data.value?.anchor_date ?? "";
+    });
+    const isHistorical = computed(
+      () => Boolean(selectedDate.value && data.value && selectedDate.value !== data.value.anchor_date),
+    );
 
     return {
       data, error, days, dayOptions, trendLabels, trendSeries, breadthSeries,
+      selectedDate, onSelectDate, resetDate, activeEmpirical, activeEmpiricalDate, isHistorical,
       openNode, goBack, pct, pct0, retCls, zoneCls, fmtIdx, fmtPct,
     };
   },
@@ -106,7 +132,8 @@ export default defineComponent({
           </div>
         </header>
 
-        <EmpiricalCard v-if="data.empirical" :empirical="data.empirical" mode="chain" />
+        <EmpiricalCard v-if="activeEmpirical" :empirical="activeEmpirical" mode="chain"
+                       :active-date="activeEmpiricalDate" :is-historical="isHistorical" @reset-date="resetDate" />
 
         <div class="panel">
           <h2>产业链上下游地图（点击任意细分环节进入详情与核心公司）</h2>
@@ -172,13 +199,13 @@ export default defineComponent({
             </div>
           </div>
           <LineChart :labels="trendLabels" :series="trendSeries" :height="260"
-                     :value-format="fmtIdx" sync-group="chain-detail" />
+                     :value-format="fmtIdx" sync-group="chain-detail" @select-date="onSelectDate" />
         </div>
 
         <div class="panel">
           <h2>产业链内部广度走势</h2>
           <LineChart :labels="trendLabels" :series="breadthSeries" :height="200"
-                     :value-format="fmtPct" sync-group="chain-detail" />
+                     :value-format="fmtPct" sync-group="chain-detail" @select-date="onSelectDate" />
         </div>
       </template>
       <div v-else-if="!error" class="muted">加载中…</div>

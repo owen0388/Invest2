@@ -102,6 +102,17 @@ export default defineComponent({
     const isHistorical = computed(
       () => Boolean(selectedDate.value && data.value && selectedDate.value !== data.value.anchor_date),
     );
+    const empMap = computed(() => {
+      const m: Record<string, import("../api").EmpiricalCardData> = {};
+      for (const row of data.value?.empirical_history ?? []) m[row.trade_date] = row;
+      return m;
+    });
+    const activeEmpirical = computed(() => {
+      if (selectedDate.value && empMap.value[selectedDate.value]) {
+        return empMap.value[selectedDate.value];
+      }
+      return data.value?.empirical ?? null;
+    });
 
     const etfColumns: Column[] = [
       { key: "etf_code", label: "ETF", width: "96px" },
@@ -167,7 +178,7 @@ export default defineComponent({
     return {
       data, error, days, dayOptions, selectedDate, onSelectDate, resetDate, goBack, openCompany,
       load, trendLabels, trendSeries, breadthLabels, breadthSeries, ckHistory, ckLabels, ckSeries,
-      activeCockpit, activeCockpitDate, isHistorical,
+      activeCockpit, activeCockpitDate, isHistorical, activeEmpirical,
       etfColumns, roleColumns, refColumns, refRowKey, fmtIdx, fmtPct, fmtScorePct, CALIBER_LABEL, pct, score,
       condLights, riskLights,
     };
@@ -195,7 +206,8 @@ export default defineComponent({
           </div>
         </header>
 
-        <EmpiricalCard v-if="data.empirical" :empirical="data.empirical" mode="board" />
+        <EmpiricalCard v-if="activeEmpirical" :empirical="activeEmpirical" mode="board"
+                       :active-date="activeCockpitDate" :is-historical="isHistorical" @reset-date="resetDate" />
 
         <div class="panel" v-if="activeCockpit">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">

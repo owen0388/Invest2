@@ -338,6 +338,7 @@ export interface BoardDetail extends Envelope {
   cockpit?: CockpitBoard;
   cockpit_history?: CockpitHistoryPoint[];
   empirical?: EmpiricalCardData | null;
+  empirical_history?: EmpiricalCardData[];
   price_note: string;
 }
 
@@ -471,6 +472,7 @@ export interface ChainDetailResp extends Envelope {
   oos_label: string;
   chain: ChainNodeRow;
   empirical?: EmpiricalCardData | null;
+  empirical_history?: EmpiricalCardData[];
   stages: { stage: string; label: string; nodes: ChainNodeRow[] }[];
   edges: { from: string; from_name: string; to: string; to_name: string }[];
   trend: SeriesPoint[];
@@ -516,6 +518,7 @@ export interface ChainNodeDetailResp extends Envelope {
   oos_label: string;
   node: ChainNodeRow;
   empirical?: EmpiricalCardData | null;
+  empirical_history?: EmpiricalCardData[];
   upstream_nodes: { node_id: string; node_name: string; ret20: number | null; zone_label: string }[];
   downstream_nodes: { node_id: string; node_name: string; ret20: number | null; zone_label: string }[];
   trend: SeriesPoint[];

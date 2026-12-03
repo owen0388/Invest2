@@ -565,6 +565,16 @@ def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[
         if not emp_df.empty:
             empirical_row = _format_empirical(views.records(emp_df)[0], "board")
 
+    empirical_history: list[dict[str, Any]] = []
+    if views.table_exists("v_empirical_board_hist"):
+        eh_df = views.query(
+            "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, flow_resonance, "
+            "composite_score, quintile, risk_gate, risk_flag_count "
+            "FROM v_empirical_board_hist WHERE board_id = ? ORDER BY trade_date DESC LIMIT ?",
+            [board_id, days],
+        ).sort_values("trade_date")
+        empirical_history = _enrich_empirical_history(views.records(eh_df), "board")
+
     return _envelope({
         "board_id": board_id,
         "anchor_date": anchor,
@@ -573,6 +583,7 @@ def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[
         "cockpit": cockpit_row,
         "cockpit_history": cockpit_history,
         "empirical": empirical_row,
+        "empirical_history": empirical_history,
         "trend": views.records(trend),
         "breadth": views.records(breadth),
         "etfs": etfs,
@@ -765,12 +776,24 @@ def chain_detail(chain_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[
                 n["empirical_rr_60d"] = er.get("empirical_rr_60d")
                 n["win_rate_60d"] = er.get("win_rate_60d")
 
+    empirical_history: list[dict[str, Any]] = []
+    if views.table_exists("v_empirical_chain_hist"):
+        eh_df = views.query(
+            "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
+            "composite_score, quintile, risk_gate, risk_flag_count "
+            "FROM v_empirical_chain_hist WHERE chain_id = ? AND node_id = '__chain__' "
+            "ORDER BY trade_date DESC LIMIT ?",
+            [chain_id, days],
+        ).sort_values("trade_date")
+        empirical_history = _enrich_empirical_history(views.records(eh_df), "chain")
+
     anchor = str(chain_row["trade_date"])
     return _envelope({
         "anchor_date": anchor,
         "oos_label": dc.oos_label(anchor),
         "chain": chain_row,
         "empirical": empirical_chain,
+        "empirical_history": empirical_history,
         "stages": stages,
         "edges": edges,
         "trend": trend,
@@ -873,12 +896,24 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
         if not edf.empty:
             empirical_node = _format_empirical(views.records(edf)[0], "chain")
 
+    empirical_history: list[dict[str, Any]] = []
+    if views.table_exists("v_empirical_chain_hist"):
+        eh_df = views.query(
+            "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
+            "composite_score, quintile, risk_gate, risk_flag_count "
+            "FROM v_empirical_chain_hist WHERE chain_id = ? AND node_id = ? "
+            "ORDER BY trade_date DESC LIMIT ?",
+            [chain_id, node_id, days],
+        ).sort_values("trade_date")
+        empirical_history = _enrich_empirical_history(views.records(eh_df), "chain")
+
     anchor = str(node["trade_date"])
     return _envelope({
         "anchor_date": anchor,
         "oos_label": dc.oos_label(anchor),
         "node": node,
         "empirical": empirical_node,
+        "empirical_history": empirical_history,
         "upstream_nodes": upstream_nodes,
         "downstream_nodes": downstream_nodes,
         "trend": trend,
@@ -896,6 +931,41 @@ def _load_empirical_meta() -> dict[str, Any]:
         return json.loads(path.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
         return {}
+
+
+_QUINTILE_LABELS = {
+    5: "Q5 高赔率优势区",
+    4: "Q4 偏优区",
+    3: "Q3 中性观察区",
+    2: "Q2 偏弱区",
+    1: "Q1 低赔率/过热区",
+}
+
+
+def _enrich_empirical_history(rows: list[dict[str, Any]], side: str) -> list[dict[str, Any]]:
+    if not rows:
+        return []
+    meta = _load_empirical_meta().get(side) or {}
+    weights = meta.get("weights") or {}
+    date_range = meta.get("date_range") or []
+    regime = meta.get("regime_lookup") or {}
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        q = int(r.get("quintile") or 3)
+        gate = str(r.get("risk_gate") or "CAUTION")
+        grp = "PASS" if gate == "PASS" else "WARN"
+        odds = regime.get(f"{q}:{grp}") or {}
+        out.append({
+            **r,
+            "quintile": q,
+            "quintile_label": _QUINTILE_LABELS.get(q, f"Q{q}"),
+            "risk_gate": gate,
+            "risk_flags": [],
+            "weights": weights,
+            "date_range": date_range,
+            **odds,
+        })
+    return out
 
 
 def _format_empirical(row: dict[str, Any], side: str) -> dict[str, Any]:

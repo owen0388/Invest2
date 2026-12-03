@@ -35,8 +35,11 @@ export default defineComponent({
   props: {
     empirical: { type: Object as PropType<EmpiricalCardData>, required: true },
     mode: { type: String as PropType<"board" | "stock" | "chain">, required: true },
+    activeDate: { type: String, default: "" },
+    isHistorical: { type: Boolean, default: false },
   },
-  setup(props) {
+  emits: ["reset-date"],
+  setup(props, { emit }) {
     const gateInfo = computed(() => GATE_META[props.empirical.risk_gate] || GATE_META.CAUTION);
     const dims = computed(() => {
       const spec =
@@ -75,7 +78,7 @@ export default defineComponent({
       return "zone-risk";
     }
 
-    return { gateInfo, dims, fmtPct, fmtSignedPct, qCls };
+    return { gateInfo, dims, fmtPct, fmtSignedPct, qCls, emit };
   },
   template: `
     <div class="panel">
@@ -87,6 +90,11 @@ export default defineComponent({
           </small>
         </h2>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span v-if="activeDate" class="tag" :class="isHistorical ? 'tag-shadow' : 'tag-is'">
+            {{ isHistorical ? '历史回看：' + activeDate : '当前最新：' + activeDate }}
+          </span>
+          <button v-if="isHistorical" type="button" class="btn ghost" style="padding:3px 9px;font-size:11.5px;"
+                  @click="emit('reset-date')">回到最新日</button>
           <span class="zone-pill" :class="qCls(empirical.quintile)">
             {{ empirical.quintile_label }} · 综合 {{ empirical.composite_score?.toFixed(1) ?? '–' }}
           </span>
@@ -96,6 +104,7 @@ export default defineComponent({
 
       <p class="hint-line">
         权重由 2019 年至今非重叠样本外 IC/IR 收缩生成（非主观拍脑袋）；风险闸门独立判定、不参与加权抵消。
+        <span v-if="activeDate && !isHistorical">点击下方走势图任意日期可回看当天实证分位与赔率。</span>
       </p>
 
       <div class="chain-hl-grid" style="margin-top:8px;">

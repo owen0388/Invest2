@@ -314,7 +314,25 @@ def build_company_snapshots(
     """构建产业链核心公司的深度研究快照、前复权走势与巨潮公告表。"""
     cfg = load_chains_config()
     pos_map = _chain_positions_map(cfg)
-    codes = sorted(pos_map.keys())
+    chain_codes = sorted(pos_map.keys())
+    chain_set = set(chain_codes)
+
+    # P8 个股榜中的角色与排雷标签（同时合并全市场标的，确保从板块/驾驶舱进入任意个股都有完整研究数据）
+    role_map: dict[str, tuple[str, str]] = {}
+    rank_codes: set[str] = set()
+    try:
+        sr = read_dataset("p8_stock_rank", "research", date_col="trade_date")
+        if not sr.empty:
+            sr_latest = sr[sr["trade_date"].astype(str) == str(sr["trade_date"].max())]
+            rank_codes = set(sr_latest["ts_code"].astype(str).unique())
+            for c, grp in sr_latest.groupby("ts_code", observed=True):
+                rtags = sorted({t for s in grp["role_tags"].dropna() for t in str(s).split(",") if t})
+                xtags = sorted({t for s in grp["risk_tags"].dropna() for t in str(s).split("、") if t})
+                role_map[str(c)] = (",".join(rtags), "、".join(xtags))
+    except Exception:  # noqa: BLE001
+        pass
+
+    codes = sorted(chain_set | rank_codes)
     if not codes:
         return {"status": "no_codes", "companies": 0}
     code_set = set(codes)
@@ -324,49 +342,41 @@ def build_company_snapshots(
         return {"status": "no_stock_daily_bwd"}
     bwd["trade_date"] = bwd["trade_date"].astype(str)
     anchor = day or str(bwd["trade_date"].max())
-    bwd = bwd[(bwd["trade_date"] <= anchor) & (bwd["ts_code"].isin(code_set))].copy()
+    bwd = bwd[(bwd["trade_date"] <= anchor) & (bwd["ts_code"].isin(code_set))][
+        ["trade_date", "ts_code", "close_bwd"]
+    ].copy()
     bwd["close_bwd"] = _num(bwd["close_bwd"])
 
     daily = read_dataset("stock_daily", "normalized", start="2023-01-01", end=anchor, date_col="trade_date")
     daily["trade_date"] = daily["trade_date"].astype(str)
-    daily = daily[(daily["trade_date"] <= anchor) & (daily["ts_code"].isin(code_set))].copy()
+    daily = daily[(daily["trade_date"] <= anchor) & (daily["ts_code"].isin(code_set))][
+        ["trade_date", "ts_code", "close", "amount"]
+    ].copy()
     daily["close"] = _num(daily["close"])
     daily["amount"] = _num(daily["amount"])
 
     basic = read_dataset("stock_daily_basic", "normalized", start="2023-01-01", end=anchor, date_col="trade_date")
     basic["trade_date"] = basic["trade_date"].astype(str)
-    basic = basic[(basic["trade_date"] <= anchor) & (basic["ts_code"].isin(code_set))].copy()
+    bcols = [c for c in ["trade_date", "ts_code", "pb", "pe_ttm", "dv_ttm", "circ_mv"] if c in basic.columns]
+    basic = basic[(basic["trade_date"] <= anchor) & (basic["ts_code"].isin(code_set))][bcols].copy()
     for c in ("pb", "pe_ttm", "dv_ttm", "circ_mv"):
         basic[c] = _num(basic[c]) if c in basic.columns else np.nan
 
     sb = read_dataset("stock_basic", "normalized")
     sb_map = sb.drop_duplicates("ts_code").set_index("ts_code").to_dict("index") if not sb.empty else {}
 
-    # P8 个股榜中的角色与排雷标签
-    role_map: dict[str, tuple[str, str]] = {}
-    try:
-        sr = read_dataset("p8_stock_rank", "research", date_col="trade_date")
-        if not sr.empty:
-            sr_latest = sr[sr["trade_date"].astype(str) == str(sr["trade_date"].max())]
-            for c, grp in sr_latest.groupby("ts_code", observed=True):
-                rtags = sorted({t for s in grp["role_tags"].dropna() for t in str(s).split(",") if t})
-                xtags = sorted({t for s in grp["risk_tags"].dropna() for t in str(s).split("、") if t})
-                role_map[str(c)] = (",".join(rtags), "、".join(xtags))
-    except Exception:  # noqa: BLE001
-        pass
-
-    # 主营业务构成（Tushare fina_mainbz，30 天本地缓存）
-    mbz_df = sync_chain_mainbz(codes) if fetch_mainbz else pd.DataFrame()
-    if mbz_df.empty and not fetch_mainbz:
+    # 主营业务构成（仅对产业链核心股增量拉 Tushare，其余复用本地 fin_mainbz 缓存）
+    mbz_df = sync_chain_mainbz(chain_codes) if (fetch_mainbz and chain_codes) else pd.DataFrame()
+    if mbz_df.empty:
         try:
             mbz_df = read_dataset(MAINBZ_DATASET, "normalized", date_col="end_date")
         except Exception:  # noqa: BLE001
             mbz_df = pd.DataFrame()
     mbz_lookup = _build_mainbz_lookup(mbz_df)
 
-    # 巨潮近 60 日核心公告（fetch_ann=False 时复用本地已落盘公告，避免清空计数与反方证据）
-    if fetch_ann:
-        ann_df = fetch_batch_announcements(codes, days=60, sleep_s=0.04)
+    # 巨潮近 60 日核心公告（仅对产业链核心股拉取；fetch_ann=False 时复用本地已落盘公告）
+    if fetch_ann and chain_codes:
+        ann_df = fetch_batch_announcements(chain_codes, days=60, sleep_s=0.04)
     else:
         try:
             ann_df = read_dataset(ANN_DATASET, "research", date_col="ann_date")
@@ -377,48 +387,56 @@ def build_company_snapshots(
         for c, grp in ann_df.groupby("ts_code", observed=True):
             ann_by_code[str(c)] = grp.to_dict("records")
 
-    # PIT 财务近 8 期
+    # PIT 财务近 8 期（覆盖全市场）
     fin_lookup = _build_fin_lookup(code_set, anchor)
 
     fetched_at = now_utc_iso()
     profile_rows: list[dict[str, Any]] = []
     trend_frames: list[pd.DataFrame] = []
 
-    merged = bwd[["trade_date", "ts_code", "close_bwd"]].merge(
-        daily[["trade_date", "ts_code", "close", "amount"]],
-        on=["trade_date", "ts_code"], how="left",
-    ).sort_values(["ts_code", "trade_date"])
+    merged = bwd.merge(daily, on=["trade_date", "ts_code"], how="left").sort_values(["ts_code", "trade_date"])
+    merged = merged.drop_duplicates(["ts_code", "trade_date"], keep="last")
+    basic = basic.sort_values(["ts_code", "trade_date"]).drop_duplicates(["ts_code", "trade_date"], keep="last")
+    basic_groups = {str(k): v for k, v in basic.groupby("ts_code", observed=True)}
 
-    for code in codes:
-        g = merged[merged["ts_code"] == code].drop_duplicates("trade_date", keep="last").reset_index(drop=True)
+    for code_raw, g in merged.groupby("ts_code", observed=True):
+        code = str(code_raw)
         if g.empty:
             continue
-        # 动态前复权展示价：close_fwd = close_bwd * (latest_real_close / latest_close_bwd)
         valid_real = g.dropna(subset=["close", "close_bwd"])
         if valid_real.empty or float(valid_real["close_bwd"].iloc[-1]) <= 0:
             continue
         scale = float(valid_real["close"].iloc[-1]) / float(valid_real["close_bwd"].iloc[-1])
-        g["close_fwd"] = g["close_bwd"] * scale
-        g["ma20"] = g["close_fwd"].rolling(20, min_periods=10).mean()
-        g["ma60"] = g["close_fwd"].rolling(60, min_periods=20).mean()
-        g["amt20"] = g["amount"].rolling(20, min_periods=5).mean()
+        close_fwd = g["close_bwd"] * scale
+        ma20 = close_fwd.rolling(20, min_periods=10).mean()
+        ma60 = close_fwd.rolling(60, min_periods=20).mean()
+        amt20 = g["amount"].rolling(20, min_periods=5).mean()
 
-        sub_t = g.tail(TREND_DAYS)[["trade_date", "ts_code", "close_fwd", "ma20", "ma60", "amount"]].copy()
+        keep_days = TREND_DAYS if code in chain_set else 250
+        sub_t = pd.DataFrame({
+            "trade_date": g["trade_date"].iloc[-keep_days:].values,
+            "ts_code": code,
+            "close_fwd": close_fwd.iloc[-keep_days:].astype("float32").values,
+            "ma20": ma20.iloc[-keep_days:].astype("float32").values,
+            "ma60": ma60.iloc[-keep_days:].astype("float32").values,
+            "amount": g["amount"].iloc[-keep_days:].astype("float32").values,
+        })
         trend_frames.append(sub_t)
 
-        last_px = float(g["close_fwd"].iloc[-1])
-        r5 = float(g["close_bwd"].iloc[-1] / g["close_bwd"].iloc[-6] - 1.0) if len(g) >= 6 else None
-        r20 = float(g["close_bwd"].iloc[-1] / g["close_bwd"].iloc[-21] - 1.0) if len(g) >= 21 else None
-        r60 = float(g["close_bwd"].iloc[-1] / g["close_bwd"].iloc[-61] - 1.0) if len(g) >= 61 else None
-        peak60 = float(g["close_bwd"].tail(60).max())
-        dd60 = float(g["close_bwd"].iloc[-1] / peak60 - 1.0) if peak60 > 0 else None
-        ma20_v = g["ma20"].iloc[-1]
+        last_px = float(close_fwd.iloc[-1])
+        cb = g["close_bwd"].values
+        r5 = float(cb[-1] / cb[-6] - 1.0) if len(cb) >= 6 and cb[-6] > 0 else None
+        r20 = float(cb[-1] / cb[-21] - 1.0) if len(cb) >= 21 and cb[-21] > 0 else None
+        r60 = float(cb[-1] / cb[-61] - 1.0) if len(cb) >= 61 and cb[-61] > 0 else None
+        peak60 = float(np.nanmax(cb[-60:])) if len(cb) > 0 else 0.0
+        dd60 = float(cb[-1] / peak60 - 1.0) if peak60 > 0 else None
+        ma20_v = ma20.iloc[-1]
         above_ma20 = bool(pd.notna(ma20_v) and last_px > float(ma20_v))
-        amt20_v = None if pd.isna(g["amt20"].iloc[-1]) else float(g["amt20"].iloc[-1])
+        amt20_v = None if pd.isna(amt20.iloc[-1]) else float(amt20.iloc[-1])
 
-        bg = basic[basic["ts_code"] == code].sort_values("trade_date")
+        bg = basic_groups.get(code)
         pb_val = pe_val = dv_val = mv_val = pb_pct_3y = pe_pct_3y = None
-        if not bg.empty:
+        if bg is not None and not bg.empty:
             lb = bg.iloc[-1]
             pb_val = None if pd.isna(lb["pb"]) else float(lb["pb"])
             pe_val = None if pd.isna(lb["pe_ttm"]) else float(lb["pe_ttm"])
@@ -439,6 +457,7 @@ def build_company_snapshots(
         fin_rows = fin_lookup.get(code, [])
         anns = ann_by_code.get(code, [])
         risk_anns = [a for a in anns if a.get("is_risk")]
+        cpos = pos_map.get(code, [])
 
         counter = build_counter_evidence(
             pb_pct_3y=pb_pct_3y,
@@ -453,7 +472,7 @@ def build_company_snapshots(
         profile_rows.append({
             "trade_date": str(g["trade_date"].iloc[-1]),
             "ts_code": code,
-            "name": str(sb_row.get("name") or pos_map[code][0].get("name") or code),
+            "name": str(sb_row.get("name") or (cpos[0].get("name") if cpos else "") or code),
             "industry": str(sb_row.get("industry") or ""),
             "list_date": str(sb_row.get("list_date") or ""),
             "close": round(last_px, 2),
@@ -474,7 +493,7 @@ def build_company_snapshots(
             "mainbz_date": mbz_date,
             "mainbz_json": json.dumps(mbz_items, ensure_ascii=False),
             "fin_json": json.dumps(fin_rows, ensure_ascii=False),
-            "chain_positions_json": json.dumps(pos_map[code], ensure_ascii=False),
+            "chain_positions_json": json.dumps(cpos, ensure_ascii=False),
             "counter_evidence_json": json.dumps(counter, ensure_ascii=False),
             "ann_count": len(anns),
             "risk_ann_count": len(risk_anns),

@@ -31,8 +31,9 @@ class TestEmpiricalScoringApi:
         assert emp_b["risk_gate"] in ("PASS", "CAUTION", "VETO")
         assert 1 <= emp_b["quintile"] <= 5
         assert emp_b["sample_count"] and emp_b["sample_count"] > 0
+        assert len(bd["empirical_history"]) >= 50
 
-        # 公司详情
+        # 公司详情（产业链核心股 + 非产业链全市场个股，如 600519.SH 贵州茅台）
         cd = api.company_detail("600176.SH", days=120)
         emp_s = cd["empirical"]
         assert emp_s is not None
@@ -40,13 +41,21 @@ class TestEmpiricalScoringApi:
         assert 0 <= emp_s["composite_score"] <= 100
         assert emp_s["empirical_rr_60d"] and emp_s["empirical_rr_60d"] > 0
 
-        # 产业链详情与细分环节均包含 7 年实证赔率
+        cd_non_chain = api.company_detail("600519.SH", days=120)
+        assert cd_non_chain["empirical"] is not None
+        assert len(cd_non_chain["trend"]) >= 50
+        assert len(cd_non_chain["profile"]["financials"]) >= 1
+        assert len(cd_non_chain["profile"]["mainbz"]) >= 1
+
+        # 产业链详情与细分环节均包含 7 年实证赔率及历史回看序列
         ch = api.chain_detail("pcb", days=120)
         assert ch["empirical"] is not None
         assert ch["empirical"]["risk_gate"] in ("PASS", "CAUTION", "VETO")
+        assert len(ch["empirical_history"]) >= 50
 
         nd = api.chain_node_detail("pcb", "electronic_cloth", days=120)
         assert nd["empirical"] is not None
         assert nd["empirical"]["sample_count"] and nd["empirical"]["sample_count"] > 0
+        assert len(nd["empirical_history"]) >= 50
         assert any(s.get("empirical_score") is not None for s in nd["stocks"])
         assert any(s.get("empirical_gate") in ("PASS", "CAUTION", "VETO") for s in nd["stocks"])
