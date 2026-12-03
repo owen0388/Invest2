@@ -291,6 +291,38 @@ export interface CockpitHistoryPoint {
   wait_for_trigger: string;
 }
 
+export interface EmpiricalRiskFlag {
+  level: string;
+  tag: string;
+  detail: string;
+}
+
+export interface EmpiricalCardData {
+  trade_date: string;
+  valuation_odds: number | null;
+  fundamental_accel: number | null;
+  trend_structure: number | null;
+  flow_resonance?: number | null;
+  chain_resonance?: number | null;
+  composite_score: number | null;
+  quintile: number;
+  quintile_label: string;
+  risk_gate: string;
+  risk_flag_count: number;
+  risk_flags: EmpiricalRiskFlag[];
+  weights: Record<string, number>;
+  date_range: string[];
+  sample_count: number | null;
+  win_rate_20d: number | null;
+  win_rate_60d: number | null;
+  median_excess_20d: number | null;
+  median_excess_60d: number | null;
+  p75_excess_60d: number | null;
+  p25_excess_60d: number | null;
+  p10_tail_60d: number | null;
+  empirical_rr_60d: number | null;
+}
+
 export interface BoardDetail extends Envelope {
   board_id: string;
   anchor_date: string;
@@ -305,6 +337,7 @@ export interface BoardDetail extends Envelope {
   reference: { rows: Record<string, unknown>[]; note?: string };
   cockpit?: CockpitBoard;
   cockpit_history?: CockpitHistoryPoint[];
+  empirical?: EmpiricalCardData | null;
   price_note: string;
 }
 
@@ -455,6 +488,11 @@ export interface ChainStockRow {
   circ_mv: number | null;
   amt20: number | null;
   above_ma20: boolean;
+  empirical_score?: number | null;
+  empirical_quintile?: number | null;
+  empirical_gate?: string | null;
+  empirical_rr_60d?: number | null;
+  win_rate_60d?: number | null;
 }
 
 export interface CompanyAnn {
@@ -528,6 +566,7 @@ export interface CompanyDetailResp extends Envelope {
   oos_label: string;
   in_chain_pool: boolean;
   profile: CompanyProfile;
+  empirical?: EmpiricalCardData | null;
   trend: SeriesPoint[];
   announcements: CompanyAnn[];
 }

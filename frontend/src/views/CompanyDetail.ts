@@ -4,6 +4,7 @@ import { api, isAbortError } from "../api";
 import type { CompanyDetailResp } from "../api";
 import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
+import EmpiricalCard from "../components/EmpiricalCard";
 import LineChart from "../components/LineChart";
 import { goBack, navigate } from "../lib/router";
 import { money, moneyFromQian, moneyFromWan, num, pct, roleNames } from "../lib/format";
@@ -16,7 +17,7 @@ const STAGE_LABEL: Record<string, string> = {
 
 export default defineComponent({
   name: "CompanyDetailView",
-  components: { DataTable, LineChart },
+  components: { DataTable, EmpiricalCard, LineChart },
   props: { tsCode: { type: String, required: true } },
   setup(props) {
     const data = ref<CompanyDetailResp | null>(null);
@@ -150,6 +151,8 @@ export default defineComponent({
             <strong>{{ data.profile.counter_evidence.length }} 项 / {{ data.announcements.length }} 条</strong>
           </div>
         </div>
+
+        <EmpiricalCard v-if="data.empirical" :empirical="data.empirical" mode="stock" />
 
         <div class="panel">
           <h2>产业链位置与受益逻辑</h2>

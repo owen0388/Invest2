@@ -555,6 +555,16 @@ def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[
         logger.debug("board_history skipped for %s: %s", board_id, exc)
         cockpit_history = []
 
+    empirical_row: dict[str, Any] | None = None
+    if views.table_exists("v_empirical_board"):
+        emp_df = views.query(
+            "SELECT * FROM v_empirical_board WHERE board_id = ? "
+            "AND trade_date = (SELECT max(trade_date) FROM v_empirical_board) LIMIT 1",
+            [board_id],
+        )
+        if not emp_df.empty:
+            empirical_row = _format_empirical(views.records(emp_df)[0], "board")
+
     return _envelope({
         "board_id": board_id,
         "anchor_date": anchor,
@@ -562,6 +572,7 @@ def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[
         "info": info,
         "cockpit": cockpit_row,
         "cockpit_history": cockpit_history,
+        "empirical": empirical_row,
         "trend": views.records(trend),
         "breadth": views.records(breadth),
         "etfs": etfs,
@@ -796,6 +807,25 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
             [chain_id, node_id],
         )
         stocks = views.records(sdf)
+        if stocks and views.table_exists("v_empirical_stock"):
+            scodes = [str(s["ts_code"]) for s in stocks if s.get("ts_code")]
+            if scodes:
+                ph = ",".join("?" for _ in scodes)
+                edf = views.query(
+                    f"SELECT ts_code, composite_score, quintile, quintile_label, risk_gate, "
+                    f"win_rate_60d, empirical_rr_60d FROM v_empirical_stock "
+                    f"WHERE ts_code IN ({ph}) AND trade_date = (SELECT max(trade_date) FROM v_empirical_stock)",
+                    scodes,
+                )
+                emp_map = {str(r["ts_code"]): r for r in views.records(edf)}
+                for s in stocks:
+                    er = emp_map.get(str(s.get("ts_code") or ""))
+                    if er:
+                        s["empirical_score"] = er.get("composite_score")
+                        s["empirical_quintile"] = er.get("quintile")
+                        s["empirical_gate"] = er.get("risk_gate")
+                        s["empirical_rr_60d"] = er.get("empirical_rr_60d")
+                        s["win_rate_60d"] = er.get("win_rate_60d")
 
     announcements: list[dict[str, Any]] = []
     if stocks and views.table_exists("v_company_ann"):
@@ -824,6 +854,35 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
         "stocks": stocks,
         "announcements": announcements,
     })
+
+
+# ---------------------------------------------------------------- 7 年实证 4 维赔率
+def _load_empirical_meta() -> dict[str, Any]:
+    path = layer_dir("research") / "p8_empirical_meta.json"
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _format_empirical(row: dict[str, Any], side: str) -> dict[str, Any]:
+    meta = _load_empirical_meta().get(side) or {}
+    out = {k: v for k, v in row.items() if not k.endswith("_json") and k not in ("year", "fetched_at", "source")}
+    out["risk_flags"] = _parse_json_list(row.get("risk_flags_json"))
+    out["weights"] = meta.get("weights") or {}
+    out["date_range"] = meta.get("date_range") or []
+    return out
+
+
+@router.get("/empirical/report")
+def empirical_report() -> dict[str, Any]:
+    """返回板块与个股 7 年 Walk-Forward IC/IR 检验报告、收缩权重与 Q1..Q5 单调性分布。"""
+    meta = _load_empirical_meta()
+    if not meta:
+        raise HTTPException(status_code=503, detail="实证检验报告尚未生成")
+    return _envelope({"report": meta})
 
 
 # ---------------------------------------------------------------- 公司深度研究
@@ -916,6 +975,16 @@ def company_detail(ts_code: str, days: int = Query(250, ge=30, le=600)) -> dict[
         )
         announcements = views.records(adf)
 
+    empirical_row: dict[str, Any] | None = None
+    if views.table_exists("v_empirical_stock"):
+        edf = views.query(
+            "SELECT * FROM v_empirical_stock WHERE ts_code = ? "
+            "AND trade_date = (SELECT max(trade_date) FROM v_empirical_stock) LIMIT 1",
+            [code],
+        )
+        if not edf.empty:
+            empirical_row = _format_empirical(views.records(edf)[0], "stock")
+
     anchor = str(profile.get("trade_date") or "")
     return _envelope({
         "anchor_date": anchor,
@@ -928,6 +997,7 @@ def company_detail(ts_code: str, days: int = Query(250, ge=30, le=600)) -> dict[
             "chain_positions": _parse_json_list(profile.get("chain_positions_json")),
             "counter_evidence": _parse_json_list(profile.get("counter_evidence_json")),
         },
+        "empirical": empirical_row,
         "trend": trend,
         "announcements": announcements,
     })

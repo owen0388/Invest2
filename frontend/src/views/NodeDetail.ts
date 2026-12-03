@@ -101,6 +101,22 @@ export default defineComponent({
       { key: "ts_code", label: "代码", width: "86px" },
       { key: "name", label: "名称", width: "84px" },
       { key: "role_note", label: "环节定位与受益逻辑", width: "220px", ellipsis: true },
+      {
+        key: "empirical_score", label: "实证分位", align: "right", width: "76px",
+        format: (r) => (r.empirical_score !== null && r.empirical_score !== undefined
+          ? `Q${r.empirical_quintile ?? ''} ${Number(r.empirical_score).toFixed(0)}`
+          : "–"),
+        tone: (r) => (Number(r.empirical_quintile) >= 4 ? "ok" : Number(r.empirical_quintile) <= 1 ? "warn-cell" : ""),
+      },
+      {
+        key: "empirical_gate", label: "风险闸门", align: "center", width: "72px",
+        format: (r) => (r.empirical_gate === "PASS" ? "放行" : r.empirical_gate === "VETO" ? "红牌" : r.empirical_gate === "CAUTION" ? "警示" : "–"),
+        tone: (r) => (r.empirical_gate === "PASS" ? "ok" : r.empirical_gate === "VETO" ? "warn-cell" : ""),
+      },
+      {
+        key: "empirical_rr_60d", label: "60日盈亏比", align: "right", width: "80px",
+        format: (r) => (r.empirical_rr_60d ? `${Number(r.empirical_rr_60d).toFixed(2)}:1` : "–"),
+      },
       { key: "close", label: "收盘价", align: "right", format: (r) => num(r.close as number) },
       {
         key: "ret5", label: "5日", align: "right",

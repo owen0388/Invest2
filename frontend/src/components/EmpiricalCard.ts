@@ -1,0 +1,140 @@
+/** 7 年实证 4 维连续分位 + 独立风险闸门 + 历史条件赔率卡片（板块/个股通用）。 */
+import { computed, defineComponent } from "vue";
+import type { PropType } from "vue";
+import type { EmpiricalCardData } from "../api";
+
+const GATE_META: Record<string, { label: string; cls: string }> = {
+  PASS: { label: "风险闸门：放行 (PASS)", cls: "zone-left" },
+  CAUTION: { label: "风险闸门：警示 (CAUTION)", cls: "zone-edge" },
+  VETO: { label: "风险闸门：红牌否决 (VETO)", cls: "zone-risk" },
+};
+
+const DIM_LABELS_BOARD: [keyof EmpiricalCardData, string, string][] = [
+  ["valuation_odds", "估值与赔率", "valuation_odds"],
+  ["fundamental_accel", "景气加速度", "fundamental_accel"],
+  ["trend_structure", "低拥挤筹码结构", "trend_structure"],
+  ["flow_resonance", "资金与非拥挤共振", "flow_resonance"],
+];
+
+const DIM_LABELS_STOCK: [keyof EmpiricalCardData, string, string][] = [
+  ["valuation_odds", "估值与赔率", "valuation_odds"],
+  ["fundamental_accel", "景气加速度", "fundamental_accel"],
+  ["trend_structure", "防追高与低波筹码", "trend_structure"],
+  ["chain_resonance", "产业链环节共振", "chain_resonance"],
+];
+
+export default defineComponent({
+  name: "EmpiricalCard",
+  props: {
+    empirical: { type: Object as PropType<EmpiricalCardData>, required: true },
+    mode: { type: String as PropType<"board" | "stock">, required: true },
+  },
+  setup(props) {
+    const gateInfo = computed(() => GATE_META[props.empirical.risk_gate] || GATE_META.CAUTION);
+    const dims = computed(() => {
+      const spec = props.mode === "board" ? DIM_LABELS_BOARD : DIM_LABELS_STOCK;
+      const w = props.empirical.weights || {};
+      return spec.map(([key, label, wKey]) => {
+        const val = props.empirical[key] as number | null | undefined;
+        const wt = w[wKey];
+        return {
+          key: wKey,
+          label,
+          val: val === null || val === undefined || !Number.isFinite(val) ? null : val,
+          weightPct: wt !== undefined ? `${(wt * 100).toFixed(1)}%` : "–",
+        };
+      });
+    });
+
+    function fmtPct(v: number | null | undefined, digits = 1): string {
+      if (v === null || v === undefined || !Number.isFinite(v)) return "–";
+      return `${(v * 100).toFixed(digits)}%`;
+    }
+    function fmtSignedPct(v: number | null | undefined, digits = 2): string {
+      if (v === null || v === undefined || !Number.isFinite(v)) return "–";
+      const p = v * 100;
+      return `${p >= 0 ? "+" : ""}${p.toFixed(digits)}%`;
+    }
+    function qCls(q: number): string {
+      if (q >= 5) return "zone-right";
+      if (q === 4) return "zone-left";
+      if (q === 3) return "zone-trend";
+      if (q === 2) return "zone-edge";
+      return "zone-risk";
+    }
+
+    return { gateInfo, dims, fmtPct, fmtSignedPct, qCls };
+  },
+  template: `
+    <div class="panel">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <h2 style="margin:0;">
+          7 年实证 4 维分位 · 历史条件风险收益比
+          <small class="muted" v-if="empirical.date_range && empirical.date_range.length === 2">
+            （样本 {{ empirical.date_range[0] }} ~ {{ empirical.date_range[1] }}）
+          </small>
+        </h2>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="zone-pill" :class="qCls(empirical.quintile)">
+            {{ empirical.quintile_label }} · 综合 {{ empirical.composite_score?.toFixed(1) ?? '–' }}
+          </span>
+          <span class="zone-pill" :class="gateInfo.cls">{{ gateInfo.label }}</span>
+        </div>
+      </div>
+
+      <p class="hint-line">
+        权重由 2019 年至今非重叠样本外 IC/IR 收缩生成（非主观拍脑袋）；风险闸门独立判定、不参与加权抵消。
+      </p>
+
+      <div class="chain-hl-grid" style="margin-top:8px;">
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div v-for="d in dims" :key="d.key">
+            <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;">
+              <strong>{{ d.label }} <small class="muted">（实证权重 {{ d.weightPct }}）</small></strong>
+              <span class="mono-note">{{ d.val === null ? '–' : d.val.toFixed(1) + ' / 100' }}</span>
+            </div>
+            <div class="bar">
+              <div class="bar-fill opp" :style="{ width: Math.min(100, Math.max(0, d.val || 0)) + '%' }"></div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div class="kpi-row" style="margin:0;">
+            <div class="kpi">
+              <span class="kpi-label">历史相似状态样本</span>
+              <strong>{{ empirical.sample_count ?? '–' }} 次</strong>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">20日 / 60日超额胜率</span>
+              <strong>{{ fmtPct(empirical.win_rate_20d) }} / {{ fmtPct(empirical.win_rate_60d) }}</strong>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">60日中位数超额</span>
+              <strong :class="(empirical.median_excess_60d ?? 0) >= 0 ? 'up' : 'down'">
+                {{ fmtSignedPct(empirical.median_excess_60d) }}
+              </strong>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">尾部10%最差超额</span>
+              <strong class="down">{{ fmtSignedPct(empirical.p10_tail_60d, 1) }}</strong>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">60日实证盈亏比</span>
+              <strong>{{ empirical.empirical_rr_60d ? empirical.empirical_rr_60d.toFixed(2) + ' : 1' : '–' }}</strong>
+            </div>
+          </div>
+          <div v-if="empirical.risk_flags && empirical.risk_flags.length" style="display:flex;flex-direction:column;gap:6px;">
+            <div v-for="(rf, idx) in empirical.risk_flags" :key="idx"
+                 class="callout" :class="rf.level === 'high' ? 'danger' : 'warn'" style="margin:0;padding:7px 10px;">
+              <strong>[红牌] {{ rf.tag }}</strong>：{{ rf.detail }}
+            </div>
+          </div>
+          <div v-else class="callout" style="margin:0;padding:7px 10px;">
+            独立风险闸门未触发硬风险红牌；历史条件分布仅反映过去 7 年统计特征，不构成收益保证。
+          </div>
+        </div>
+      </div>
+    </div>
+  `,
+});

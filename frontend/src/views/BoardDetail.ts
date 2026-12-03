@@ -4,13 +4,14 @@ import { api, isAbortError } from "../api";
 import type { BoardDetail, CockpitBoard, CockpitHistoryPoint } from "../api";
 import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
+import EmpiricalCard from "../components/EmpiricalCard";
 import LineChart from "../components/LineChart";
 import { CALIBER_LABEL, ROLE_LABEL, moneyFromQian, num, pct, riskList, roleList, roleNames, score } from "../lib/format";
 import { goBack, navigate } from "../lib/router";
 
 export default defineComponent({
   name: "BoardDetailView",
-  components: { DataTable, LineChart },
+  components: { DataTable, EmpiricalCard, LineChart },
   props: { boardId: { type: String, required: true } },
   setup(props) {
     const data = ref<BoardDetail | null>(null);
@@ -193,6 +194,8 @@ export default defineComponent({
             <span>{{ data.info.zone_status }}</span>
           </div>
         </header>
+
+        <EmpiricalCard v-if="data.empirical" :empirical="data.empirical" mode="board" />
 
         <div class="panel" v-if="activeCockpit">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
