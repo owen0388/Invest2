@@ -119,7 +119,7 @@ def _run_refresh(args: argparse.Namespace) -> int:
         print(f"[refresh] {partial} 只到了 {boards} 个板块（正常 ≥170），先尝试补这一天")
         if not args.dry_run:
             code, tail = _run(["scripts/schedule_daily.py", "--date", partial,
-                               "--findings", "composite", "--p8", "always"])
+                               "--findings", "composite", "--p8", "never"])
             if code != 0:
                 print(f"[refresh] 补数失败（退出码 {code}）：\n{tail}")
                 return 3
@@ -155,8 +155,10 @@ def _run_refresh(args: argparse.Namespace) -> int:
     for d in days[:-1]:
         plan.append(["scripts/schedule_daily.py", "--date", d, "--findings", "never", "--p8", "never"])
     findings_mode = "always" if args.full_findings else "composite"
+    # 最后一天在 schedule_daily 里用 --p8 never，统一交给下一步 build_p8_snapshot.py 跑一遍完整快照
+    # （含价格审计、驾驶舱、产业链、全市场公司研究、7 年实证与影子账本），避免重复计算与重复拉巨潮公告。
     plan.append(["scripts/schedule_daily.py", "--date", days[-1],
-                 "--findings", findings_mode, "--p8", "always"])
+                 "--findings", findings_mode, "--p8", "never"])
     plan.append(["scripts/build_p8_snapshot.py"])
 
     print("[refresh] 计划：")

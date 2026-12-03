@@ -190,9 +190,11 @@ def run_one_day(
             result["p8_cockpit"] = compute_cockpit(anchor, persist=True)
             from app.research.chains import build_chain_snapshots
             from app.research.company import build_company_snapshots
+            from app.research.empirical import build_empirical_snapshots
 
             result["p8_chains"] = build_chain_snapshots(anchor, persist=True)
             result["p8_companies"] = build_company_snapshots(anchor, persist=True)
+            result["p8_empirical"] = build_empirical_snapshots(anchor, persist=True)
             result["p8_shadow"] = freeze(anchor)
             result["p8_zone_backfill"] = zone_backfill(persist=True)
             result["p8_zone_shadow"] = zone_freeze(anchor)
