@@ -2,6 +2,7 @@
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api, isAbortError } from "../api";
 import type { ChainDetailResp, ChainNodeRow } from "../api";
+import EmpiricalCard from "../components/EmpiricalCard";
 import LineChart from "../components/LineChart";
 import { goBack, navigate } from "../lib/router";
 import { pct } from "../lib/format";
@@ -17,7 +18,7 @@ const ZONE_TONE: Record<string, string> = {
 
 export default defineComponent({
   name: "ChainDetailView",
-  components: { LineChart },
+  components: { EmpiricalCard, LineChart },
   props: { chainId: { type: String, required: true } },
   setup(props) {
     const data = ref<ChainDetailResp | null>(null);
@@ -105,6 +106,8 @@ export default defineComponent({
           </div>
         </header>
 
+        <EmpiricalCard v-if="data.empirical" :empirical="data.empirical" mode="chain" />
+
         <div class="panel">
           <h2>产业链上下游地图（点击任意细分环节进入详情与核心公司）</h2>
           <div class="chain-flow-hint" v-if="data.edges.length">
@@ -138,6 +141,11 @@ export default defineComponent({
                   <span class="pill">广度 {{ pct0(n.above_ma20_ratio) }}</span>
                   <span class="pill">PB分位 {{ pct0(n.q_pb) }}</span>
                   <span class="pill">拥挤 {{ pct0(n.q_amt_share) }}</span>
+                  <span v-if="n.empirical_score !== null && n.empirical_score !== undefined" class="pill">
+                    实证 Q{{ n.empirical_quintile }} ({{ n.empirical_score.toFixed(0) }}) ·
+                    {{ n.empirical_gate === 'PASS' ? '放行' : n.empirical_gate === 'VETO' ? '红牌' : '警示' }}
+                    <template v-if="n.empirical_rr_60d"> · 盈亏比 {{ n.empirical_rr_60d.toFixed(2) }}:1</template>
+                  </span>
                 </div>
                 <div class="bar-row">
                   <span class="bar-label">机会度</span>

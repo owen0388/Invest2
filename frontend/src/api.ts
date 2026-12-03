@@ -443,6 +443,11 @@ export interface ChainNodeRow {
   wait_for_trigger: string;
   node_count?: number;
   nodes_brief?: { node_id: string; node_name: string; stage: string; ret20: number | null; zone_label: string }[];
+  empirical_score?: number | null;
+  empirical_quintile?: number | null;
+  empirical_gate?: string | null;
+  empirical_rr_60d?: number | null;
+  win_rate_60d?: number | null;
 }
 
 export interface ChainsOverview extends Envelope {
@@ -465,6 +470,7 @@ export interface ChainDetailResp extends Envelope {
   anchor_date: string;
   oos_label: string;
   chain: ChainNodeRow;
+  empirical?: EmpiricalCardData | null;
   stages: { stage: string; label: string; nodes: ChainNodeRow[] }[];
   edges: { from: string; from_name: string; to: string; to_name: string }[];
   trend: SeriesPoint[];
@@ -509,6 +515,7 @@ export interface ChainNodeDetailResp extends Envelope {
   anchor_date: string;
   oos_label: string;
   node: ChainNodeRow;
+  empirical?: EmpiricalCardData | null;
   upstream_nodes: { node_id: string; node_name: string; ret20: number | null; zone_label: string }[];
   downstream_nodes: { node_id: string; node_name: string; ret20: number | null; zone_label: string }[];
   trend: SeriesPoint[];

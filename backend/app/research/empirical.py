@@ -28,6 +28,7 @@ logger = get_logger(__name__)
 
 EMPIRICAL_BOARD_DATASET = "p8_empirical_board"
 EMPIRICAL_STOCK_DATASET = "p8_empirical_stock"
+EMPIRICAL_CHAIN_DATASET = "p8_empirical_chain"
 EMPIRICAL_META_FILENAME = "p8_empirical_meta.json"
 
 QUINTILE_LABELS = {
@@ -400,7 +401,7 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
 
 
 # ------------------------------------------------------------------ 个股 4 维实证引擎
-def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[str, Any]]:
+def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[str, Any], pd.DataFrame]:
     """计算产业链核心股（201 只）7 年 4 维连续分位、独立风险闸门、Walk-Forward IC/IR 与历史条件赔率。"""
     cfg = load_chains_config()
     stock_node_map: dict[str, list[tuple[str, str]]] = {}
@@ -414,13 +415,13 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
                     stock_node_map.setdefault(c, []).append((cid, nid))
     codes = sorted(stock_node_map.keys())
     if not codes:
-        return pd.DataFrame(), {"status": "no_codes"}
+        return pd.DataFrame(), {"status": "no_codes"}, pd.DataFrame()
     code_set = set(codes)
 
     bwd = read_dataset("stock_daily_bwd", "normalized", start="2019-06-01", end=day, date_col="trade_date")
     basic = read_dataset("stock_daily_basic", "normalized", start="2019-06-01", end=day, date_col="trade_date")
     if bwd.empty or basic.empty:
-        return pd.DataFrame(), {"status": "no_stock_daily"}
+        return pd.DataFrame(), {"status": "no_stock_daily"}, pd.DataFrame()
 
     bwd["trade_date"] = bwd["trade_date"].astype(str)
     basic["trade_date"] = basic["trade_date"].astype(str)
@@ -668,6 +669,191 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         "weights": weights,
         "quintile_summary": quintile_summary,
     }
+    return out_df, meta, df
+
+
+# ------------------------------------------------------------------ 产业链 & 细分环节 4 维实证引擎
+def build_chain_empirical(
+    day: str | None = None,
+    *,
+    stock_panel: pd.DataFrame | None = None,
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """基于 7 年个股 PIT 面板聚合计算 14 条产业链 + 48 个细分环节的 4 维分位、风险闸门与历史条件赔率。"""
+    if stock_panel is None or stock_panel.empty:
+        _s_df, _s_meta, stock_panel = build_stock_empirical(day)
+    if stock_panel is None or stock_panel.empty:
+        return pd.DataFrame(), {"status": "no_stock_panel"}
+
+    cfg = load_chains_config()
+    memberships: list[dict[str, Any]] = []
+    entity_info: dict[tuple[str, str], dict[str, Any]] = {}
+    for ch in cfg.get("chains") or []:
+        cid, cname = str(ch["id"]), str(ch["name"])
+        chain_codes: set[str] = set()
+        for nd in ch.get("nodes") or []:
+            nid, nname = str(nd["id"]), str(nd["name"])
+            entity_info[(cid, nid)] = {"chain_name": cname, "node_name": nname, "is_chain": False}
+            for st in nd.get("stocks") or []:
+                c = str(st.get("code") or "").strip()
+                if c:
+                    memberships.append({"ts_code": c, "chain_id": cid, "node_id": nid})
+                    chain_codes.add(c)
+        entity_info[(cid, "__chain__")] = {"chain_name": cname, "node_name": cname, "is_chain": True}
+        for c in sorted(chain_codes):
+            memberships.append({"ts_code": c, "chain_id": cid, "node_id": "__chain__"})
+
+    if not memberships:
+        return pd.DataFrame(), {"status": "no_chains"}
+
+    mem_df = pd.DataFrame(memberships).drop_duplicates()
+    cols_needed = [
+        "trade_date", "ts_code", "ret1", "bp", "ep", "pb_pct_3y", "turn_pct_3y",
+        "or_yoy", "np_yoy", "rev_accel", "roe_yearly", "above_ma20", "pe_ttm",
+    ]
+    base = stock_panel[[c for c in cols_needed if c in stock_panel.columns]].copy()
+    base["is_neg_pe"] = (base["pe_ttm"] < 0).astype(float)
+
+    joined = base.merge(mem_df, on="ts_code", how="inner")
+    agg = joined.groupby(["trade_date", "chain_id", "node_id"], observed=True).agg(
+        eq_ret1=("ret1", "mean"),
+        bp_med=("bp", "median"),
+        ep_med=("ep", "median"),
+        pb_pct_med=("pb_pct_3y", "median"),
+        turn_pct_med=("turn_pct_3y", "median"),
+        or_yoy_med=("or_yoy", "median"),
+        np_yoy_med=("np_yoy", "median"),
+        rev_accel_med=("rev_accel", "median"),
+        roe_med=("roe_yearly", "median"),
+        above_ma20_ratio=("above_ma20", "mean"),
+        neg_pe_ratio=("is_neg_pe", "mean"),
+    ).reset_index()
+
+    agg = agg.sort_values(["chain_id", "node_id", "trade_date"]).reset_index(drop=True)
+    agg["entity_key"] = agg["chain_id"] + ":" + agg["node_id"]
+    eg = agg.groupby("entity_key", observed=True)
+
+    # 等权净值指数与均线、动量、波动
+    agg["idx_close"] = eg["eq_ret1"].transform(lambda s: (1.0 + s.fillna(0.0).clip(-0.2, 0.2)).cumprod() * 100.0)
+    agg["ma20"] = eg["idx_close"].transform(lambda s: s.rolling(20, min_periods=10).mean())
+    agg["ma60"] = eg["idx_close"].transform(lambda s: s.rolling(60, min_periods=20).mean())
+    agg["ret20"] = eg["idx_close"].transform(lambda s: s / s.shift(20) - 1.0)
+    agg["ret60"] = eg["idx_close"].transform(lambda s: s / s.shift(60) - 1.0)
+    agg["vol20"] = eg["eq_ret1"].transform(lambda s: s.rolling(20, min_periods=10).std())
+
+    # 未来 20 / 60 日真实超额收益（相对同日所有环节中位数）
+    agg["fwd_ret_20d"] = eg["idx_close"].shift(-20) / agg["idx_close"] - 1.0
+    agg["fwd_ret_60d"] = eg["idx_close"].shift(-60) / agg["idx_close"] - 1.0
+    agg["fwd_exc_20d"] = agg["fwd_ret_20d"] - agg.groupby("trade_date")["fwd_ret_20d"].transform("median")
+    agg["fwd_exc_60d"] = agg["fwd_ret_60d"] - agg.groupby("trade_date")["fwd_ret_60d"].transform("median")
+
+    # -------- 产业链/环节 4 维正交连续分位（0~100）--------
+    agg["valuation_odds"] = _weighted_row_mean([
+        (_cs_pct(agg, "bp_med", ascending=True), 0.45),
+        (_cs_pct(agg, "ep_med", ascending=True), 0.30),
+        ((1.0 - agg["pb_pct_med"]) * 100.0, 0.25),
+    ])
+    agg["fundamental_accel"] = _weighted_row_mean([
+        (_cs_pct(agg, "or_yoy_med", ascending=True), 0.25),
+        (_cs_pct(agg, "np_yoy_med", ascending=True), 0.25),
+        (_cs_pct(agg, "rev_accel_med", ascending=True), 0.25),
+        (_cs_pct(agg, "roe_med", ascending=True), 0.25),
+    ])
+    agg["trend_structure"] = _weighted_row_mean([
+        (agg["above_ma20_ratio"] * 100.0, 0.40),
+        (_cs_pct(agg, "ret20", ascending=True), 0.35),
+        ((1.0 - agg["turn_pct_med"]) * 100.0, 0.25),
+    ])
+    ma60_ok = pd.Series(np.where(agg["idx_close"] > agg["ma60"], 80.0, 20.0), index=agg.index)
+    agg["chain_resonance"] = _weighted_row_mean([
+        (_cs_pct(agg, "ret60", ascending=True), 0.55),
+        (ma60_ok, 0.45),
+    ])
+
+    # -------- 独立风险闸门 --------
+    f_turn = agg["turn_pct_med"] >= 0.88
+    f_chase = agg["ret20"] >= 0.22
+    f_val = agg["pb_pct_med"] >= 0.85
+    f_fin = ((agg["np_yoy_med"] < -15.0) & (agg["or_yoy_med"] < 0.0)) | (agg["neg_pe_ratio"] >= 0.45)
+    f_weak = (agg["idx_close"] < agg["ma60"]) & (agg["above_ma20_ratio"] < 0.35)
+
+    flag_cnt = (
+        f_turn.fillna(False).astype(int)
+        + f_chase.fillna(False).astype(int)
+        + f_val.fillna(False).astype(int)
+        + f_fin.fillna(False).astype(int)
+        + f_weak.fillna(False).astype(int)
+    )
+    agg["risk_flag_count"] = flag_cnt
+    veto_cond = (flag_cnt >= 3) | (f_turn.fillna(False) & f_chase.fillna(False)) | (f_turn.fillna(False) & f_val.fillna(False))
+    agg["risk_gate"] = np.where(veto_cond, "VETO", np.where(flag_cnt >= 1, "CAUTION", "PASS"))
+
+    # -------- 7 年 Walk-Forward IC/IR 与实证收缩权重 --------
+    dims = ["valuation_odds", "fundamental_accel", "trend_structure", "chain_resonance"]
+    ic_report, weights = _compute_ic_table(
+        agg, dims, fwd_20_col="fwd_exc_20d", fwd_60_col="fwd_exc_60d", step=20, min_obs_per_date=20
+    )
+
+    agg["composite_score"] = _weighted_row_mean([(agg[d], weights[d]) for d in dims])
+    pct_comp = agg.groupby("trade_date")["composite_score"].rank(pct=True)
+    agg["quintile"] = np.ceil(pct_comp * 5.0).clip(1, 5).fillna(3).astype(int)
+
+    lookup, quintile_summary = _build_regime_lookup(
+        agg, fwd_20_col="fwd_exc_20d", fwd_60_col="fwd_exc_60d", step=20
+    )
+
+    latest_date = day if (day and (agg["trade_date"] == day).any()) else str(agg["trade_date"].max())
+    latest = agg[agg["trade_date"] == latest_date].copy()
+
+    rows: list[dict[str, Any]] = []
+    for _, r in latest.iterrows():
+        cid, nid = str(r["chain_id"]), str(r["node_id"])
+        info = entity_info.get((cid, nid), {"chain_name": cid, "node_name": nid, "is_chain": nid == "__chain__"})
+        flags: list[dict[str, str]] = []
+        if pd.notna(r["turn_pct_med"]) and r["turn_pct_med"] >= 0.88:
+            flags.append({"level": "high", "tag": "换手率极端拥挤", "detail": f"环节换手率中位数处于近3年 {r['turn_pct_med']*100:.0f}% 分位（≥88%）"})
+        if pd.notna(r["ret20"]) and r["ret20"] >= 0.22:
+            flags.append({"level": "high", "tag": "短期急涨过热", "detail": f"近20个交易日等权涨幅 {r['ret20']*100:+.1f}%（≥22%），追高赔率衰减"})
+        if pd.notna(r["pb_pct_med"]) and r["pb_pct_med"] >= 0.85:
+            flags.append({"level": "medium", "tag": "估值处于3年高位", "detail": f"环节 PB 中位数位于近3年 {r['pb_pct_med']*100:.0f}% 分位（≥85%）"})
+        if (pd.notna(r["np_yoy_med"]) and pd.notna(r["or_yoy_med"]) and r["np_yoy_med"] < -15 and r["or_yoy_med"] < 0) or (pd.notna(r["neg_pe_ratio"]) and r["neg_pe_ratio"] >= 0.45):
+            flags.append({"level": "high", "tag": "环节基本面承压", "detail": f"营收同比中位数 {(r['or_yoy_med'] or 0):+.1f}%，亏损股占比 {(r['neg_pe_ratio'] or 0)*100:.0f}%"})
+        if pd.notna(r["idx_close"]) and pd.notna(r["ma60"]) and r["idx_close"] < r["ma60"] and (pd.isna(r["above_ma20_ratio"]) or r["above_ma20_ratio"] < 0.35):
+            flags.append({"level": "medium", "tag": "跌破MA60中期走弱", "detail": f"环节指数低于 MA60 且站上 MA20 广度仅 {(r['above_ma20_ratio'] or 0)*100:.0f}%"})
+
+        q = int(r["quintile"])
+        gate = str(r["risk_gate"])
+        grp_k = "PASS" if gate == "PASS" else "WARN"
+        odds = lookup.get((q, grp_k), {})
+
+        rows.append({
+            "trade_date": latest_date,
+            "chain_id": cid,
+            "node_id": nid,
+            "is_chain": bool(info["is_chain"]),
+            "chain_name": info["chain_name"],
+            "node_name": info["node_name"],
+            "valuation_odds": None if pd.isna(r["valuation_odds"]) else round(float(r["valuation_odds"]), 1),
+            "fundamental_accel": None if pd.isna(r["fundamental_accel"]) else round(float(r["fundamental_accel"]), 1),
+            "trend_structure": None if pd.isna(r["trend_structure"]) else round(float(r["trend_structure"]), 1),
+            "chain_resonance": None if pd.isna(r["chain_resonance"]) else round(float(r["chain_resonance"]), 1),
+            "composite_score": None if pd.isna(r["composite_score"]) else round(float(r["composite_score"]), 1),
+            "quintile": q,
+            "quintile_label": QUINTILE_LABELS[q],
+            "risk_gate": gate,
+            "risk_flag_count": len(flags),
+            "risk_flags_json": json.dumps(flags, ensure_ascii=False),
+            **odds,
+        })
+
+    out_df = pd.DataFrame(rows)
+    meta = {
+        "anchor_date": latest_date,
+        "date_range": [str(agg["trade_date"].min()), latest_date],
+        "entities_evaluated": int(len(out_df)),
+        "ic_report": ic_report,
+        "weights": weights,
+        "quintile_summary": quintile_summary,
+    }
     return out_df, meta
 
 
@@ -676,9 +862,10 @@ def build_empirical_snapshots(
     *,
     persist: bool = True,
 ) -> dict[str, Any]:
-    """一键运行板块与个股 7 年实证检验，并落盘快照与检验报告。"""
+    """一键运行板块、个股与产业链/细分环节 7 年实证检验，并落盘快照与检验报告。"""
     board_df, board_meta = build_board_empirical(day)
-    stock_df, stock_meta = build_stock_empirical(day)
+    stock_df, stock_meta, stock_panel = build_stock_empirical(day)
+    chain_df, chain_meta = build_chain_empirical(day, stock_panel=stock_panel)
     fetched_at = now_utc_iso()
 
     if persist:
@@ -702,11 +889,22 @@ def build_empirical_snapshots(
                 pk=("trade_date", "ts_code"), source="p11.empirical",
                 drop_stale_years=True,
             )
+        if not chain_df.empty:
+            anchor_c = str(chain_df["trade_date"].iloc[0])
+            c_out = chain_df.copy()
+            c_out["year"] = int(anchor_c[:4])
+            c_out["fetched_at"] = fetched_at
+            replace_year_partition(
+                c_out, "research", EMPIRICAL_CHAIN_DATASET,
+                pk=("trade_date", "chain_id", "node_id"), source="p11.empirical",
+                drop_stale_years=True,
+            )
         meta_path: Path = layer_dir("research") / EMPIRICAL_META_FILENAME
         meta_payload = {
             "generated_at": fetched_at,
             "board": board_meta,
             "stock": stock_meta,
+            "chain": chain_meta,
         }
         meta_path.write_text(json.dumps(meta_payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -714,4 +912,5 @@ def build_empirical_snapshots(
         "status": "ok",
         "board": board_meta,
         "stock": stock_meta,
+        "chain": chain_meta,
     }

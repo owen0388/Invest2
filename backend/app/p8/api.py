@@ -746,11 +746,31 @@ def chain_detail(chain_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[
         ).sort_values("trade_date")
         trend = views.records(tdf)
 
+    empirical_chain: dict[str, Any] | None = None
+    if views.table_exists("v_empirical_chain"):
+        edf = views.query(
+            "SELECT * FROM v_empirical_chain WHERE chain_id = ? "
+            "AND trade_date = (SELECT max(trade_date) FROM v_empirical_chain)",
+            [chain_id],
+        )
+        emp_by_node = {str(r["node_id"]): r for r in views.records(edf)}
+        if "__chain__" in emp_by_node:
+            empirical_chain = _format_empirical(emp_by_node["__chain__"], "chain")
+        for n in nodes:
+            er = emp_by_node.get(str(n["node_id"]))
+            if er:
+                n["empirical_score"] = er.get("composite_score")
+                n["empirical_quintile"] = er.get("quintile")
+                n["empirical_gate"] = er.get("risk_gate")
+                n["empirical_rr_60d"] = er.get("empirical_rr_60d")
+                n["win_rate_60d"] = er.get("win_rate_60d")
+
     anchor = str(chain_row["trade_date"])
     return _envelope({
         "anchor_date": anchor,
         "oos_label": dc.oos_label(anchor),
         "chain": chain_row,
+        "empirical": empirical_chain,
         "stages": stages,
         "edges": edges,
         "trend": trend,
@@ -843,11 +863,22 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
             for a in announcements:
                 a["name"] = name_map.get(str(a["ts_code"]), "")
 
+    empirical_node: dict[str, Any] | None = None
+    if views.table_exists("v_empirical_chain"):
+        edf = views.query(
+            "SELECT * FROM v_empirical_chain WHERE chain_id = ? AND node_id = ? "
+            "AND trade_date = (SELECT max(trade_date) FROM v_empirical_chain) LIMIT 1",
+            [chain_id, node_id],
+        )
+        if not edf.empty:
+            empirical_node = _format_empirical(views.records(edf)[0], "chain")
+
     anchor = str(node["trade_date"])
     return _envelope({
         "anchor_date": anchor,
         "oos_label": dc.oos_label(anchor),
         "node": node,
+        "empirical": empirical_node,
         "upstream_nodes": upstream_nodes,
         "downstream_nodes": downstream_nodes,
         "trend": trend,

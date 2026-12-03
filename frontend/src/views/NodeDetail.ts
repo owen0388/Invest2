@@ -4,6 +4,7 @@ import { api, isAbortError } from "../api";
 import type { ChainNodeDetailResp, ChainNodeRow } from "../api";
 import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
+import EmpiricalCard from "../components/EmpiricalCard";
 import LineChart from "../components/LineChart";
 import { goBack, navigate } from "../lib/router";
 import { moneyFromQian, moneyFromWan, num, pct } from "../lib/format";
@@ -19,7 +20,7 @@ const ZONE_TONE: Record<string, string> = {
 
 export default defineComponent({
   name: "NodeDetailView",
-  components: { DataTable, LineChart },
+  components: { DataTable, EmpiricalCard, LineChart },
   props: { nodeKey: { type: String, required: true } },
   setup(props) {
     const data = ref<ChainNodeDetailResp | null>(null);
@@ -194,6 +195,8 @@ export default defineComponent({
             <span class="zone-pill" :class="zoneCls(data.node.zone_label)">{{ data.node.zone_label }}</span>
           </div>
         </header>
+
+        <EmpiricalCard v-if="data.empirical" :empirical="data.empirical" mode="chain" />
 
         <div class="panel">
           <h2>供需逻辑与上下游联动</h2>

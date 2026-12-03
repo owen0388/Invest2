@@ -40,7 +40,13 @@ class TestEmpiricalScoringApi:
         assert 0 <= emp_s["composite_score"] <= 100
         assert emp_s["empirical_rr_60d"] and emp_s["empirical_rr_60d"] > 0
 
-        # 产业链细分环节成分股表
+        # 产业链详情与细分环节均包含 7 年实证赔率
+        ch = api.chain_detail("pcb", days=120)
+        assert ch["empirical"] is not None
+        assert ch["empirical"]["risk_gate"] in ("PASS", "CAUTION", "VETO")
+
         nd = api.chain_node_detail("pcb", "electronic_cloth", days=120)
+        assert nd["empirical"] is not None
+        assert nd["empirical"]["sample_count"] and nd["empirical"]["sample_count"] > 0
         assert any(s.get("empirical_score") is not None for s in nd["stocks"])
         assert any(s.get("empirical_gate") in ("PASS", "CAUTION", "VETO") for s in nd["stocks"])

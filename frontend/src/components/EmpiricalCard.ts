@@ -23,16 +23,28 @@ const DIM_LABELS_STOCK: [keyof EmpiricalCardData, string, string][] = [
   ["chain_resonance", "产业链环节共振", "chain_resonance"],
 ];
 
+const DIM_LABELS_CHAIN: [keyof EmpiricalCardData, string, string][] = [
+  ["valuation_odds", "估值与赔率", "valuation_odds"],
+  ["fundamental_accel", "景气加速度", "fundamental_accel"],
+  ["trend_structure", "趋势与低拥挤结构", "trend_structure"],
+  ["chain_resonance", "中期强度与共振", "chain_resonance"],
+];
+
 export default defineComponent({
   name: "EmpiricalCard",
   props: {
     empirical: { type: Object as PropType<EmpiricalCardData>, required: true },
-    mode: { type: String as PropType<"board" | "stock">, required: true },
+    mode: { type: String as PropType<"board" | "stock" | "chain">, required: true },
   },
   setup(props) {
     const gateInfo = computed(() => GATE_META[props.empirical.risk_gate] || GATE_META.CAUTION);
     const dims = computed(() => {
-      const spec = props.mode === "board" ? DIM_LABELS_BOARD : DIM_LABELS_STOCK;
+      const spec =
+        props.mode === "board"
+          ? DIM_LABELS_BOARD
+          : props.mode === "chain"
+            ? DIM_LABELS_CHAIN
+            : DIM_LABELS_STOCK;
       const w = props.empirical.weights || {};
       return spec.map(([key, label, wKey]) => {
         const val = props.empirical[key] as number | null | undefined;
