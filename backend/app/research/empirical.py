@@ -326,6 +326,13 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         + f_fin.fillna(False).astype(int)
         + f_weak.fillna(False).astype(int)
     )
+    panel["risk_mask"] = (
+        f_turn.fillna(False).astype("int16") * 1
+        + f_amt.fillna(False).astype("int16") * 2
+        + f_val.fillna(False).astype("int16") * 4
+        + f_fin.fillna(False).astype("int16") * 8
+        + f_weak.fillna(False).astype("int16") * 16
+    )
     panel["risk_flag_count"] = flag_cnt
     veto_cond = (flag_cnt >= 3) | (f_turn.fillna(False) & f_val.fillna(False))
     panel["risk_gate"] = np.where(veto_cond, "VETO", np.where(flag_cnt >= 1, "CAUTION", "PASS"))
@@ -395,7 +402,7 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
     hist_cols = [
         "trade_date", "board_id", "valuation_odds", "fundamental_accel",
         "trend_structure", "flow_resonance", "composite_score",
-        "quintile", "risk_gate", "risk_flag_count",
+        "quintile", "risk_gate", "risk_flag_count", "risk_mask",
     ]
     hist_df = panel[hist_cols].copy()
     for c in ("valuation_odds", "fundamental_accel", "trend_structure", "flow_resonance", "composite_score"):
@@ -570,6 +577,13 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         + f_crowd.fillna(False).astype(int)
         + f_val.fillna(False).astype(int)
         + f_weak.fillna(False).astype(int)
+    )
+    df["risk_mask"] = (
+        f_loss.fillna(False).astype("int16") * 1
+        + f_chase.fillna(False).astype("int16") * 2
+        + f_crowd.fillna(False).astype("int16") * 4
+        + f_val.fillna(False).astype("int16") * 8
+        + f_weak.fillna(False).astype("int16") * 16
     )
     df["risk_flag_count"] = flag_cnt
     veto_cond = (flag_cnt >= 3) | (f_chase.fillna(False) & f_crowd.fillna(False)) | (df["pe_ttm"] < 0).fillna(False)
@@ -801,6 +815,13 @@ def build_chain_empirical(
         + f_fin.fillna(False).astype(int)
         + f_weak.fillna(False).astype(int)
     )
+    agg["risk_mask"] = (
+        f_turn.fillna(False).astype("int16") * 1
+        + f_chase.fillna(False).astype("int16") * 2
+        + f_val.fillna(False).astype("int16") * 4
+        + f_fin.fillna(False).astype("int16") * 8
+        + f_weak.fillna(False).astype("int16") * 16
+    )
     agg["risk_flag_count"] = flag_cnt
     veto_cond = (flag_cnt >= 3) | (f_turn.fillna(False) & f_chase.fillna(False)) | (f_turn.fillna(False) & f_val.fillna(False))
     agg["risk_gate"] = np.where(veto_cond, "VETO", np.where(flag_cnt >= 1, "CAUTION", "PASS"))
@@ -867,7 +888,7 @@ def build_chain_empirical(
     hist_cols = [
         "trade_date", "chain_id", "node_id", "valuation_odds", "fundamental_accel",
         "trend_structure", "chain_resonance", "composite_score",
-        "quintile", "risk_gate", "risk_flag_count",
+        "quintile", "risk_gate", "risk_flag_count", "risk_mask",
     ]
     hist_df = agg[hist_cols].copy()
     for c in ("valuation_odds", "fundamental_accel", "trend_structure", "chain_resonance", "composite_score"):
@@ -1024,6 +1045,13 @@ def _score_extra_market_stocks(
         + f_val.fillna(False).astype(int)
         + f_weak.fillna(False).astype(int)
     )
+    df["risk_mask"] = (
+        f_loss.fillna(False).astype("int16") * 1
+        + f_chase.fillna(False).astype("int16") * 2
+        + f_crowd.fillna(False).astype("int16") * 4
+        + f_val.fillna(False).astype("int16") * 8
+        + f_weak.fillna(False).astype("int16") * 16
+    )
     df["risk_flag_count"] = fcnt
     veto_c = (fcnt >= 3) | (f_chase.fillna(False) & f_crowd.fillna(False)) | (df["pe_ttm"] < 0).fillna(False)
     df["risk_gate"] = np.where(veto_c, "VETO", np.where(fcnt >= 1, "CAUTION", "PASS"))
@@ -1031,7 +1059,7 @@ def _score_extra_market_stocks(
     hist_cols = [
         "trade_date", "ts_code", "valuation_odds", "fundamental_accel",
         "trend_structure", "chain_resonance", "composite_score",
-        "quintile", "risk_gate", "risk_flag_count",
+        "quintile", "risk_gate", "risk_flag_count", "risk_mask",
     ]
     hist_df = df[hist_cols].copy()
     for c in ("valuation_odds", "fundamental_accel", "trend_structure", "chain_resonance", "composite_score"):
@@ -1122,7 +1150,7 @@ def build_empirical_snapshots(
         sh_cols = [
             "trade_date", "ts_code", "valuation_odds", "fundamental_accel",
             "trend_structure", "chain_resonance", "composite_score",
-            "quintile", "risk_gate", "risk_flag_count",
+            "quintile", "risk_gate", "risk_flag_count", "risk_mask",
         ]
         keep_d = set(sorted(stock_panel["trade_date"].dropna().unique())[-500:])
         core_hist = stock_panel[stock_panel["trade_date"].isin(keep_d)][sh_cols].copy()

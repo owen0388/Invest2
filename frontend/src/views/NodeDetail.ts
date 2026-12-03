@@ -88,15 +88,26 @@ export default defineComponent({
       ["flag_leader_drop", "龙头反杀 / 资金派发"],
     ];
 
+    const ckMap = computed(() => {
+      const m: Record<string, import("../api").CockpitHistoryPoint> = {};
+      for (const row of data.value?.cockpit_history ?? []) m[row.trade_date] = row;
+      return m;
+    });
+    const activeNodeCockpit = computed(() => {
+      if (selectedDate.value && ckMap.value[selectedDate.value]) {
+        return ckMap.value[selectedDate.value];
+      }
+      return data.value?.node ?? null;
+    });
     const condLights = computed(() => {
-      const nd = data.value?.node;
+      const nd = activeNodeCockpit.value;
       if (!nd) return [] as { label: string; ok: boolean }[];
-      return COND_LABELS.map(([k, label]) => ({ label, ok: Boolean(nd[k]) }));
+      return COND_LABELS.map(([k, label]) => ({ label, ok: Boolean((nd as unknown as Record<string, unknown>)[k]) }));
     });
     const riskLights = computed(() => {
-      const nd = data.value?.node;
+      const nd = activeNodeCockpit.value;
       if (!nd) return [] as { label: string; ok: boolean }[];
-      return FLAG_LABELS.map(([k, label]) => ({ label, ok: Boolean(nd[k]) }));
+      return FLAG_LABELS.map(([k, label]) => ({ label, ok: Boolean((nd as unknown as Record<string, unknown>)[k]) }));
     });
 
     const stockColumns: Column[] = [
@@ -193,7 +204,7 @@ export default defineComponent({
 
     return {
       data, error, days, dayOptions, trendLabels, trendSeries, breadthSeries,
-      selectedDate, onSelectDate, resetDate, activeEmpirical, activeEmpiricalDate, isHistorical,
+      selectedDate, onSelectDate, resetDate, activeEmpirical, activeEmpiricalDate, isHistorical, activeNodeCockpit,
       condLights, riskLights, stockColumns, goBack, jumpNode, openChain, openCompany,
       pct, pct0, retCls, zoneCls, fmtIdx, fmtPct,
     };
@@ -245,12 +256,21 @@ export default defineComponent({
           </div>
         </div>
 
-        <div class="panel">
-          <h2>环节 5+4 机会与风险判定</h2>
+        <div class="panel" v-if="activeNodeCockpit">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <h2 style="margin:0;">环节 5+4 机会与风险判定</h2>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="tag" :class="isHistorical ? 'tag-shadow' : 'tag-is'">
+                {{ isHistorical ? '历史回看：' + activeEmpiricalDate : '当前最新：' + activeEmpiricalDate }}
+              </span>
+              <button v-if="isHistorical" type="button" class="btn ghost" style="padding:3px 9px;font-size:11.5px;"
+                      @click="resetDate">回到最新日</button>
+            </div>
+          </div>
           <div class="cockpit-summary">
-            <span class="zone-pill" :class="zoneCls(data.node.zone_label)">{{ data.node.zone_label }}</span>
-            <span class="muted">{{ data.node.zone_subtitle }}</span>
-            <span class="mono-note">机会度 {{ data.node.opportunity_readiness.toFixed(0) }}% · 风险度 {{ data.node.risk_level.toFixed(0) }}%</span>
+            <span class="zone-pill" :class="zoneCls(activeNodeCockpit.zone_label)">{{ activeNodeCockpit.zone_label }}</span>
+            <span class="muted">{{ activeNodeCockpit.zone_subtitle }}</span>
+            <span class="mono-note">机会度 {{ activeNodeCockpit.opportunity_readiness.toFixed(0) }}% · 风险度 {{ activeNodeCockpit.risk_level.toFixed(0) }}%</span>
           </div>
           <div class="light-group-label">5 项机会条件</div>
           <div class="light-grid">
@@ -264,9 +284,9 @@ export default defineComponent({
               <span class="dot"></span>{{ l.label }}<em>{{ l.ok ? '触发' : '未触发' }}</em>
             </div>
           </div>
-          <p class="say met"><span>已达标</span>{{ data.node.met_conditions }}</p>
-          <p class="say miss"><span>差什么</span>{{ data.node.missing_conditions }}</p>
-          <p class="say wait"><span>等什么</span>{{ data.node.wait_for_trigger }}</p>
+          <p class="say met"><span>已达标</span>{{ activeNodeCockpit.met_conditions }}</p>
+          <p class="say miss"><span>差什么</span>{{ activeNodeCockpit.missing_conditions }}</p>
+          <p class="say wait"><span>等什么</span>{{ activeNodeCockpit.wait_for_trigger }}</p>
         </div>
 
         <div class="panel">

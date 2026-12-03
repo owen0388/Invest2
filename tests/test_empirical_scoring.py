@@ -58,5 +58,10 @@ class TestEmpiricalScoringApi:
         assert nd["empirical"] is not None
         assert nd["empirical"]["sample_count"] and nd["empirical"]["sample_count"] > 0
         assert len(nd["empirical_history"]) >= 50
+        assert len(nd["cockpit_history"]) >= 50
+        # 历史回看中触发 CAUTION/VETO 的日期必须有具体红牌明细（不能返回空列表）
+        warn_days = [r for r in nd["empirical_history"] if r.get("risk_gate") != "PASS"]
+        if warn_days:
+            assert len(warn_days[0]["risk_flags"]) >= 1
         assert any(s.get("empirical_score") is not None for s in nd["stocks"])
         assert any(s.get("empirical_gate") in ("PASS", "CAUTION", "VETO") for s in nd["stocks"])

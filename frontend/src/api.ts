@@ -519,6 +519,7 @@ export interface ChainNodeDetailResp extends Envelope {
   node: ChainNodeRow;
   empirical?: EmpiricalCardData | null;
   empirical_history?: EmpiricalCardData[];
+  cockpit_history?: CockpitHistoryPoint[];
   upstream_nodes: { node_id: string; node_name: string; ret20: number | null; zone_label: string }[];
   downstream_nodes: { node_id: string; node_name: string; ret20: number | null; zone_label: string }[];
   trend: SeriesPoint[];

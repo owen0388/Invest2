@@ -569,7 +569,7 @@ def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[
     if views.table_exists("v_empirical_board_hist"):
         eh_df = views.query(
             "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, flow_resonance, "
-            "composite_score, quintile, risk_gate, risk_flag_count "
+            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask "
             "FROM v_empirical_board_hist WHERE board_id = ? ORDER BY trade_date DESC LIMIT ?",
             [board_id, days],
         ).sort_values("trade_date")
@@ -780,7 +780,7 @@ def chain_detail(chain_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[
     if views.table_exists("v_empirical_chain_hist"):
         eh_df = views.query(
             "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
-            "composite_score, quintile, risk_gate, risk_flag_count "
+            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask "
             "FROM v_empirical_chain_hist WHERE chain_id = ? AND node_id = '__chain__' "
             "ORDER BY trade_date DESC LIMIT ?",
             [chain_id, days],
@@ -900,12 +900,15 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
     if views.table_exists("v_empirical_chain_hist"):
         eh_df = views.query(
             "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
-            "composite_score, quintile, risk_gate, risk_flag_count "
+            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask "
             "FROM v_empirical_chain_hist WHERE chain_id = ? AND node_id = ? "
             "ORDER BY trade_date DESC LIMIT ?",
             [chain_id, node_id, days],
         ).sort_values("trade_date")
         empirical_history = _enrich_empirical_history(views.records(eh_df), "chain")
+
+    # 基于环节日频趋势实时还原历史 5+4 机会与风险判定，实现点击历史任意日期同步回看
+    cockpit_history = _build_chain_node_cockpit_history(trend, latest_node=node)
 
     anchor = str(node["trade_date"])
     return _envelope({
@@ -914,6 +917,7 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
         "node": node,
         "empirical": empirical_node,
         "empirical_history": empirical_history,
+        "cockpit_history": cockpit_history,
         "upstream_nodes": upstream_nodes,
         "downstream_nodes": downstream_nodes,
         "trend": trend,
@@ -942,6 +946,122 @@ _QUINTILE_LABELS = {
 }
 
 
+_RISK_MASK_SPEC: dict[str, list[tuple[int, str, str, str]]] = {
+    "board": [
+        (1, "high", "换手率极端拥挤", "当日板块换手率处于近 3 年 ≥90% 分位"),
+        (2, "high", "成交额占比过热", "当日全市场成交额占比处于近 3 年 ≥90% 分位"),
+        (4, "medium", "估值处于历史高位", "当日板块 PB 中位数处于近 3 年 ≥85% 分位"),
+        (8, "high", "基本面失速", "当日披露口径下营收同比为负且扣非净利同比 <-10%"),
+        (16, "medium", "跌破MA60中期走弱", "当日收盘低于 MA60 且站上 MA20 占比 <35%"),
+    ],
+    "chain": [
+        (1, "high", "换手率极端拥挤", "当日环节换手率中位数处于近 3 年 ≥88% 分位"),
+        (2, "high", "短期急涨过热", "当日近 20 个交易日等权涨幅 ≥22%，追高赔率显著衰减"),
+        (4, "medium", "估值处于3年高位", "当日环节 PB 中位数处于近 3 年 ≥85% 分位"),
+        (8, "high", "环节基本面承压", "当日环节营收扣非双降或亏损股占比 ≥45%"),
+        (16, "medium", "跌破MA60中期走弱", "当日环节指数低于 MA60 且站上 MA20 广度 <35%"),
+    ],
+    "stock": [
+        (1, "high", "财务承压/亏损", "当日 TTM 净利润为负或资产负债率 >70%"),
+        (2, "high", "追涨反转过热", "当日近 20 日涨幅 ≥25%，短期获利盘丰厚、反杀风险高"),
+        (4, "high", "换手率极端拥挤", "当日换手率处于自身历史 ≥92% 分位，筹码过热"),
+        (8, "medium", "估值处于历史高位", "当日 PB 处于自身历史 ≥88% 分位，安全边际薄"),
+        (16, "medium", "跌破MA60中期走弱", "当日收盘低于 60 日均线"),
+    ],
+}
+
+
+def _decode_risk_mask(mask: Any, side: str) -> list[dict[str, str]]:
+    if mask is None:
+        return []
+    try:
+        m = int(mask)
+    except (TypeError, ValueError):
+        return []
+    if m <= 0:
+        return []
+    flags: list[dict[str, str]] = []
+    for bit, level, tag, detail in _RISK_MASK_SPEC.get(side, []):
+        if m & bit:
+            flags.append({"level": level, "tag": tag, "detail": detail})
+    return flags
+
+
+def _build_chain_node_cockpit_history(
+    trend: list[dict[str, Any]],
+    *,
+    latest_node: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """复用驾驶舱同一套 5+4 规则，基于环节历史日频序列实时还原每日 5+4 状态。"""
+    if not trend:
+        return []
+    from .cockpit import THRESHOLDS, classify_row
+
+    df = pd.DataFrame(trend)
+    for c in ("close", "ma20", "ma60", "ret20", "above_ma20_ratio", "amt_share", "q_pb", "q_amt_share"):
+        if c in df.columns:
+            df[c] = pd.to_numeric(df[c], errors="coerce")
+        else:
+            df[c] = float("nan")
+
+    df["ma20_5ago"] = df["ma20"].shift(5)
+    df["close_20max"] = df["close"].rolling(20, min_periods=5).max()
+    df["above_ma20_chg10"] = df["above_ma20_ratio"].diff(10)
+    df["breadth_dd20"] = df["above_ma20_ratio"].rolling(20, min_periods=5).max() - df["above_ma20_ratio"]
+    df["ma60_dev"] = df["close"] / df["ma60"].replace(0, float("nan")) - 1.0
+    df["ret20_pct"] = df["ret20"].expanding(min_periods=20).rank(pct=True)
+    df["ma60_dev_pct"] = df["ma60_dev"].expanding(min_periods=20).rank(pct=True)
+
+    latest_date = str(latest_node.get("trade_date") or "") if latest_node else ""
+    out: list[dict[str, Any]] = []
+    for _, r in df.iterrows():
+        td = str(r["trade_date"])
+        if latest_node and td == latest_date:
+            out.append({
+                "trade_date": td,
+                "zone_label": latest_node.get("zone_label"),
+                "zone_subtitle": latest_node.get("zone_subtitle"),
+                "opportunity_readiness": latest_node.get("opportunity_readiness", 0.0),
+                "risk_level": latest_node.get("risk_level", 0.0),
+                "cond_val_low": bool(latest_node.get("cond_val_low")),
+                "cond_crowd_low": bool(latest_node.get("cond_crowd_low")),
+                "cond_trend_turn": bool(latest_node.get("cond_trend_turn")),
+                "cond_breadth_up": bool(latest_node.get("cond_breadth_up")),
+                "cond_flow_ok": bool(latest_node.get("cond_flow_ok")),
+                "flag_crowd_high": bool(latest_node.get("flag_crowd_high")),
+                "flag_accel_high": bool(latest_node.get("flag_accel_high")),
+                "flag_breadth_div": bool(latest_node.get("flag_breadth_div")),
+                "flag_leader_drop": bool(latest_node.get("flag_leader_drop")),
+                "met_conditions": latest_node.get("met_conditions", ""),
+                "missing_conditions": latest_node.get("missing_conditions", ""),
+                "wait_for_trigger": latest_node.get("wait_for_trigger", ""),
+            })
+            continue
+        close_v = r["close"]
+        ma20_v = r["ma20"]
+        ma20_5 = r["ma20_5ago"]
+        c20max = r["close_20max"]
+        res = classify_row({
+            "q_pb": None if pd.isna(r["q_pb"]) else float(r["q_pb"]),
+            "q_ep": None,
+            "q_dv": None,
+            "q_amt_share": None if pd.isna(r["q_amt_share"]) else float(r["q_amt_share"]),
+            "q_turn": None if pd.isna(r["q_amt_share"]) else float(r["q_amt_share"]),
+            "q_mf": None,
+            "close_over_ma20": bool(pd.notna(close_v) and pd.notna(ma20_v) and close_v > ma20_v),
+            "ma20_rising": bool(pd.notna(ma20_v) and pd.notna(ma20_5) and ma20_v > ma20_5),
+            "above_ma20_ratio": None if pd.isna(r["above_ma20_ratio"]) else float(r["above_ma20_ratio"]),
+            "above_ma20_chg10": None if pd.isna(r["above_ma20_chg10"]) else float(r["above_ma20_chg10"]),
+            "breadth_dd20": None if pd.isna(r["breadth_dd20"]) else float(r["breadth_dd20"]),
+            "ret20_pct": None if pd.isna(r["ret20_pct"]) else float(r["ret20_pct"]),
+            "ma60_dev_pct": None if pd.isna(r["ma60_dev_pct"]) else float(r["ma60_dev_pct"]),
+            "near_20d_high": bool(pd.notna(close_v) and pd.notna(c20max) and close_v >= c20max * (1.0 - THRESHOLDS["near_high_gap"])),
+            "leader_dd_max": None,
+        })
+        out.append({"trade_date": td, **res})
+    return out
+
+
 def _enrich_empirical_history(rows: list[dict[str, Any]], side: str) -> list[dict[str, Any]]:
     if not rows:
         return []
@@ -955,12 +1075,14 @@ def _enrich_empirical_history(rows: list[dict[str, Any]], side: str) -> list[dic
         gate = str(r.get("risk_gate") or "CAUTION")
         grp = "PASS" if gate == "PASS" else "WARN"
         odds = regime.get(f"{q}:{grp}") or {}
+        flags = _decode_risk_mask(r.get("risk_mask"), side)
+        clean = {k: v for k, v in r.items() if k != "risk_mask"}
         out.append({
-            **r,
+            **clean,
             "quintile": q,
             "quintile_label": _QUINTILE_LABELS.get(q, f"Q{q}"),
             "risk_gate": gate,
-            "risk_flags": [],
+            "risk_flags": flags,
             "weights": weights,
             "date_range": date_range,
             **odds,
@@ -1090,7 +1212,7 @@ def company_detail(ts_code: str, days: int = Query(250, ge=30, le=600)) -> dict[
     if views.table_exists("v_empirical_stock_hist"):
         eh_df = views.query(
             "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
-            "composite_score, quintile, risk_gate, risk_flag_count "
+            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask "
             "FROM v_empirical_stock_hist WHERE ts_code = ? ORDER BY trade_date DESC LIMIT ?",
             [code, days],
         ).sort_values("trade_date")
