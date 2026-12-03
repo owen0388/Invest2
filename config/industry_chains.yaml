@@ -1,0 +1,583 @@
+# Invest 2.0 产业链知识图谱（YAML 驱动，阶段性可动态增删并留痕）
+#
+# 设计原则：
+# 1. 每条产业链按 upstream(上游材料/设备) -> midstream(中游制造/模组) -> downstream(下游整机/应用) 分层；
+# 2. 所有 ts_code 均与本地 stock_basic 精确对齐；
+# 3. 增删成分股请更新 added_date，仅跟踪生效后的前瞻表现，不做静态回填假回测。
+
+version: "1.0"
+updated_at: "2026-12-03"
+
+chains:
+  - id: pcb
+    name: PCB 电子电路产业链
+    style: growth
+    summary: "AI 服务器与高速交换机驱动高多层板/HDI 升级，沿铜箔/树脂/电子布 → 覆铜板(CCL) → PCB 制造逐级传导。"
+    nodes:
+      - id: electronic_cloth
+        name: 电子布 / 玻纤
+        stage: upstream
+        logic: "AI 高速板拉动低介电(Low-DK)/石英电子布需求，高端产能稀缺、涨价弹性大。"
+        upstream_ids: []
+        stocks:
+          - { code: "600176.SH", name: "中国巨石", role_note: "全球玻纤龙头，电子纱/电子布规模领先", added_date: "2026-12-03" }
+          - { code: "603256.SH", name: "宏和科技", role_note: "高端极薄电子布核心厂商，AI Low-DK 受益", added_date: "2026-12-03" }
+          - { code: "002080.SZ", name: "中材科技", role_note: "特种玻纤与低介电电子布主力供应商", added_date: "2026-12-03" }
+          - { code: "300395.SZ", name: "菲利华", role_note: "石英纤维/石英电子布核心标的", added_date: "2026-12-03" }
+          - { code: "301526.SZ", name: "国际复材", role_note: "细纱/电子级玻纤重要厂商", added_date: "2026-12-03" }
+      - id: resin
+        name: 高频高速树脂
+        stage: upstream
+        logic: "M8/M9 高速覆铜板核心配方材料（PPO/双马树脂/碳氢树脂），国产替代加速。"
+        upstream_ids: []
+        stocks:
+          - { code: "605589.SH", name: "圣泉集团", role_note: "PPO/电子级酚醛树脂龙头，切入高速 CCL", added_date: "2026-12-03" }
+          - { code: "601208.SH", name: "东材科技", role_note: "双马树脂/碳氢树脂平台型企业", added_date: "2026-12-03" }
+      - id: copper_foil
+        name: 电子铜箔
+        stage: upstream
+        logic: "HVLP 高频高速铜箔受益 AI 算力板升级，加工费处于底部修复周期。"
+        upstream_ids: []
+        stocks:
+          - { code: "301217.SZ", name: "铜冠铜箔", role_note: "RTF/HVLP 高频高速铜箔国产核心", added_date: "2026-12-03" }
+          - { code: "301511.SZ", name: "德福科技", role_note: "电子电路铜箔与锂电铜箔双主业", added_date: "2026-12-03" }
+          - { code: "600110.SH", name: "诺德股份", role_note: "标箔与高端电子铜箔布局", added_date: "2026-12-03" }
+      - id: ccl
+        name: 覆铜板 (CCL)
+        stage: midstream
+        logic: "承上启下的核心制造环节，行业集中度高，具备成本传导与高速产品升级双击逻辑。"
+        upstream_ids: [electronic_cloth, resin, copper_foil]
+        stocks:
+          - { code: "600183.SH", name: "生益科技", role_note: "全球覆铜板第二，AI 高速 CCL 领军", added_date: "2026-12-03" }
+          - { code: "688519.SH", name: "南亚新材", role_note: "高速高频覆铜板弹性标的", added_date: "2026-12-03" }
+          - { code: "603186.SH", name: "华正新材", role_note: "高频高速覆铜板与铝塑膜", added_date: "2026-12-03" }
+          - { code: "002636.SZ", name: "金安国纪", role_note: "覆铜板周期弹性品种", added_date: "2026-12-03" }
+      - id: pcb_board
+        name: PCB 印制电路板
+        stage: downstream
+        logic: "直接对接 AI GPU 服务器、800G/1.6T 交换机与汽车电子，订单能见度高。"
+        upstream_ids: [ccl]
+        stocks:
+          - { code: "002463.SZ", name: "沪电股份", role_note: "AI 服务器与高速交换机 PCB 核心龙头", added_date: "2026-12-03" }
+          - { code: "300476.SZ", name: "胜宏科技", role_note: "AI 算力 HDI/高多层板高弹性龙头", added_date: "2026-12-03" }
+          - { code: "002916.SZ", name: "深南电路", role_note: "通信/服务器 PCB + 封装基板双龙头", added_date: "2026-12-03" }
+          - { code: "002938.SZ", name: "鹏鼎控股", role_note: "消费电子 FPC/SLP 全球龙头，切入 AI 终端", added_date: "2026-12-03" }
+          - { code: "002384.SZ", name: "东山精密", role_note: "FPC/硬板与新能源精密结构件", added_date: "2026-12-03" }
+          - { code: "603228.SH", name: "景旺电子", role_note: "汽车与服务器多品类 PCB", added_date: "2026-12-03" }
+          - { code: "603920.SH", name: "世运电路", role_note: "海外车规与 AI 服务器 PCB 弹性", added_date: "2026-12-03" }
+
+  - id: ai_compute
+    name: AI 算力与数据中心产业链
+    style: growth
+    summary: "海内外大厂 AI 资本开支驱动，沿算力芯片/光器件 → 光模块/液冷/电源 → 服务器与智算中心展开。"
+    nodes:
+      - id: ai_chip
+        name: 国产算力芯片
+        stage: upstream
+        logic: "国产智算替代核心底座，受益互联网与运营商推理/训练采购放量。"
+        upstream_ids: []
+        stocks:
+          - { code: "688256.SH", name: "寒武纪", role_note: "国产 AI 训推芯片核心标的", added_date: "2026-12-03" }
+          - { code: "688041.SH", name: "海光信息", role_note: "国产 CPU + DCU 双轨算力龙头", added_date: "2026-12-03" }
+      - id: optical_module
+        name: 光模块 / 光器件
+        stage: midstream
+        logic: "800G 放量向 1.6T 迭代，业绩兑现度最高的海外算力链主线。"
+        upstream_ids: [ai_chip]
+        stocks:
+          - { code: "300308.SZ", name: "中际旭创", role_note: "全球数通光模块龙头", added_date: "2026-12-03" }
+          - { code: "300502.SZ", name: "新易盛", role_note: "海外大客户 800G/1.6T 高弹性龙头", added_date: "2026-12-03" }
+          - { code: "300394.SZ", name: "天孚通信", role_note: "光引擎与无源光器件核心平台", added_date: "2026-12-03" }
+          - { code: "002281.SZ", name: "光迅科技", role_note: "国内光芯片与光模块全栈厂商", added_date: "2026-12-03" }
+          - { code: "300570.SZ", name: "太辰光", role_note: "MPO 高密度光纤连接器核心", added_date: "2026-12-03" }
+          - { code: "688313.SH", name: "仕佳光子", role_note: "AWG/光芯片与光纤连接器", added_date: "2026-12-03" }
+          - { code: "603083.SH", name: "剑桥科技", role_note: "高速光模块与数通设备", added_date: "2026-12-03" }
+      - id: liquid_cooling
+        name: 液冷散热
+        stage: midstream
+        logic: "单机柜功耗突破 100kW，冷板/浸没式液冷渗透率从 0 到 1 加速提升。"
+        upstream_ids: [ai_chip]
+        stocks:
+          - { code: "002837.SZ", name: "英维克", role_note: "全链条液冷温控龙头", added_date: "2026-12-03" }
+          - { code: "301018.SZ", name: "申菱环境", role_note: "数据中心专用温控与液冷", added_date: "2026-12-03" }
+          - { code: "300499.SZ", name: "高澜股份", role_note: "服务器液冷纯度较高标的", added_date: "2026-12-03" }
+          - { code: "920808.BJ", name: "曙光数创", role_note: "浸没相变液冷龙头", added_date: "2026-12-03" }
+      - id: ai_power
+        name: AI 服务器电源与 AIDC
+        stage: midstream
+        logic: "高功率密度服务器电源 + 智算中心配电/UPS 需求爆发。"
+        upstream_ids: [ai_chip]
+        stocks:
+          - { code: "002851.SZ", name: "麦格米特", role_note: "切入海外头部 AI 服务器电源供应链", added_date: "2026-12-03" }
+          - { code: "300870.SZ", name: "欧陆通", role_note: "国产服务器电源核心厂商", added_date: "2026-12-03" }
+          - { code: "002335.SZ", name: "科华数据", role_note: "AIDC 电源 UPS 与智算中心", added_date: "2026-12-03" }
+          - { code: "300442.SZ", name: "润泽科技", role_note: "液冷智算中心运营龙头", added_date: "2026-12-03" }
+      - id: ai_server
+        name: AI 服务器整机
+        stage: downstream
+        logic: "下游算力整机集成与出货终端，直接映射云厂商 CAPEX 节奏。"
+        upstream_ids: [optical_module, liquid_cooling, ai_power]
+        stocks:
+          - { code: "601138.SH", name: "工业富联", role_note: "全球 AI 服务器代工核心龙头", added_date: "2026-12-03" }
+          - { code: "000977.SZ", name: "浪潮信息", role_note: "国内 AI 服务器市占率第一", added_date: "2026-12-03" }
+          - { code: "603019.SH", name: "中科曙光", role_note: "国产算力整机与超算龙头", added_date: "2026-12-03" }
+
+  - id: semiconductor
+    name: 半导体自主可控与存储产业链
+    style: growth
+    summary: "晶圆厂扩产与先进封装拉动上游设备材料国产化，AI 带动 HBM/DDR5 存储周期上行。"
+    nodes:
+      - id: semi_equip
+        name: 半导体设备
+        stage: upstream
+        logic: "刻蚀/薄膜/清洗/CMP/测试全环节国产替代，订单与合同负债为先导指标。"
+        upstream_ids: []
+        stocks:
+          - { code: "002371.SZ", name: "北方华创", role_note: "国产半导体设备平台型绝对龙头", added_date: "2026-12-03" }
+          - { code: "688012.SH", name: "中微公司", role_note: "介质刻蚀与 MOCVD 全球领先", added_date: "2026-12-03" }
+          - { code: "688072.SH", name: "拓荆科技", role_note: "薄膜沉积 PECVD/ALD 核心龙头", added_date: "2026-12-03" }
+          - { code: "688082.SH", name: "盛美上海", role_note: "清洗与电镀设备龙头", added_date: "2026-12-03" }
+          - { code: "688120.SH", name: "华海清科", role_note: "CMP 抛光设备国产核心", added_date: "2026-12-03" }
+          - { code: "300604.SZ", name: "长川科技", role_note: "半导体封测测试设备龙头", added_date: "2026-12-03" }
+      - id: semi_material
+        name: 半导体材料
+        stage: upstream
+        logic: "随晶圆厂稼动率提升持续消耗的耗材，CMP 抛光液/光刻胶/前驱体/硅片。"
+        upstream_ids: []
+        stocks:
+          - { code: "688019.SH", name: "安集科技", role_note: "CMP 抛光液国产龙头", added_date: "2026-12-03" }
+          - { code: "300054.SZ", name: "鼎龙股份", role_note: "CMP 抛光垫与光刻胶材料平台", added_date: "2026-12-03" }
+          - { code: "002409.SZ", name: "雅克科技", role_note: "半导体前驱体与 LNG 保温材料", added_date: "2026-12-03" }
+          - { code: "688126.SH", name: "沪硅产业", role_note: "12 英寸大硅片国产主力", added_date: "2026-12-03" }
+      - id: foundry_osat
+        name: 晶圆制造与先进封装
+        stage: midstream
+        logic: "先进制程与 CoWoS/Chiplet 封装是国产 AI 芯片产能瓶颈所在。"
+        upstream_ids: [semi_equip, semi_material]
+        stocks:
+          - { code: "688981.SH", name: "中芯国际", role_note: "中国大陆晶圆代工绝对龙头", added_date: "2026-12-03" }
+          - { code: "600584.SH", name: "长电科技", role_note: "大陆封测龙头，布局先进封装", added_date: "2026-12-03" }
+          - { code: "002156.SZ", name: "通富微电", role_note: "深度绑定海外 GPU/CPU 大厂封测", added_date: "2026-12-03" }
+          - { code: "002185.SZ", name: "华天科技", role_note: "国内封测主力厂商", added_date: "2026-12-03" }
+      - id: memory_chip
+        name: 存储芯片与模组
+        stage: downstream
+        logic: "AI 服务器拉动 HBM/企业级 SSD/DDR5 内存接口芯片周期景气。"
+        upstream_ids: [foundry_osat]
+        stocks:
+          - { code: "603986.SH", name: "兆易创新", role_note: "NOR Flash + 利基 DRAM 龙头", added_date: "2026-12-03" }
+          - { code: "688008.SH", name: "澜起科技", role_note: "全球 DDR5 内存接口芯片龙头", added_date: "2026-12-03" }
+          - { code: "301308.SZ", name: "江波龙", role_note: "国内存储模组与企业级存储龙头", added_date: "2026-12-03" }
+          - { code: "688525.SH", name: "佰维存储", role_note: "存储封测一体化与 AI 端侧存储", added_date: "2026-12-03" }
+
+  - id: humanoid_robot
+    name: 人形机器人产业链
+    style: growth
+    summary: "特斯拉 Optimus 与国内具身智能量产在即，核心价值量集中在丝杠/减速器/电机/传感器与执行器总成。"
+    nodes:
+      - id: robot_reducer_screw
+        name: 丝杠与减速器
+        stage: upstream
+        logic: "行星滚柱丝杠与谐波减速器是人形机器人单机价值量最高、壁垒最深的传动件。"
+        upstream_ids: []
+        stocks:
+          - { code: "688017.SH", name: "绿的谐波", role_note: "国产谐波减速器绝对龙头", added_date: "2026-12-03" }
+          - { code: "002472.SZ", name: "双环传动", role_note: "RV 减速器与精密齿轮龙头", added_date: "2026-12-03" }
+          - { code: "603009.SH", name: "北特科技", role_note: "行星滚柱丝杠核心弹性标的", added_date: "2026-12-03" }
+          - { code: "300580.SZ", name: "贝斯特", role_note: "高精度滚珠/滚柱丝杠布局", added_date: "2026-12-03" }
+          - { code: "603667.SH", name: "五洲新春", role_note: "丝杠轴承与精密锻件", added_date: "2026-12-03" }
+      - id: robot_motor_sensor
+        name: 电机与力传感器
+        stage: upstream
+        logic: "空心杯电机（灵巧手）与六维力传感器决定机器人精细操作能力。"
+        upstream_ids: []
+        stocks:
+          - { code: "603728.SH", name: "鸣志电器", role_note: "空心杯电机与步进电机全球前列", added_date: "2026-12-03" }
+          - { code: "300124.SZ", name: "汇川技术", role_note: "工控伺服龙头，延伸人形机器人驱动", added_date: "2026-12-03" }
+          - { code: "603662.SH", name: "柯力传感", role_note: "力学传感器龙头，布局六维力传感器", added_date: "2026-12-03" }
+          - { code: "002896.SZ", name: "中大力德", role_note: "微型减速电机一体化模组", added_date: "2026-12-03" }
+      - id: robot_actuator
+        name: 执行器总成 (Tier 1)
+        stage: downstream
+        logic: "直接对接整机厂的线性/旋转执行器总成，确定性最高。"
+        upstream_ids: [robot_reducer_screw, robot_motor_sensor]
+        stocks:
+          - { code: "002050.SZ", name: "三花智控", role_note: "机电执行器总成核心 Tier 1", added_date: "2026-12-03" }
+          - { code: "601689.SH", name: "拓普集团", role_note: "线性/旋转执行器总成核心 Tier 1", added_date: "2026-12-03" }
+
+  - id: consumer_elec
+    name: AI 端侧与消费电子产业链
+    style: growth
+    summary: "AI 手机、AI 眼镜与折叠屏推动端侧 SoC 芯片、光学结构件与精密代工换机周期。"
+    nodes:
+      - id: edge_soc
+        name: 端侧 AI SoC 与元件
+        stage: upstream
+        logic: "AI 眼镜/耳机/IoT 终端芯片与精密电感光学元件率先放量。"
+        upstream_ids: []
+        stocks:
+          - { code: "603893.SH", name: "瑞芯微", role_note: "端侧 AIoT SoC 核心龙头", added_date: "2026-12-03" }
+          - { code: "688608.SH", name: "恒玄科技", role_note: "AI 眼镜/TWS 音频主控芯片龙头", added_date: "2026-12-03" }
+          - { code: "002273.SZ", name: "水晶光电", role_note: "光学滤光片/AR 波导核心厂商", added_date: "2026-12-03" }
+          - { code: "002138.SZ", name: "顺络电子", role_note: "消费电子与汽车精密电感龙头", added_date: "2026-12-03" }
+      - id: ce_assembly
+        name: 果链精密制造与整机
+        stage: downstream
+        logic: "受益大客户 AI 硬件创新周期与出海新兴市场手机放量。"
+        upstream_ids: [edge_soc]
+        stocks:
+          - { code: "002475.SZ", name: "立讯精密", role_note: "消费电子精密制造与高速铜缆龙头", added_date: "2026-12-03" }
+          - { code: "002241.SZ", name: "歌尔股份", role_note: "声学/XR/AI 眼镜整机代工龙头", added_date: "2026-12-03" }
+          - { code: "300433.SZ", name: "蓝思科技", role_note: "外观结构件与玻璃盖板龙头", added_date: "2026-12-03" }
+          - { code: "002600.SZ", name: "领益智造", role_note: "功能件/散热与折叠屏精密件", added_date: "2026-12-03" }
+          - { code: "688036.SH", name: "传音控股", role_note: "非洲与新兴市场手机出海龙头", added_date: "2026-12-03" }
+
+  - id: ev_solid_battery
+    name: 新能源车与固态电池产业链
+    style: growth
+    summary: "锂电主材周期见底，固态电池新技术与高阶智驾双轮驱动。"
+    nodes:
+      - id: lithium_resource
+        name: 锂矿与上游资源
+        stage: upstream
+        logic: "碳酸锂价格周期锚，高弹性资源端。"
+        upstream_ids: []
+        stocks:
+          - { code: "002460.SZ", name: "赣锋锂业", role_note: "全球锂盐与固态电池布局龙头", added_date: "2026-12-03" }
+          - { code: "002466.SZ", name: "天齐锂业", role_note: "优质锂辉石资源龙头", added_date: "2026-12-03" }
+      - id: battery_material
+        name: 电池材料与固态电解质
+        stage: upstream
+        logic: "铁锂/电解液/隔膜产能出清，氧化物/硫化物固态电解质提供主题弹性。"
+        upstream_ids: [lithium_resource]
+        stocks:
+          - { code: "002709.SZ", name: "天赐材料", role_note: "电解液龙头，布局硫化物固态电解质", added_date: "2026-12-03" }
+          - { code: "301358.SZ", name: "湖南裕能", role_note: "磷酸铁锂正极市占率第一", added_date: "2026-12-03" }
+          - { code: "002812.SZ", name: "恩捷股份", role_note: "湿法隔膜全球龙头", added_date: "2026-12-03" }
+          - { code: "300073.SZ", name: "当升科技", role_note: "高镍与固态电池正极领先", added_date: "2026-12-03" }
+          - { code: "603663.SH", name: "三祥新材", role_note: "锆基固态电解质材料弹性标的", added_date: "2026-12-03" }
+          - { code: "603200.SH", name: "上海洗霸", role_note: "氧化物固态电解质粉体布局", added_date: "2026-12-03" }
+          - { code: "688778.SH", name: "厦钨新能", role_note: "钴酸锂/三元与固态正极材料", added_date: "2026-12-03" }
+          - { code: "688005.SH", name: "容百科技", role_note: "高镍三元正极龙头", added_date: "2026-12-03" }
+      - id: power_battery
+        name: 动力与储能电池
+        stage: midstream
+        logic: "行业格局高度集中，龙头盈利能力与出海优势显著。"
+        upstream_ids: [battery_material]
+        stocks:
+          - { code: "300750.SZ", name: "宁德时代", role_note: "全球动力与储能电池绝对龙头", added_date: "2026-12-03" }
+          - { code: "300014.SZ", name: "亿纬锂能", role_note: "大圆柱与储能电池主力", added_date: "2026-12-03" }
+          - { code: "002074.SZ", name: "国轩高科", role_note: "全固态电池中试进展领先", added_date: "2026-12-03" }
+      - id: smart_ev
+        name: 整车与高阶智驾
+        stage: downstream
+        logic: "智驾平权与线控底盘推动国产自主品牌份额持续扩张。"
+        upstream_ids: [power_battery]
+        stocks:
+          - { code: "002594.SZ", name: "比亚迪", role_note: "垂直一体化新能源车全球龙头", added_date: "2026-12-03" }
+          - { code: "601127.SH", name: "赛力斯", role_note: "华为智选车高端化核心标的", added_date: "2026-12-03" }
+          - { code: "000625.SZ", name: "长安汽车", role_note: "新能源转型与智驾合作主力", added_date: "2026-12-03" }
+          - { code: "002920.SZ", name: "德赛西威", role_note: "智能座舱与智驾域控制器龙头", added_date: "2026-12-03" }
+          - { code: "603596.SH", name: "伯特利", role_note: "线控制动与智能底盘龙头", added_date: "2026-12-03" }
+
+  - id: solar_wind_grid
+    name: 风光储与特高压电网产业链
+    style: cyclical
+    summary: "光伏供给侧反内卷出清，海风与海外大储景气回升，AI 用电与特高压拉动电力设备出海。"
+    nodes:
+      - id: solar_chain
+        name: 光伏主材与辅材
+        stage: upstream
+        logic: "处于底部产能出清与供给侧自律阶段，关注估值安全垫与价格拐点。"
+        upstream_ids: []
+        stocks:
+          - { code: "601012.SH", name: "隆基绿能", role_note: "BC 电池与硅片组件龙头", added_date: "2026-12-03" }
+          - { code: "600438.SH", name: "通威股份", role_note: "硅料与电池片成本龙头", added_date: "2026-12-03" }
+          - { code: "688223.SH", name: "晶科能源", role_note: "TOPCon N 型组件龙头", added_date: "2026-12-03" }
+          - { code: "603806.SH", name: "福斯特", role_note: "光伏胶膜全球市占率第一", added_date: "2026-12-03" }
+      - id: inverter_storage
+        name: 逆变器与储能
+        stage: midstream
+        logic: "欧美大储与亚非拉光储需求旺盛，格局优于主材。"
+        upstream_ids: [solar_chain]
+        stocks:
+          - { code: "300274.SZ", name: "阳光电源", role_note: "全球逆变器与大储绝对龙头", added_date: "2026-12-03" }
+          - { code: "605117.SH", name: "德业股份", role_note: "新兴市场户储与微逆高盈利龙头", added_date: "2026-12-03" }
+          - { code: "688390.SH", name: "固德威", role_note: "户用与工商业逆变器核心", added_date: "2026-12-03" }
+      - id: offshore_wind
+        name: 海上风电
+        stage: midstream
+        logic: "国内海风开工提速 + 欧洲海风出海，海缆与管桩盈利最稳。"
+        upstream_ids: []
+        stocks:
+          - { code: "603606.SH", name: "东方电缆", role_note: "高压海缆龙头，盈利能力领先", added_date: "2026-12-03" }
+          - { code: "002487.SZ", name: "大金重工", role_note: "欧洲海风管桩出海龙头", added_date: "2026-12-03" }
+          - { code: "601615.SH", name: "明阳智能", role_note: "大型海风机组龙头", added_date: "2026-12-03" }
+      - id: power_grid
+        name: 特高压与电力设备出海
+        stage: downstream
+        logic: "国内特高压核准 + 海外电网老化改造与 AI 数据中心配电缺口。"
+        upstream_ids: [inverter_storage, offshore_wind]
+        stocks:
+          - { code: "600406.SH", name: "国电南瑞", role_note: "电网自动化与特高压绝对龙头", added_date: "2026-12-03" }
+          - { code: "002028.SZ", name: "思源电气", role_note: "民营电力设备出海高成长龙头", added_date: "2026-12-03" }
+          - { code: "600089.SH", name: "特变电工", role_note: "特高压变压器核心厂商", added_date: "2026-12-03" }
+          - { code: "000400.SZ", name: "许继电气", role_note: "特高压换流阀与配网主力", added_date: "2026-12-03" }
+          - { code: "600312.SH", name: "平高电气", role_note: "特高压高压开关核心厂商", added_date: "2026-12-03" }
+          - { code: "603556.SH", name: "海兴电力", role_note: "海外智能电表与配网出海", added_date: "2026-12-03" }
+
+  - id: biopharma
+    name: 创新药与医疗器械产业链
+    style: growth
+    summary: "海外 BD 授权与医保商保支持驱动创新药估值重塑，设备更新与出海拉动高端器械。"
+    nodes:
+      - id: cxo_service
+        name: CXO 研发外包
+        stage: upstream
+        logic: "全球生物医药投融资企稳回暖，订单与在手项目反映行业景气先行指标。"
+        upstream_ids: []
+        stocks:
+          - { code: "603259.SH", name: "药明康德", role_note: "全球小分子/TIDES CXO 龙头", added_date: "2026-12-03" }
+          - { code: "002821.SZ", name: "凯莱英", role_note: "小分子 CDMO 核心厂商", added_date: "2026-12-03" }
+          - { code: "300347.SZ", name: "泰格医药", role_note: "国内临床 CRO 龙头", added_date: "2026-12-03" }
+      - id: innovative_drug
+        name: 创新药
+        stage: midstream
+        logic: "ADC/双抗/代谢管线密集出海授权(BD)，商业化放量迈入盈利拐点。"
+        upstream_ids: [cxo_service]
+        stocks:
+          - { code: "600276.SH", name: "恒瑞医药", role_note: "国内创新药管线与商业化龙头", added_date: "2026-12-03" }
+          - { code: "688235.SH", name: "百济神州", role_note: "国际化创新药标杆，泽布替尼放量", added_date: "2026-12-03" }
+          - { code: "002294.SZ", name: "信立泰", role_note: "慢病创新药转型代表", added_date: "2026-12-03" }
+          - { code: "688331.SH", name: "荣昌生物", role_note: "ADC 与自免双平台 biotech", added_date: "2026-12-03" }
+      - id: med_device
+        name: 高端医疗器械与中药
+        stage: downstream
+        logic: "国产高端影像/微创介入替代 + 老龄化消费属性中药。"
+        upstream_ids: []
+        stocks:
+          - { code: "300760.SZ", name: "迈瑞医疗", role_note: "国内医疗器械综合绝对龙头", added_date: "2026-12-03" }
+          - { code: "688271.SH", name: "联影医疗", role_note: "高端医学影像设备国产龙头", added_date: "2026-12-03" }
+          - { code: "688617.SH", name: "惠泰医疗", role_note: "电生理与血管介入高成长龙头", added_date: "2026-12-03" }
+          - { code: "300832.SZ", name: "新产业", role_note: "化学发光 IVD 出海龙头", added_date: "2026-12-03" }
+          - { code: "600436.SH", name: "片仔癀", role_note: "稀缺品牌中药代表", added_date: "2026-12-03" }
+          - { code: "600085.SH", name: "同仁堂", role_note: "老字号品牌中药龙头", added_date: "2026-12-03" }
+          - { code: "000538.SZ", name: "云南白药", role_note: "中药消费与高股息标的", added_date: "2026-12-03" }
+
+  - id: defense_aero
+    name: 军工、商业航天与低空经济
+    style: growth
+    summary: "军工订单修复叠加商业航天组网、低空经济 eVTOL 政策催化，由上游材料元器件向总装与运营传导。"
+    nodes:
+      - id: aero_material
+        name: 军工材料与元器件
+        stage: upstream
+        logic: "上游钛合金/高温合金/连接器率先受益订单复苏，盈利弹性高于整机。"
+        upstream_ids: []
+        stocks:
+          - { code: "002179.SZ", name: "中航光电", role_note: "军工与防务连接器绝对龙头", added_date: "2026-12-03" }
+          - { code: "688122.SH", name: "西部超导", role_note: "航空钛合金与高温合金龙头", added_date: "2026-12-03" }
+          - { code: "600765.SH", name: "中航重机", role_note: "航空锻铸造核心平台", added_date: "2026-12-03" }
+      - id: aero_oem
+        name: 航空主机厂与航发
+        stage: midstream
+        logic: "主战机型与航发列装核心总装，具备强稀缺性与中长期订单可见度。"
+        upstream_ids: [aero_material]
+        stocks:
+          - { code: "600760.SH", name: "中航沈飞", role_note: "歼击机总装核心龙头", added_date: "2026-12-03" }
+          - { code: "000768.SZ", name: "中航西飞", role_note: "大型运输机与大飞机机身核心", added_date: "2026-12-03" }
+          - { code: "600893.SH", name: "航发动力", role_note: "国产航空发动机总装唯一平台", added_date: "2026-12-03" }
+      - id: space_low_alt
+        name: 商业航天与低空经济
+        stage: downstream
+        logic: "低轨卫星互联网组网 + 低空空管/通航/eVTOL 产业化催化。"
+        upstream_ids: [aero_material]
+        stocks:
+          - { code: "600118.SH", name: "中国卫星", role_note: "小卫星研制与卫星应用龙头", added_date: "2026-12-03" }
+          - { code: "001270.SZ", name: "铖昌科技", role_note: "相控阵 T/R 芯片核心标的", added_date: "2026-12-03" }
+          - { code: "002085.SZ", name: "万丰奥威", role_note: "通航飞机与低空 eVTOL 龙头", added_date: "2026-12-03" }
+          - { code: "000099.SZ", name: "中信海直", role_note: "低空通航运营龙头", added_date: "2026-12-03" }
+          - { code: "688631.SH", name: "莱斯信息", role_note: "低空空管系统核心厂商", added_date: "2026-12-03" }
+          - { code: "001696.SZ", name: "宗申动力", role_note: "通航航空发动机核心标的", added_date: "2026-12-03" }
+
+  - id: nonferrous
+    name: 有色金属与战略小金属
+    style: cyclical
+    summary: "全球央行购金、铜矿资本开支不足、电解铝产能天花板及稀土/钨战略属性支撑资源品重估。"
+    nodes:
+      - id: gold_precious
+        name: 黄金贵金属
+        stage: upstream
+        logic: "实际利率下行、避险与央行购金三重驱动，业绩与金价高度线性。"
+        upstream_ids: []
+        stocks:
+          - { code: "600547.SH", name: "山东黄金", role_note: "国内纯金矿产量龙头", added_date: "2026-12-03" }
+          - { code: "600489.SH", name: "中金黄金", role_note: "央企黄金与铜金矿平台", added_date: "2026-12-03" }
+          - { code: "600988.SH", name: "赤峰黄金", role_note: "高弹性海外金矿成长标的", added_date: "2026-12-03" }
+      - id: copper_alu
+        name: 铜与电解铝
+        stage: midstream
+        logic: "AI 电力与电网拉动铜需求，国内电解铝 4500 万吨产能红线锁死供给。"
+        upstream_ids: []
+        stocks:
+          - { code: "601899.SH", name: "紫金矿业", role_note: "世界级铜金矿成长龙头", added_date: "2026-12-03" }
+          - { code: "603993.SH", name: "洛阳钼业", role_note: "全球铜钴矿高成长龙头", added_date: "2026-12-03" }
+          - { code: "600362.SH", name: "江西铜业", role_note: "国内铜冶炼与铜矿龙头", added_date: "2026-12-03" }
+          - { code: "601168.SH", name: "西部矿业", role_note: "高股息铜铅锌资源标的", added_date: "2026-12-03" }
+          - { code: "601600.SH", name: "中国铝业", role_note: "氧化铝与电解铝一体化龙头", added_date: "2026-12-03" }
+          - { code: "000807.SZ", name: "云铝股份", role_note: "绿色水电铝核心龙头", added_date: "2026-12-03" }
+          - { code: "002532.SZ", name: "天山铝业", role_note: "低成本自备电电解铝龙头", added_date: "2026-12-03" }
+      - id: rare_earth_tungsten
+        name: 稀土永磁与钨小金属
+        stage: downstream
+        logic: "供给配额管控 + 机器人/新能源电机永磁需求 + 战略金属出口管制。"
+        upstream_ids: []
+        stocks:
+          - { code: "600111.SH", name: "北方稀土", role_note: "轻稀土配额绝对龙头", added_date: "2026-12-03" }
+          - { code: "000831.SZ", name: "中国稀土", role_note: "中重稀土央企整合平台", added_date: "2026-12-03" }
+          - { code: "300748.SZ", name: "金力永磁", role_note: "新能源与人形机器人磁材龙头", added_date: "2026-12-03" }
+          - { code: "000657.SZ", name: "中钨高新", role_note: "硬质合金与钨矿资源平台", added_date: "2026-12-03" }
+          - { code: "600549.SH", name: "厦门钨业", role_note: "钨钼全产业链与稀土磁材", added_date: "2026-12-03" }
+
+  - id: chemical_cycle
+    name: 化工涨价与精细化工产业链
+    style: cyclical
+    summary: "供给受配额或资本开支约束的细分化工（制冷剂、磷化工、煤化工/聚氨酯）具备强现金流与涨价弹性。"
+    nodes:
+      - id: coal_petro_chem
+        name: 聚氨酯与煤/轻烃化工
+        stage: upstream
+        logic: "低成本一体化龙头，底部现金流充沛，顺周期估值修复主力。"
+        upstream_ids: []
+        stocks:
+          - { code: "600309.SH", name: "万华化学", role_note: "全球 MDI/聚氨酯化工龙头", added_date: "2026-12-03" }
+          - { code: "600426.SH", name: "华鲁恒升", role_note: "低成本煤化工标杆", added_date: "2026-12-03" }
+          - { code: "600989.SH", name: "宝丰能源", role_note: "煤制烯烃成本龙头", added_date: "2026-12-03" }
+          - { code: "002648.SZ", name: "卫星化学", role_note: "乙烷裂解轻烃化工龙头", added_date: "2026-12-03" }
+      - id: refrigerant_fluorine
+        name: 氟化工与三代制冷剂
+        stage: midstream
+        logic: "三代制冷剂配额刚性锁死供给，产品价格中枢持续上移。"
+        upstream_ids: []
+        stocks:
+          - { code: "600160.SH", name: "巨化股份", role_note: "三代制冷剂配额绝对龙头", added_date: "2026-12-03" }
+          - { code: "603379.SH", name: "三美股份", role_note: "制冷剂纯度最高弹性标的", added_date: "2026-12-03" }
+          - { code: "605020.SH", name: "永和股份", role_note: "萤石-制冷剂-含氟高分子全链", added_date: "2026-12-03" }
+      - id: agro_fine_chem
+        name: 磷化工、钛白粉与农化
+        stage: downstream
+        logic: "磷矿石资源稀缺高股息，农化/维生素/钛白粉跟踪海外补库与涨价。"
+        upstream_ids: [coal_petro_chem]
+        stocks:
+          - { code: "600096.SH", name: "云天化", role_note: "磷矿石与磷肥高股息龙头", added_date: "2026-12-03" }
+          - { code: "600141.SH", name: "兴发集团", role_note: "磷矿-草甘膦-有机硅一体", added_date: "2026-12-03" }
+          - { code: "002601.SZ", name: "龙佰集团", role_note: "全球钛白粉龙头", added_date: "2026-12-03" }
+          - { code: "600486.SH", name: "扬农化工", role_note: "国内原药农药龙头", added_date: "2026-12-03" }
+          - { code: "600216.SH", name: "浙江医药", role_note: "维生素涨价弹性标的", added_date: "2026-12-03" }
+
+  - id: high_dividend
+    name: 红利低波与高股息资产
+    style: dividend
+    summary: "低利率环境下的底仓压舱石，按能源资源、水电交运与国有大行/运营商分层观测股息安全垫。"
+    nodes:
+      - id: energy_dividend
+        name: 煤炭与油气红利
+        stage: upstream
+        logic: "高自由现金流 + 高分红率，兼具资源品通胀对冲属性。"
+        upstream_ids: []
+        stocks:
+          - { code: "601088.SH", name: "中国神华", role_note: "煤电运一体化高股息标杆", added_date: "2026-12-03" }
+          - { code: "601225.SH", name: "陕西煤业", role_note: "优质动力煤高分红龙头", added_date: "2026-12-03" }
+          - { code: "600938.SH", name: "中国海油", role_note: "低桶油成本油气红利龙头", added_date: "2026-12-03" }
+          - { code: "601857.SH", name: "中国石油", role_note: "央企油气高股息中军", added_date: "2026-12-03" }
+      - id: utility_infra
+        name: 水电、公路与铁路
+        stage: midstream
+        logic: "类永续债券现金流，盈利波动极低，熊市防御属性最强。"
+        upstream_ids: []
+        stocks:
+          - { code: "600900.SH", name: "长江电力", role_note: "全球最大水电红利核心资产", added_date: "2026-12-03" }
+          - { code: "601006.SH", name: "大秦铁路", role_note: "煤炭铁路运输高股息", added_date: "2026-12-03" }
+          - { code: "600377.SH", name: "宁沪高速", role_note: "核心路产稳健分红代表", added_date: "2026-12-03" }
+      - id: bank_telecom
+        name: 银行与电信运营商
+        stage: downstream
+        logic: "低估值高股息大盘权重，兼具算力云转型与派息率提升。"
+        upstream_ids: []
+        stocks:
+          - { code: "601398.SH", name: "工商银行", role_note: "国有大行高股息压舱石", added_date: "2026-12-03" }
+          - { code: "601288.SH", name: "农业银行", role_note: "县域稳健国有大行", added_date: "2026-12-03" }
+          - { code: "600036.SH", name: "招商银行", role_note: "零售银行高 ROE 龙头", added_date: "2026-12-03" }
+          - { code: "600941.SH", name: "中国移动", role_note: "电信运营商现金流与分红龙头", added_date: "2026-12-03" }
+          - { code: "601728.SH", name: "中国电信", role_note: "天翼云与高分红运营商", added_date: "2026-12-03" }
+
+  - id: consumer_appliance
+    name: 内需消费与出海家电产业链
+    style: dividend
+    summary: "白电与小家电受益以旧换新及出海渗透，白酒乳制品跟踪宏观内需与估值历史底部。"
+    nodes:
+      - id: white_appliance
+        name: 白色家电
+        stage: midstream
+        logic: "双寡头格局极稳、高股息 + 全球化出海，兼具红利与成长。"
+        upstream_ids: []
+        stocks:
+          - { code: "000333.SZ", name: "美的集团", role_note: "全球白电与 B 端工业技术龙头", added_date: "2026-12-03" }
+          - { code: "600690.SH", name: "海尔智家", role_note: "高端化与海外本土化运营标杆", added_date: "2026-12-03" }
+          - { code: "000651.SZ", name: "格力电器", role_note: "高股息空调龙头", added_date: "2026-12-03" }
+      - id: small_appliance
+        name: 清洁电器与小家电出海
+        stage: downstream
+        logic: "扫地机出海市占率持续提升，厨房/生活小家电跟踪海外补库。"
+        upstream_ids: []
+        stocks:
+          - { code: "688169.SH", name: "石头科技", role_note: "全球高端扫地机出海龙头", added_date: "2026-12-03" }
+          - { code: "603486.SH", name: "科沃斯", role_note: "扫地机与洗地机双品牌龙头", added_date: "2026-12-03" }
+          - { code: "002705.SZ", name: "新宝股份", role_note: "小家电 ODM 出海核心厂商", added_date: "2026-12-03" }
+          - { code: "002959.SZ", name: "小熊电器", role_note: "线上创意小家电代表", added_date: "2026-12-03" }
+      - id: liquor_food
+        name: 白酒与大众必选消费
+        stage: downstream
+        logic: "顺周期内需核心晴雨表，深度调整期重点盯估值分位安全垫。"
+        upstream_ids: []
+        stocks:
+          - { code: "600519.SH", name: "贵州茅台", role_note: "高端白酒与消费绝对核心资产", added_date: "2026-12-03" }
+          - { code: "000568.SZ", name: "泸州老窖", role_note: "高端浓香白酒核心标的", added_date: "2026-12-03" }
+          - { code: "600809.SH", name: "山西汾酒", role_note: "清香全国化高成长白酒", added_date: "2026-12-03" }
+          - { code: "600887.SH", name: "伊利股份", role_note: "乳制品高股息龙头", added_date: "2026-12-03" }
+          - { code: "603288.SH", name: "海天味业", role_note: "调味品市占率绝对龙头", added_date: "2026-12-03" }
+
+  - id: export_machinery
+    name: 工程机械、出海制造与航运造船
+    style: cyclical
+    summary: "国内工程机械筑底更新叠加海外矿山/基建出海，全球造船换船大周期与航运现金流共振。"
+    nodes:
+      - id: core_hydraulics
+        name: 核心液压件与零部件
+        stage: upstream
+        logic: "工程机械与人形机器人丝杠双逻辑，高壁垒核心零部件。"
+        upstream_ids: []
+        stocks:
+          - { code: "601100.SH", name: "恒立液压", role_note: "挖机液压件绝对龙头，拓展丝杠", added_date: "2026-12-03" }
+      - id: construction_machinery
+        name: 工程机械与工具出海
+        stage: midstream
+        logic: "内需更新周期拐点 + 欧美/亚非拉出海贡献高毛利增量。"
+        upstream_ids: [core_hydraulics]
+        stocks:
+          - { code: "600031.SH", name: "三一重工", role_note: "国内工程机械出海绝对龙头", added_date: "2026-12-03" }
+          - { code: "000425.SZ", name: "徐工机械", role_note: "国改提效与全品类工程机械", added_date: "2026-12-03" }
+          - { code: "000157.SZ", name: "中联重科", role_note: "起重/混凝土机械与农机出海", added_date: "2026-12-03" }
+          - { code: "603338.SH", name: "浙江鼎力", role_note: "高空作业平台欧美出海龙头", added_date: "2026-12-03" }
+          - { code: "002444.SZ", name: "巨星科技", role_note: "北美手工具与电动工具出海龙头", added_date: "2026-12-03" }
+          - { code: "603129.SH", name: "春风动力", role_note: "全地形车与大排量摩托出海龙头", added_date: "2026-12-03" }
+          - { code: "600066.SH", name: "宇通客车", role_note: "新能源客车出海与高股息龙头", added_date: "2026-12-03" }
+      - id: shipping_shipbuilding
+        name: 造船与远洋航运
+        stage: downstream
+        logic: "全球船队老龄化+环保换船大周期，高价船订单持续释放业绩。"
+        upstream_ids: []
+        stocks:
+          - { code: "600150.SH", name: "中国船舶", role_note: "全球造船订单绝对龙头", added_date: "2026-12-03" }
+          - { code: "601919.SH", name: "中远海控", role_note: "全球集运龙头，在手现金充沛", added_date: "2026-12-03" }
+          - { code: "601872.SH", name: "招商轮船", role_note: "油运 VLCC + 干散货龙头", added_date: "2026-12-03" }

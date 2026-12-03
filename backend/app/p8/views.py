@@ -34,6 +34,9 @@ VIEW_SPECS: dict[str, tuple[str, str]] = {
     "v_dashboard_meta": ("research", "p8_dashboard_meta"),
     "v_shadow_log": ("research", "p8_shadow_log"),
     "v_cockpit_snapshot": ("research", "p8_cockpit_snapshot"),
+    "v_chain_snapshot": ("research", "p8_chain_snapshot"),
+    "v_chain_trend": ("research", "p8_chain_trend"),
+    "v_chain_stocks": ("research", "p8_chain_stocks"),
     "v_zone_shadow": ("findings", "p8_zone_shadow_log"),
     # 上游事实表（只读引用）
     "v_board_trend": ("research", "board_trend"),

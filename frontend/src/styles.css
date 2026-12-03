@@ -388,3 +388,21 @@ body {
 .light.risk-on { border-color: #f0c2bb; background: #fdf5f3; }
 .light.risk-on .dot { background: #c0392b; }
 .light.risk-on em { color: #c0392b; }
+
+/* ---------------------------------------------------------------- 产业链地图 */
+.chain-hl-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.chain-node-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chain-flow-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 12px; color: var(--ink-3); }
+.chain-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: start; }
+.chain-stage-col {
+  background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 10px;
+}
+.chain-stage-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding-bottom: 8px; border-bottom: 1px dashed var(--line); font-size: 13px;
+}
+.chain-nav-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.chain-nav-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 1080px) {
+  .chain-hl-grid, .chain-stages { grid-template-columns: 1fr; }
+}

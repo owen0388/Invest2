@@ -120,7 +120,7 @@ $remoteCmd = "set -e; " +
     "mkdir -p '$RemoteRoot' '$RemoteRoot/data/logs'; " +
     "rm -rf '$RemoteRoot/.sync_staging' && mkdir -p '$RemoteRoot/.sync_staging'; " +
     "tar -xzf /tmp/invest2_sync.tgz -C '$RemoteRoot/.sync_staging'; " +
-    "for snap in p8_board_rank p8_etf_rank p8_stock_rank p8_cockpit_snapshot; do " +
+    "for snap in p8_board_rank p8_etf_rank p8_stock_rank p8_cockpit_snapshot p8_chain_snapshot p8_chain_stocks; do " +
     "  if [ -d ""$RemoteRoot/.sync_staging/data/research/`$snap"" ]; then " +
     "    mkdir -p ""$RemoteRoot/data/research/`$snap""; " +
     "    rsync -a --delete --chown=$Owner ""$RemoteRoot/.sync_staging/data/research/`$snap/"" ""$RemoteRoot/data/research/`$snap/""; " +

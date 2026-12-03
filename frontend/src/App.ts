@@ -5,6 +5,9 @@ import type { MetaStatus } from "./api";
 import StatusBar from "./components/StatusBar";
 import { NAV, useRoute } from "./lib/router";
 import Cockpit from "./views/Cockpit";
+import Chains from "./views/Chains";
+import ChainDetail from "./views/ChainDetail";
+import NodeDetail from "./views/NodeDetail";
 import Radar from "./views/Radar";
 import Boards from "./views/Boards";
 import Etfs from "./views/Etfs";
@@ -15,6 +18,9 @@ import Methodology from "./views/Methodology";
 
 const VIEWS = {
   cockpit: Cockpit,
+  chains: Chains,
+  chain: ChainDetail,
+  node: NodeDetail,
   radar: Radar,
   boards: Boards,
   etfs: Etfs,
@@ -51,9 +57,15 @@ export default defineComponent({
     });
 
     const current = computed(() => VIEWS[route.value.name] ?? Cockpit);
-    const isBoard = computed(() => route.value.name === "board");
+    const viewProps = computed(() => {
+      const r = route.value;
+      if (r.name === "board") return { boardId: r.param };
+      if (r.name === "chain") return { chainId: r.param };
+      if (r.name === "node") return { nodeKey: r.param };
+      return {};
+    });
 
-    return { route, navigate, status, error, current, isBoard, NAV };
+    return { route, navigate, status, error, current, viewProps, NAV };
   },
   template: `
     <div class="app">
@@ -68,13 +80,17 @@ export default defineComponent({
         </div>
         <nav class="nav">
           <a v-for="item in NAV" :key="item.name"
-             :class="{ active: route.name === item.name || (item.name === 'boards' && route.name === 'board') }"
+             :class="{
+               active: route.name === item.name
+                 || (item.name === 'boards' && route.name === 'board')
+                 || (item.name === 'chains' && (route.name === 'chain' || route.name === 'node'))
+             }"
              @click="navigate(item.name)">{{ item.label }}</a>
         </nav>
       </header>
 
       <main class="content">
-        <component :is="current" v-bind="isBoard ? { boardId: route.param } : {}" />
+        <component :is="current" v-bind="viewProps" />
       </main>
 
       <footer class="footer">

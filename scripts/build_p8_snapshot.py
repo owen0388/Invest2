@@ -58,6 +58,13 @@ def main() -> int:
 
     # 驾驶舱快照（P8.5）：透明 5+4 规则，随每日刷新一起生成
     cockpit = compute_cockpit(meta.get("anchor_date"), persist=True)
+
+    # 产业链与细分环节快照（Phase 1）：基于 config/industry_chains.yaml 每日自动计算
+    from app.research.chains import build_chain_snapshots
+
+    chains_meta = build_chain_snapshots(meta.get("anchor_date"), persist=True)
+    print(f"[p8] 产业链: {chains_meta.get('chains', 0)} 条链 / {chains_meta.get('nodes', 0)} 个环节 / "
+          f"{chains_meta.get('stocks', 0)} 只核心股")
     print(f"[p8] 驾驶舱: {cockpit.get('status')} / {cockpit.get('rows')} 个板块 / "
           + " ".join(f"{k}{v}" for k, v in (cockpit.get("zone_counts") or {}).items()))
 

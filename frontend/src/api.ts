@@ -363,6 +363,110 @@ export function isAbortError(e: unknown): boolean {
   return Boolean(e && typeof e === "object" && (e as { name?: string }).name === "AbortError");
 }
 
+export interface ChainNodeRow {
+  trade_date: string;
+  chain_id: string;
+  chain_name: string;
+  node_id: string;
+  node_name: string;
+  is_chain: boolean;
+  stage: string;
+  stage_label: string;
+  style: string;
+  summary: string;
+  logic: string;
+  upstream_ids: string[];
+  stock_count: number;
+  close: number | null;
+  ret5: number | null;
+  ret20: number | null;
+  ret60: number | null;
+  drawdown60: number | null;
+  above_ma20_ratio: number | null;
+  amt_share: number | null;
+  pb_med: number | null;
+  ep_med: number | null;
+  q_pb: number | null;
+  q_ep: number | null;
+  q_dv: number | null;
+  q_amt_share: number | null;
+  spread_vs_upstream: number | null;
+  transmission_note: string;
+  opportunity_readiness: number;
+  risk_level: number;
+  zone_label: string;
+  zone_subtitle: string;
+  cond_val_low: boolean;
+  cond_crowd_low: boolean;
+  cond_trend_turn: boolean;
+  cond_breadth_up: boolean;
+  cond_flow_ok: boolean;
+  flag_crowd_high: boolean;
+  flag_accel_high: boolean;
+  flag_breadth_div: boolean;
+  flag_leader_drop: boolean;
+  met_conditions: string;
+  missing_conditions: string;
+  wait_for_trigger: string;
+  node_count?: number;
+  nodes_brief?: { node_id: string; node_name: string; stage: string; ret20: number | null; zone_label: string }[];
+}
+
+export interface ChainsOverview extends Envelope {
+  anchor_date: string;
+  oos_label: string;
+  market_state: { state: string; trend60: number | null; as_of?: string };
+  total_chains: number;
+  total_nodes: number;
+  chains: ChainNodeRow[];
+  highlights: {
+    strengthening: ChainNodeRow[];
+    starting: ChainNodeRow[];
+    deep_value: ChainNodeRow[];
+    crowded: ChainNodeRow[];
+    transmission: ChainNodeRow[];
+  };
+}
+
+export interface ChainDetailResp extends Envelope {
+  anchor_date: string;
+  oos_label: string;
+  chain: ChainNodeRow;
+  stages: { stage: string; label: string; nodes: ChainNodeRow[] }[];
+  edges: { from: string; from_name: string; to: string; to_name: string }[];
+  trend: SeriesPoint[];
+}
+
+export interface ChainStockRow {
+  trade_date: string;
+  chain_id: string;
+  node_id: string;
+  ts_code: string;
+  name: string;
+  role_note: string;
+  added_date: string;
+  close: number | null;
+  ret5: number | null;
+  ret20: number | null;
+  ret60: number | null;
+  pb: number | null;
+  pe_ttm: number | null;
+  dv_ttm: number | null;
+  circ_mv: number | null;
+  amt20: number | null;
+  above_ma20: boolean;
+}
+
+export interface ChainNodeDetailResp extends Envelope {
+  anchor_date: string;
+  oos_label: string;
+  node: ChainNodeRow;
+  upstream_nodes: { node_id: string; node_name: string; ret20: number | null; zone_label: string }[];
+  downstream_nodes: { node_id: string; node_name: string; ret20: number | null; zone_label: string }[];
+  trend: SeriesPoint[];
+  stocks: ChainStockRow[];
+}
+
 export const api = {
   status: (signal?: AbortSignal) => get<MetaStatus>("/api/meta/status", undefined, signal),
   radar: (p?: Record<string, unknown>, signal?: AbortSignal) => get<Radar>("/api/radar", p, signal),
@@ -376,4 +480,14 @@ export const api = {
   methodology: (signal?: AbortSignal) => get<Methodology>("/api/methodology", undefined, signal),
   cockpit: (p?: Record<string, unknown>, signal?: AbortSignal) => get<Cockpit>("/api/cockpit", p, signal),
   cockpitStats: (signal?: AbortSignal) => get<CockpitStats>("/api/cockpit/stats", undefined, signal),
+  chainsOverview: (p?: Record<string, unknown>, signal?: AbortSignal) =>
+    get<ChainsOverview>("/api/chains/overview", p, signal),
+  chainDetail: (chainId: string, days?: number, signal?: AbortSignal) =>
+    get<ChainDetailResp>(`/api/chains/${encodeURIComponent(chainId)}`, days ? { days } : undefined, signal),
+  chainNodeDetail: (chainId: string, nodeId: string, days?: number, signal?: AbortSignal) =>
+    get<ChainNodeDetailResp>(
+      `/api/chains/${encodeURIComponent(chainId)}/nodes/${encodeURIComponent(nodeId)}`,
+      days ? { days } : undefined,
+      signal,
+    ),
 };

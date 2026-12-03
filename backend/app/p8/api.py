@@ -594,3 +594,216 @@ def shadow_ledger(limit: int = Query(500, ge=1, le=5000)) -> dict[str, Any]:
 @router.get("/methodology")
 def methodology() -> dict[str, Any]:
     return _envelope(dc.methodology_payload())
+
+
+# ---------------------------------------------------------------- 产业链与细分环节
+def _parse_upstream(raw: Any) -> list[str]:
+    if not raw:
+        return []
+    if isinstance(raw, list):
+        return [str(x) for x in raw]
+    try:
+        val = json.loads(str(raw))
+        return [str(x) for x in val] if isinstance(val, list) else []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+@router.get("/chains/overview")
+def chains_overview(style: str | None = None) -> dict[str, Any]:
+    """全市场产业链机会总览：走强方向 / 刚启动细分 / 极低估环节 / 拥挤预警 / 上下游传导差。"""
+    if not views.table_exists("v_chain_snapshot"):
+        raise HTTPException(status_code=503, detail="产业链快照尚未生成，请先运行 build_chain_snapshots")
+    df = views.query(
+        "SELECT * FROM v_chain_snapshot "
+        "WHERE trade_date = (SELECT max(trade_date) FROM v_chain_snapshot)"
+    )
+    if df.empty:
+        raise HTTPException(status_code=503, detail="产业链快照为空")
+    anchor = str(df["trade_date"].max())
+    if style:
+        df = df[df["style"] == style]
+    recs = views.records(df)
+    for r in recs:
+        r["upstream_ids"] = _parse_upstream(r.get("upstream_ids"))
+
+    chains = [r for r in recs if r.get("is_chain")]
+    nodes = [r for r in recs if not r.get("is_chain")]
+
+    # 为每条产业链挂载节点统计
+    by_chain: dict[str, list[dict[str, Any]]] = {}
+    for nd in nodes:
+        by_chain.setdefault(str(nd["chain_id"]), []).append(nd)
+    for ch in chains:
+        c_nodes = by_chain.get(str(ch["chain_id"]), [])
+        ch["node_count"] = len(c_nodes)
+        ch["nodes_brief"] = [
+            {
+                "node_id": n["node_id"],
+                "node_name": n["node_name"],
+                "stage": n["stage"],
+                "ret20": n.get("ret20"),
+                "zone_label": n.get("zone_label"),
+            }
+            for n in c_nodes
+        ]
+    chains.sort(key=lambda r: -(r.get("ret20") if r.get("ret20") is not None else -999))
+
+    strengthening = sorted(
+        [n for n in nodes if n.get("cond_trend_turn") and (n.get("ret20") or 0) > 0],
+        key=lambda r: -(r.get("ret20") or -999),
+    )[:8]
+    starting = sorted(
+        [
+            n for n in nodes
+            if n.get("zone_label") == "右侧机会区"
+            or (n.get("cond_trend_turn") and (n.get("q_amt_share") or 0) <= 0.70 and (n.get("risk_level") or 0) < 50)
+        ],
+        key=lambda r: (-(r.get("opportunity_readiness") or 0), -(r.get("ret5") or -999)),
+    )[:8]
+    deep_value = sorted(
+        [n for n in nodes if n.get("cond_val_low") or (n.get("q_pb") is not None and n["q_pb"] <= 0.25)],
+        key=lambda r: (r.get("q_pb") if r.get("q_pb") is not None else 999),
+    )[:8]
+    crowded = sorted(
+        [n for n in nodes if n.get("flag_crowd_high") or (n.get("risk_level") or 0) >= 50],
+        key=lambda r: (-(r.get("risk_level") or 0), -(r.get("q_amt_share") or -999)),
+    )[:8]
+    transmission = sorted(
+        [n for n in nodes if n.get("spread_vs_upstream") is not None and n["spread_vs_upstream"] <= -0.04],
+        key=lambda r: r["spread_vs_upstream"],
+    )[:8]
+
+    return _envelope({
+        "anchor_date": anchor,
+        "oos_label": dc.oos_label(anchor),
+        "market_state": _market_state(),
+        "total_chains": len(chains),
+        "total_nodes": len(nodes),
+        "chains": chains,
+        "highlights": {
+            "strengthening": strengthening,
+            "starting": starting,
+            "deep_value": deep_value,
+            "crowded": crowded,
+            "transmission": transmission,
+        },
+    })
+
+
+@router.get("/chains/{chain_id}")
+def chain_detail(chain_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[str, Any]:
+    """单条产业链地图：上游 → 中游 → 下游拓扑关系、各环节表现与传导差。"""
+    if not views.table_exists("v_chain_snapshot"):
+        raise HTTPException(status_code=503, detail="产业链快照尚未生成")
+    df = views.query(
+        "SELECT * FROM v_chain_snapshot WHERE chain_id = ? "
+        "AND trade_date = (SELECT max(trade_date) FROM v_chain_snapshot)",
+        [chain_id],
+    )
+    if df.empty:
+        raise HTTPException(status_code=404, detail=f"产业链 {chain_id} 不存在")
+    recs = views.records(df)
+    for r in recs:
+        r["upstream_ids"] = _parse_upstream(r.get("upstream_ids"))
+
+    chain_row = next((r for r in recs if r.get("is_chain")), recs[0])
+    nodes = [r for r in recs if not r.get("is_chain")]
+    node_name_map = {str(n["node_id"]): str(n["node_name"]) for n in nodes}
+    edges: list[dict[str, str]] = []
+    for n in nodes:
+        for u in n["upstream_ids"]:
+            if u in node_name_map:
+                edges.append({
+                    "from": u, "from_name": node_name_map[u],
+                    "to": str(n["node_id"]), "to_name": str(n["node_name"]),
+                })
+
+    stages = [
+        {"stage": "upstream", "label": "上游材料 / 设备", "nodes": [n for n in nodes if n["stage"] == "upstream"]},
+        {"stage": "midstream", "label": "中游制造 / 模组", "nodes": [n for n in nodes if n["stage"] == "midstream"]},
+        {"stage": "downstream", "label": "下游整机 / 应用", "nodes": [n for n in nodes if n["stage"] == "downstream"]},
+    ]
+
+    trend: list[dict[str, Any]] = []
+    if views.table_exists("v_chain_trend"):
+        tdf = views.query(
+            "SELECT trade_date, close, ma20, ma60, ret20, above_ma20_ratio, amt_share, q_pb, q_amt_share "
+            "FROM v_chain_trend WHERE chain_id = ? AND node_id = '__chain__' "
+            "ORDER BY trade_date DESC LIMIT ?",
+            [chain_id, days],
+        ).sort_values("trade_date")
+        trend = views.records(tdf)
+
+    anchor = str(chain_row["trade_date"])
+    return _envelope({
+        "anchor_date": anchor,
+        "oos_label": dc.oos_label(anchor),
+        "chain": chain_row,
+        "stages": stages,
+        "edges": edges,
+        "trend": trend,
+    })
+
+
+@router.get("/chains/{chain_id}/nodes/{node_id}")
+def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[str, Any]:
+    """细分环节详情：供需逻辑、5+4 机会风险灯牌、净值与广度趋势、核心受益股明细与上下游导航。"""
+    if not views.table_exists("v_chain_snapshot"):
+        raise HTTPException(status_code=503, detail="产业链快照尚未生成")
+    df = views.query(
+        "SELECT * FROM v_chain_snapshot WHERE chain_id = ? "
+        "AND trade_date = (SELECT max(trade_date) FROM v_chain_snapshot)",
+        [chain_id],
+    )
+    if df.empty:
+        raise HTTPException(status_code=404, detail=f"产业链 {chain_id} 不存在")
+    recs = views.records(df)
+    for r in recs:
+        r["upstream_ids"] = _parse_upstream(r.get("upstream_ids"))
+
+    node = next((r for r in recs if str(r.get("node_id")) == node_id), None)
+    if node is None:
+        raise HTTPException(status_code=404, detail=f"细分环节 {node_id} 不存在")
+
+    all_nodes = [r for r in recs if not r.get("is_chain")]
+    up_set = set(node["upstream_ids"])
+    upstream_nodes = [
+        {"node_id": n["node_id"], "node_name": n["node_name"], "ret20": n.get("ret20"), "zone_label": n.get("zone_label")}
+        for n in all_nodes if str(n["node_id"]) in up_set
+    ]
+    downstream_nodes = [
+        {"node_id": n["node_id"], "node_name": n["node_name"], "ret20": n.get("ret20"), "zone_label": n.get("zone_label")}
+        for n in all_nodes if node_id in n["upstream_ids"]
+    ]
+
+    trend: list[dict[str, Any]] = []
+    if views.table_exists("v_chain_trend"):
+        tdf = views.query(
+            "SELECT trade_date, close, ma20, ma60, ret20, above_ma20_ratio, amt_share, q_pb, q_amt_share "
+            "FROM v_chain_trend WHERE chain_id = ? AND node_id = ? "
+            "ORDER BY trade_date DESC LIMIT ?",
+            [chain_id, node_id, days],
+        ).sort_values("trade_date")
+        trend = views.records(tdf)
+
+    stocks: list[dict[str, Any]] = []
+    if views.table_exists("v_chain_stocks"):
+        sdf = views.query(
+            "SELECT * FROM v_chain_stocks WHERE chain_id = ? AND node_id = ? "
+            "AND trade_date = (SELECT max(trade_date) FROM v_chain_stocks) "
+            "ORDER BY ret20 DESC NULLS LAST",
+            [chain_id, node_id],
+        )
+        stocks = views.records(sdf)
+
+    anchor = str(node["trade_date"])
+    return _envelope({
+        "anchor_date": anchor,
+        "oos_label": dc.oos_label(anchor),
+        "node": node,
+        "upstream_nodes": upstream_nodes,
+        "downstream_nodes": downstream_nodes,
+        "trend": trend,
+        "stocks": stocks,
+    })

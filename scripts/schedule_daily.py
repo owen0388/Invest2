@@ -188,6 +188,9 @@ def run_one_day(
 
             anchor = snap.get("anchor_date")
             result["p8_cockpit"] = compute_cockpit(anchor, persist=True)
+            from app.research.chains import build_chain_snapshots
+
+            result["p8_chains"] = build_chain_snapshots(anchor, persist=True)
             result["p8_shadow"] = freeze(anchor)
             result["p8_zone_backfill"] = zone_backfill(persist=True)
             result["p8_zone_shadow"] = zone_freeze(anchor)

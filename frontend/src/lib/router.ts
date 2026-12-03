@@ -3,6 +3,9 @@ import { computed, ref } from "vue";
 
 export type RouteName =
   | "cockpit"
+  | "chains"
+  | "chain"
+  | "node"
   | "radar"
   | "boards"
   | "etfs"
@@ -59,6 +62,7 @@ export function useRoute() {
 
 export const NAV: { name: RouteName; label: string }[] = [
   { name: "cockpit", label: "机会与风险驾驶舱" },
+  { name: "chains", label: "产业链地图" },
   { name: "radar", label: "板块雷达" },
   { name: "boards", label: "板块全榜" },
   { name: "etfs", label: "ETF 全榜" },
