@@ -111,25 +111,74 @@ def sync_chain_mainbz(
     return existing
 
 
+_MAINBZ_SUMMARY_EXACT = frozenset({
+    "产品", "行业", "地区", "合计", "小计", "合计特别调整", "主营业务",
+    "总计", "内部抵销", "分部间抵销", "抵销", "其他业务合计", "主营业务收入",
+})
+_MAINBZ_SUMMARY_PREFIXES = (
+    "合计", "小计", "分产品", "分行业", "分地区", "抵销", "内部抵销", "分部间抵销",
+)
+
+
+def _is_mainbz_summary(item: str) -> bool:
+    s = str(item or "").strip()
+    if not s or s in _MAINBZ_SUMMARY_EXACT:
+        return True
+    return s.startswith(_MAINBZ_SUMMARY_PREFIXES)
+
+
 def _build_mainbz_lookup(mbz: pd.DataFrame) -> dict[str, tuple[str, list[dict[str, Any]]]]:
+    """按最新报告期提取每家公司真实主营构成：优先按产品(P)，缺失时回退行业(I)/地区(D)，并剔除维度汇总行。"""
     if mbz.empty or "bz_sales" not in mbz.columns:
         return {}
     df = mbz.copy()
     df["bz_sales"] = _num(df["bz_sales"])
     df = df.dropna(subset=["bz_sales"])
     df = df[df["bz_sales"] > 0]
+    if df.empty:
+        return {}
+    df["bz_item_clean"] = df["bz_item"].fillna("").astype(str).str.strip()
+    has_code = "bz_code" in df.columns
+    if has_code:
+        df["bz_code_clean"] = df["bz_code"].fillna("").astype(str).str.strip().str.upper()
+
     out: dict[str, tuple[str, list[dict[str, Any]]]] = {}
     for code, grp in df.groupby("ts_code", observed=True):
         last_end = str(grp["end_date"].max())
-        sub = grp[grp["end_date"].astype(str) == last_end].sort_values("bz_sales", ascending=False)
-        total = float(sub["bz_sales"].sum())
+        sub_all = grp[grp["end_date"].astype(str) == last_end]
+
+        chosen = pd.DataFrame()
+        summary_total = 0.0
+        if has_code:
+            for dim, header_name in (("P", "产品"), ("I", "行业"), ("D", "地区")):
+                dim_rows = sub_all[sub_all["bz_code_clean"] == dim]
+                if dim_rows.empty:
+                    continue
+                detail = dim_rows[~dim_rows["bz_item_clean"].map(_is_mainbz_summary)]
+                if not detail.empty:
+                    chosen = detail
+                    hdr = dim_rows[dim_rows["bz_item_clean"] == header_name]
+                    if not hdr.empty:
+                        summary_total = float(hdr["bz_sales"].max())
+                    break
+        if chosen.empty:
+            chosen = sub_all[~sub_all["bz_item_clean"].map(_is_mainbz_summary)]
+        if chosen.empty:
+            continue
+
+        chosen = (
+            chosen.sort_values("bz_sales", ascending=False)
+            .drop_duplicates(subset=["bz_item_clean"], keep="first")
+        )
+        detail_sum = float(chosen["bz_sales"].sum())
+        total = max(summary_total, detail_sum) if summary_total > 0 else detail_sum
         if total <= 0:
             continue
         items = []
-        for _, r in sub.head(6).iterrows():
+        for _, r in chosen.head(6).iterrows():
             sales = float(r["bz_sales"])
             items.append({
-                "item": str(r.get("bz_item") or "其他"),
+                "item": str(r["bz_item_clean"] or "其他"),
                 "sales": round(sales, 2),
                 "share_pct": round(sales / total * 100.0, 1),
             })
@@ -315,8 +364,14 @@ def build_company_snapshots(
             mbz_df = pd.DataFrame()
     mbz_lookup = _build_mainbz_lookup(mbz_df)
 
-    # 巨潮近 60 日核心公告
-    ann_df = fetch_batch_announcements(codes, days=60, sleep_s=0.04) if fetch_ann else pd.DataFrame()
+    # 巨潮近 60 日核心公告（fetch_ann=False 时复用本地已落盘公告，避免清空计数与反方证据）
+    if fetch_ann:
+        ann_df = fetch_batch_announcements(codes, days=60, sleep_s=0.04)
+    else:
+        try:
+            ann_df = read_dataset(ANN_DATASET, "research", date_col="ann_date")
+        except Exception:  # noqa: BLE001
+            ann_df = pd.DataFrame()
     ann_by_code: dict[str, list[dict[str, Any]]] = {}
     if not ann_df.empty:
         for c, grp in ann_df.groupby("ts_code", observed=True):
@@ -445,7 +500,7 @@ def build_company_snapshots(
                     chunk, "research", TREND_DATASET,
                     pk=("trade_date", "ts_code"), source="p10.company",
                 )
-        if not ann_df.empty:
+        if fetch_ann and not ann_df.empty:
             out_ann = ann_df.copy()
             out_ann["year"] = year
             out_ann["fetched_at"] = fetched_at

@@ -57,5 +57,10 @@ class TestIndustryChainsConfigAndApi:
         assert p["ts_code"] == "600176.SH"
         assert len(p["chain_positions"]) >= 1
         assert len(p["mainbz"]) >= 1
+        assert all(m["item"] not in ("产品", "行业", "地区", "合计", "小计") for m in p["mainbz"])
         assert len(p["financials"]) >= 1
         assert len(res["trend"]) > 0
+
+        res2 = api.company_detail("300308.SZ", days=120)
+        assert any("光通信" in m["item"] for m in res2["profile"]["mainbz"])
+        assert all(m["item"] not in ("产品", "行业", "地区", "合计") for m in res2["profile"]["mainbz"])
