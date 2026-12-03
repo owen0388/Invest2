@@ -18,6 +18,7 @@ import pandas as pd
 from ..core.logging import get_logger
 from ..db.lake import read_dataset, replace_year_partition, upsert_year_partition
 from ..core.timeutil import now_utc_iso
+from .discipline import etf_gap_hint
 
 logger = get_logger(__name__)
 
@@ -30,8 +31,9 @@ META_DATASET = "p8_dashboard_meta"
 LEVELS = ("L1", "L2")
 CALIBERS = ("csi_exact", "sw_upper_bound")
 
-# ETF 实现成本：P7 报告 9.5 的结论（板指 − ETF，扣分红口径差后）
-ETF_COST_HINT_ANNUAL = 0.011
+# ETF 实现成本：不再写死。旧值 0.011 是「用 2026 年存活名单回看历史」得到的，
+# 11-30 修复幸存者偏差后真实缺口是 3.43pp/年（含 15.35% 板块-期无 ETF 只能持现金）。
+# 直接读 P7 载体对比表，缺表时留空，不拿旧数字顶上。
 
 
 def _num(s: pd.Series) -> pd.Series:
@@ -266,7 +268,8 @@ def build_etf_rank(board: pd.DataFrame, day: str) -> pd.DataFrame:
         te.get((str(c), str(b))) for c, b in zip(out["etf_code"], out["board_id"])
     ]
     out["executable"] = out["status"].fillna("") == "ok"
-    out["cost_hint_annual"] = ETF_COST_HINT_ANNUAL
+    gap = etf_gap_hint()
+    out["cost_hint_annual"] = gap if gap is not None else np.nan
     # 同一只 ETF 可能同时映射到多个板块：行键必须带上 board_id，
     # 否则按 (trade_date, etf_code) 落库会把 176 行去重成 25 行
     out["etf_board_key"] = out["etf_code"].astype(str) + "@" + out["board_id"].astype(str)

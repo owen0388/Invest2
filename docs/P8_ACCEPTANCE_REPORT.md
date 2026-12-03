@@ -150,7 +150,7 @@
 
 | 交接项 | 落点 | 核验 |
 | --- | --- | --- |
-| #1 P7 报告 9.5 勘误 | 排名改为 `板指 > ETF > 个股`；写明「ETF 优先靠可执行性」；ETF 实现成本 ~1.1pp/年 | `docs/P7_ACCEPTANCE_REPORT.md` 含新排名 ✅、含成本结论 ✅ |
+| #1 P7 报告 9.5 勘误 | 排名改为 `板指 > ETF > 个股`；写明「ETF 优先靠可执行性」；~~ETF 实现成本 ~1.1pp/年~~ → **2026-11-30 勘误：真实缺口 3.43pp/年，见 `P7_ACCEPTANCE_REPORT.md` §10** | `docs/P7_ACCEPTANCE_REPORT.md` 含新排名 ✅、含 §10 勘误 ✅ |
 | #2 三套价格分工移植 | 六行分工表（含未复权角色特征、前端 `v_close_fwd`）写入 `docs/P8_DESIGN.md` §0.2 | ✅ |
 | #3 基准口径声明模板 | `discipline.BENCHMARK_DISCLAIMER`，全接口注入 | ✅ |
 

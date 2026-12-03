@@ -25,7 +25,7 @@ import pandas as pd
 
 from ..core.logging import get_logger
 from ..core.timeutil import now_utc_iso
-from ..db.lake import read_dataset, upsert_year_partition
+from ..db.lake import read_dataset, replace_year_partition
 
 logger = get_logger(__name__)
 
@@ -285,8 +285,11 @@ def build_composite(
             "composite", "composite_pct", "factors_used", "as_of_basis", "source",
             "fetched_at", "year",
         ]
+        # 整分区替换：面板每次都覆盖全历史，upsert 会把「本次不再产出的板块」
+        # 永久留在分区里（11-30 重建时就出现过 level='unknown' 的幽灵行，
+        # 它还会把横截面分位带偏，导致驾驶舱与榜单口径不一致）。
         for year, chunk in result.groupby("year"):
-            upsert_year_partition(
+            replace_year_partition(
                 chunk[cols_out], "findings", DATASET,
                 pk=("trade_date", "board_id"), source="p4.composite",
             )

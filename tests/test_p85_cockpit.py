@@ -225,9 +225,16 @@ class TestSnapshot:
 
 # ---------------------------------------------------------------- 独立重算
 def _avg_rank_pct(hist: list[float], x: float) -> float | None:
-    """复刻 as-of 扩展分位（平均秩口径），但不调用生产代码。"""
+    """复刻 as-of 分位（平均秩口径），但不调用生产代码。
+
+    生产实现是 ``rolling(250, min_periods=...).rank(pct=True)``，
+    不是全历史 expanding——两者在长历史上会差出几个百分点，
+    恰好卡在 0.90 阈值附近时就会让「独立重算」与快照对不上。
+    这里只取最后 ``ROLLING_WINDOW`` 个观测，与生产同窗口。
+    """
     if len(hist) < ck.EXPANDING_MIN_PERIODS:
         return None
+    hist = hist[-ck.ROLLING_WINDOW:]
     n = len(hist)
     lt = sum(1 for v in hist if v < x)
     eq = sum(1 for v in hist if v == x)

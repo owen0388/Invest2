@@ -134,7 +134,12 @@ class TestRankings:
         r = p8api.rankings_etfs(caliber=None, level=None, board_id=None, executable=None,
                                 max_premium=None, sort="ret20", order="desc", limit=10, offset=0)
         assert r["rows"]
-        assert all(row["cost_hint_annual"] == pytest.approx(0.011) for row in r["rows"])
+        # 实现缺口改为从 P7 载体对比表动态读取，不再写死 1.1pp
+        from app.p8.discipline import etf_gap_hint
+
+        gap = etf_gap_hint()
+        assert gap is not None
+        assert all(row["cost_hint_annual"] == pytest.approx(gap) for row in r["rows"])
 
     def test_stock_filter_by_role(self):
         r = p8api.rankings_stocks(board_id=None, role="core", risk=None, caliber=None,

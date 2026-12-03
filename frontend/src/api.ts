@@ -313,6 +313,22 @@ export interface Methodology extends Envelope {
   price_division: { price_set: string; source: string; caliber: string; used_for: string; equivalent?: string }[];
   price_division_note: string;
   cost_assumptions: string;
+  vehicle_evidence: {
+    status: string;
+    segment?: string;
+    rows?: {
+      label: string;
+      vehicle_key: string;
+      net_excess_pct: number;
+      gross_excess_pct: number;
+      cost_drag_pct: number;
+      gap_vs_board_pp?: number | null;
+      cash_slot_pct?: number | null;
+    }[];
+    etf_gap_annual?: number | null;
+    etf_cash_slot_pct?: number | null;
+    note?: string;
+  };
   etf_deviation_note: string;
   cockpit_note: string;
   zone_rule_note: string;

@@ -89,6 +89,22 @@ def run_one_day(
         summary = engine.run(dataset, day, day, force=True)
         result["datasets"][dataset] = summary.to_dict()
 
+    # 两融明细是 T+1 盘前才披露：日更当天抓 T 日大概率是空，而空结果一旦被标记
+    # 就不会再重试，导致 board_dimension 的融资分位在最近几天直接变成 NaN。
+    # 每次日更顺带回补最近 3 个交易日（force 覆盖之前的空结果）。
+    try:
+        _cal = engine.calendar()
+        if day in _cal:
+            pos = _cal.index(day)
+            catchup = _cal[max(0, pos - 2): pos + 1]
+            result["margin_catchup"] = {}
+            for d in catchup:
+                result["margin_catchup"][d] = engine.run(
+                    "margin_detail", d, d, force=True
+                ).to_dict()
+    except Exception as exc:  # noqa: BLE001 - 回补失败不阻断主链路
+        result["margin_catchup_error"] = f"{type(exc).__name__}: {exc}"
+
     for dataset in RISK_DATASETS:
         try:
             summary = engine.run(dataset, day, day, force=True)

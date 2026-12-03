@@ -19,6 +19,14 @@ P7 报告 9.5 原写「结论『ETF ≥ 板指 > 个股』在扣掉分红顺风�
 ETF 是唯一能在不承受个股执行摩擦的前提下拿到板块 beta 的载体；它相对板指少的
 **约 1.1pp/年**，正是 ETF 的实现成本（管理费 + 跟踪误差 + 21% 板块-期无 ETF 只能持现金）。
 
+> **2026-11-30 勘误（P9 口径止血）**：上面这段里的两个「1.1pp/年」**已作废**。
+> 旧数字建立在「用 2026 年存活 ETF 名单回看历史」的候选池上；改为按调仓日 as-of
+> 重建后，IS 段有 **15.35% 的板块-期根本没有可执行 ETF**，ETF 净超额从 +6.52pp
+> 降到 **+2.63pp**，与板指 +6.06pp 差 **3.43pp/年**。排名 `板指 > ETF > 个股` 仍成立，
+> 但「ETF 只落后 1.1pp」把缺口低估了约 3 倍，「21% 板块-期无 ETF」也低估为 15.35%。
+> 现行数字不在文档里手写，由 `/api/methodology` 的 `vehicle_evidence` 直接读
+> `p7_vehicle_compare`，随每次重跑自动更新。
+
 > 同一节还发现并更正了 9.1 表的一处事实错误：角色特征 `ret20`/`dd20` 原本使用
 > **未复权** `stock_daily.close`（P7 的 `roles._price_features` 从一开始就是这么写的）。
 > 影响已量化：`ret20` 平均绝对差 0.34pp、`leader` 标签翻转率约 1.2%。
@@ -132,9 +140,9 @@ data/normalized  data/research  data/findings        ← 只读（Layer 1~5）
 
 | 维度 | 板块榜 | ETF 榜 | 个股榜 |
 | --- | --- | --- | --- |
-| 强弱 | `strength_pct`（composite_pct）、`trend20_pct`、`trend60_pct`、`breadth_pct` | `board_strength_pct`、`ret20`、`ret60` | `ret20_pct`、`elastic_np_pct` |
+| 强弱 | `strength_pct`（composite_pct）、`trend20_pct`、`trend60_pct`、`breadth_pct` | `strength_pct`、`ret20`、`ret60` | `ret20_pct`、`elastic_np_pct` |
 | 风险拥挤 | `crowding_pct`（成交额占比）、`turn_pct`、`leader` 占比 | `premium`（折溢价）、`tracking_error`、`amt20` | `risk_tags`、`leader` 风险区 |
-| 估值与载体 | `valuation_pct`（PB）、`ep_pct`、ETF 可执行标签 | 纯度 `overlap`、`board_deviation`（**对板指偏离**，非跟踪误差）、实现成本 1.1pp/年 | `pb_pct`、`ep_pct`、`v_close_fwd` |
+| 估值与载体 | `valuation_pct`（PB）、`ep_pct`、ETF 可执行标签 | 纯度 `overlap`、`board_deviation`（**对板指偏离**，非跟踪误差）、实现缺口 3.43pp/年（见 §0.1 勘误） | `pb_pct`、`ep_pct`、`v_close_fwd` |
 
 **关于「对板指偏离」**：`board_deviation` = ETF 复权日收益与所属板块指数日收益之差的
 60 日标准差（年化）。它**不是跟踪误差**——ETF 跟踪的是自己的标的指数，与板块口径指数并非同一个，

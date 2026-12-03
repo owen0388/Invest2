@@ -410,7 +410,7 @@ def rankings_etfs(
                               order=order, limit=limit, offset=offset)
     return _envelope({
         "total": total, "rows": rows, "sort": sort, "order": order,
-        "cost_hint_annual": 0.011,
+        "cost_hint_annual": dc.etf_gap_hint(),
         "coverage_note": "仅列出可映射到板块的 ETF；未覆盖的板块在雷达页标为「不可执行」。",
         "deviation_note": dc.ETF_DEVIATION_NOTE,
     })

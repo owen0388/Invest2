@@ -69,6 +69,8 @@ class BtContext:
         self.dates: list[str] = []
         self.board_ret: pd.DataFrame | None = None      # 日收益，index=trade_date, columns=board_id
         self.board_close: pd.DataFrame | None = None
+        # 板块指数开盘价（仅 exec_price="next_open" 用），延迟构建，见 ensure_board_open
+        self.board_open: pd.DataFrame | None = None
         self.comp: pd.DataFrame | None = None           # trade_date, board_id, composite_pct, q_ret60_pct, caliber, level
         self.bench: dict[str, pd.Series] = {}
         self.tracks: dict[str, list[str]] = {}
@@ -168,6 +170,41 @@ class BtContext:
     def track_caliber(self, track: str) -> str:
         return "csi" if TRACKS[track]["caliber"] == "csi_exact" else "sw"
 
+    def ensure_board_open(self) -> pd.DataFrame:
+        """板块指数开盘价矩阵（按需构建）。
+
+        ``board_trend`` 只落收盘价，但底层 ``index_daily`` / ``sw_daily`` 都带 ``open``，
+        按 ``caliber:ts_code`` 直接映射成 board_id，不新增数据源。只在
+        ``exec_price="next_open"`` 时调用一次，普通收盘轨不会付这份读取成本。
+        """
+        if self.board_open is not None:
+            return self.board_open
+        if self.board_close is None:
+            raise RuntimeError("board_close 未构建")
+        wanted = set(self.board_close.columns)
+        parts: list[pd.DataFrame] = []
+        for dataset, caliber in (("sw_daily", "sw"), ("index_daily", "csi")):
+            df = read_dataset(dataset, "normalized", date_col="trade_date")
+            if df.empty or "open" not in df.columns:
+                continue
+            sub = df[["trade_date", "ts_code", "open"]].copy()
+            sub["board_id"] = caliber + ":" + sub["ts_code"].astype(str)
+            sub = sub[sub["board_id"].isin(wanted)]
+            if sub.empty:
+                continue
+            sub["open"] = pd.to_numeric(sub["open"], errors="coerce")
+            sub["trade_date"] = sub["trade_date"].astype(str)
+            parts.append(sub[["trade_date", "board_id", "open"]])
+        if not parts:
+            raise RuntimeError("板块开盘价缺失：index_daily / sw_daily 都没有 open")
+
+        px = pd.concat(parts, ignore_index=True).drop_duplicates(["trade_date", "board_id"], keep="last")
+        open_px = px.pivot_table(index="trade_date", columns="board_id", values="open").sort_index()
+        open_px = open_px.reindex(index=self.board_close.index, columns=self.board_close.columns)
+        # 个别板块缺当日 open 时按前值填充，避免整期收益被记成 0
+        self.board_open = open_px.ffill()
+        return self.board_open
+
 
 def _rebalance_dates(dates: list[str], freq: str) -> list[str]:
     s = pd.Series(dates)
@@ -221,9 +258,12 @@ def _monthly_series(period_returns: pd.Series, bench_returns: pd.Series) -> pd.S
 
 
 # ------------------------------------------------------------------ 模拟
-def _board_ret(ctx: "BtContext", board: str, t0: str, t1: str) -> float:
-    """板块 [t0, t1] 的持有期收益（端点价格，而不是 t1 当天单日收益）。"""
-    px = ctx.board_close
+def _board_ret(ctx: "BtContext", board: str, t0: str, t1: str, *, frame: pd.DataFrame | None = None) -> float:
+    """板块 [t0, t1] 的持有期收益（端点价格，而不是 t1 当天单日收益）。
+
+    ``frame`` 允许传入开盘价矩阵，用于 ``exec_price="next_open"`` 的开盘—开盘口径。
+    """
+    px = ctx.board_close if frame is None else frame
     if px is None or board not in px.columns:
         return 0.0
     try:
@@ -259,19 +299,27 @@ def simulate(
     seed: int | None = None,
     executable: bool = False,
     exec_lag: int = 0,
+    exec_price: str = "close",
 ) -> dict:
     """跑一条轨 + 一个变体。返回指标、逐期记录、月度超额序列。
 
-    ``exec_lag``：信号滞后天数，用于「零延迟成交」对照轨。
+    ``exec_lag``：信号滞后交易日数（用 T-N 的分位、T 日执行）。
 
-    主轨是「T 日收盘算分位 → T 日收盘价成交」，隐含了「收盘瞬间同时知道分数并成交」
-    这个不现实的假设。``exec_lag=1`` 改成「用 T-1 的分位、T 日收盘成交」，等价于
-    「隔日执行」；若结论在 lag=1 下仍然成立，说明不依赖那半秒的信息优势。
+    ``exec_price`` 决定成交时点：
 
-    为什么不做真 ``next_open``：``board_trend`` 只存收盘价，没有板块指数开盘价；
-    要做开盘成交必须新增一层开盘价数据，属于新数据源而非修 bug。个股引擎侧
-    （``p7_engine``）已经保留了 ``open_adj``，具备条件时可直接扩。
+    * ``"close"``（默认）——T 日收盘算分位、T 日收盘价成交。与既有 P4/P6 结果可比，
+      但隐含了「收盘瞬间同时知道分数并完成成交」这个不现实的假设；
+    * ``"next_open"``——T 日收盘算分位、**T+1 开盘价成交**，持有期按开盘—开盘结算。
+      这是实盘真正可执行的时点。本次只提供接口与单测，不触发任何历史重算，
+      留给 P12 干净样本外检验使用。
+
+    ``next_open`` 暂不支持 ``executable=True``（ETF 轨）：ETF 侧没有与板块同源的
+    开盘价矩阵，强行混用会把两种口径塞进同一条净值。
     """
+    if exec_price not in ("close", "next_open"):
+        raise ValueError(f"exec_price 只支持 close / next_open，收到 {exec_price!r}")
+    if exec_price == "next_open" and executable:
+        raise ValueError("exec_price='next_open' 暂不支持 executable（ETF）轨")
     spec = TRACKS[track]
     top_n = spec["top"]
     lo, hi = SEGMENTS[segment]
@@ -291,18 +339,34 @@ def simulate(
     period_dates: list[str] = []
     bench_series: dict[str, list[float]] = {tag: [] for tag in BENCHMARKS}
     turnovers: list[float] = []
-    last_date = rb[0]
     unresolved = 0
     total_slots = 0
     date_pos = {d: idx for idx, d in enumerate(ctx.dates)}
 
+    next_open = exec_price == "next_open"
+    px_frame = ctx.ensure_board_open() if next_open else ctx.board_close
+
+    def _exec_day(day: str) -> str | None:
+        """成交日：收盘轨即当日；开盘轨为下一个交易日（没有则返回 None）。"""
+        if not next_open:
+            return day
+        pos = date_pos.get(day)
+        if pos is None or pos + 1 >= len(ctx.dates):
+            return None
+        return ctx.dates[pos + 1]
+
+    last_exec = _exec_day(rb[0]) or rb[0]
+
     for i in range(len(rb) - 1):
         t, t_next = rb[i], rb[i + 1]
+        ex, ex_next = _exec_day(t), _exec_day(t_next)
+        if ex is None or ex_next is None:
+            continue
 
-        # 1) 先让既有持仓漂移到 t（用上一期的持有期收益，而不是 t 当天单日收益）
+        # 1) 先让既有持仓漂移到成交日（开盘轨是「上次开盘 → 本次开盘」）
         if invested:
             for b in list(values):
-                values[b] *= 1.0 + _board_ret(ctx, b, last_date, t)
+                values[b] *= 1.0 + _board_ret(ctx, b, last_exec, ex, frame=px_frame)
             total = sum(values.values()) + cash
         else:
             total = cash
@@ -364,7 +428,7 @@ def simulate(
                 r = ctx.resolver.return_between(code, t, t_next) if code else None
                 rets[b] = 0.0 if r is None else float(r)
         else:
-            rets = {b: _board_ret(ctx, b, t, t_next) for b in target}
+            rets = {b: _board_ret(ctx, b, ex, ex_next, frame=px_frame) for b in target}
 
         port_ret = sum(target.get(b, 0.0) * rets.get(b, 0.0) for b in target)
         cash_ret = 0.0
@@ -377,12 +441,13 @@ def simulate(
         invested = True
 
         period_returns.append(net)
-        period_dates.append(str(t_next))
-        last_date = t_next
+        period_dates.append(str(ex_next))
+        last_exec = ex_next
         turnovers.append(turnover)
         for tag in BENCHMARKS:
-            b0 = ctx.bench[tag].get(t)
-            b1 = ctx.bench[tag].get(t_next)
+            # 基准用与持仓相同的持有窗口（开盘轨也是 ex → ex_next）
+            b0 = ctx.bench[tag].get(ex)
+            b1 = ctx.bench[tag].get(ex_next)
             bench_series[tag].append(float(b1 / b0 - 1.0) if b0 and b1 else 0.0)
 
         records.append(
@@ -395,6 +460,9 @@ def simulate(
                 "rebalance_date": t,
                 "signal_date": t_signal,
                 "exec_lag": exec_lag,
+                "exec_price": exec_price,
+                "exec_date": ex,
+                "exit_date": ex_next,
                 "next_date": t_next,
                 "selected": ",".join(selected),
                 "score_snapshot": ";".join(
@@ -425,6 +493,7 @@ def simulate(
             "executable": executable,
             "segment": segment,
             "cost_rate": cost,
+            "exec_price": exec_price,
             "avg_turnover": round(float(np.mean(turnovers)), 4) if turnovers else None,
             "executable_ratio": round(1.0 - unresolved / total_slots, 4) if total_slots else None,
             "unresolved_slots": unresolved,

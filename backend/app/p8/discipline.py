@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from typing import Any
 
+import pandas as pd
+
+from ..db.lake import read_dataset
 from ..research.price_audit import PRICE_SETS
 
 # ---------------------------------------------------------------- 标签
@@ -52,8 +55,12 @@ PERCENTILE_HINT = "状态分位（0–100），非预测收益"
 COST_ASSUMPTIONS = (
     "板指/ETF 载体：单边 0.10%（含佣金与冲击成本的合并假设）；"
     "个股载体：佣金 + 按流动性分层的滑点（0.05%~0.35%）+ 卖出印花税"
-    "（2023-08-28 前 0.1%、之后 0.05%）；ETF 相对板指的实现成本约 1.1pp/年"
-    "（管理费 + 跟踪误差 + 无 ETF 板块持现金的机会成本）。"
+    "（2023-08-28 前 0.1%、之后 0.05%）。分层阈值按「元」设定，"
+    "上游成交额（千元）已换算后再套档。"
+    "ETF 相对板指没有稳定不变的「固定成本」：2026-11-30 修复幸存者偏差后，"
+    "IS 段 ETF 净超额 +2.63pp 对板指 +6.06pp，差 3.43pp/年，"
+    "其中 15.35% 的板块-期根本没有可执行 ETF、只能持现金。"
+    "此前写的「约 1.1pp/年」已作废——它是用 2026 年存活名单回看历史造成的低估。"
 )
 
 SIGNAL_STATUS_NOTE = (
@@ -160,6 +167,91 @@ ALLOWED_FIELDS = (
 )
 
 
+VEHICLE_EVIDENCE_NOTE = (
+    "IS 段（2020-01~2024-06）净超额对 000300 价格指数；个股 / ETF 为全收益口径，"
+    "含约 1.5pp/年分红顺风，板指侧不含。数字取自 P7 载体对比表（"
+    "2026-11-30 修复滑点量纲与负现金杠杆后重跑），不在此处手工维护。"
+)
+
+_VEHICLE_LABELS = (
+    ("board", None, "板块指数"),
+    ("etf", None, "映射 ETF"),
+    ("stock_core", 3.0, "个股 core N=3"),
+    ("stock_elastic", 5.0, "个股 elastic N=5"),
+    ("stock_leader", 3.0, "个股 leader N=3"),
+)
+
+
+def vehicle_evidence() -> dict[str, Any]:
+    """从 ``p7_vehicle_compare`` 读载体对比的真实数字。
+
+    为什么不在口径页里写死：这些数字会随研究口径修正而变（11-30 那次就整体翻转过）。
+    直接读已落盘的表，页面永远和最新一次重跑一致；表缺失时返回 ``unavailable``，
+    前端只隐藏该面板，不会拿旧数字顶上。
+    """
+    try:
+        df = read_dataset("p7_vehicle_compare", "findings")
+    except Exception as exc:  # noqa: BLE001 - 文件缺失/损坏都不该让口径页 500
+        return {"status": "unavailable", "error": str(exc)[:160]}
+    if df.empty or "segment" not in df.columns:
+        return {"status": "empty"}
+
+    sub = df[df["segment"].astype(str) == "IS"].copy()
+    if sub.empty:
+        return {"status": "empty_segment"}
+
+    rows: list[dict[str, Any]] = []
+    for key, top_n, label in _VEHICLE_LABELS:
+        hit = sub[sub["vehicle_key"].astype(str) == key]
+        if top_n is not None and "top_n" in hit.columns:
+            hit = hit[pd.to_numeric(hit["top_n"], errors="coerce") == top_n]
+        if hit.empty:
+            continue
+        r = hit.iloc[0]
+        rows.append(
+            {
+                "label": label,
+                "vehicle_key": key,
+                "net_excess_pct": round(float(r["excess_ann"]) * 100, 2),
+                "gross_excess_pct": round(float(r["gross_excess_ann"]) * 100, 2),
+                "cost_drag_pct": round(float(r["cost_drag_ann"]) * 100, 2),
+                "cash_slot_pct": (
+                    round(float(r["cash_slot_share"]) * 100, 2)
+                    if "cash_slot_share" in hit.columns and not pd.isna(r["cash_slot_share"])
+                    else None
+                ),
+            }
+        )
+
+    board = next((x for x in rows if x["vehicle_key"] == "board"), None)
+    etf = next((x for x in rows if x["vehicle_key"] == "etf"), None)
+    gap = (
+        round((board["net_excess_pct"] - etf["net_excess_pct"]) / 100.0, 4)
+        if board and etf
+        else None
+    )
+    for x in rows:
+        if board and x["label"] != board["label"]:
+            x["gap_vs_board_pp"] = round(x["net_excess_pct"] - board["net_excess_pct"], 2)
+        else:
+            x["gap_vs_board_pp"] = 0.0 if x is board else None
+
+    return {
+        "status": "ok",
+        "segment": "IS",
+        "rows": rows,
+        "etf_gap_annual": gap,
+        "etf_cash_slot_pct": etf.get("cash_slot_pct") if etf else None,
+        "note": VEHICLE_EVIDENCE_NOTE,
+    }
+
+
+def etf_gap_hint() -> float | None:
+    """ETF 相对板指的历史实现缺口（年化，含无 ETF 板块持现金的机会成本）。"""
+    ev = vehicle_evidence()
+    return ev.get("etf_gap_annual") if ev.get("status") == "ok" else None
+
+
 def methodology_payload() -> dict[str, Any]:
     """``GET /api/methodology`` 的完整返回体。"""
     return {
@@ -171,6 +263,7 @@ def methodology_payload() -> dict[str, Any]:
         "price_division": price_division(),
         "price_division_note": PRICE_DIVISION_NOTE,
         "cost_assumptions": COST_ASSUMPTIONS,
+        "vehicle_evidence": vehicle_evidence(),
         "etf_deviation_note": ETF_DEVIATION_NOTE,
         "cockpit_note": COCKPIT_NOTE,
         "zone_rule_note": ZONE_RULE_NOTE,

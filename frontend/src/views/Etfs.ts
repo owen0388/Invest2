@@ -77,7 +77,7 @@ export default defineComponent({
       {
         key: "cost_hint_annual", label: "实现成本", align: "right",
         format: (r) => pct(r.cost_hint_annual as number, 1),
-        hint: "ETF 相对板指的实现成本（约 1.1pp/年：费率 + 跟踪误差 + 无 ETF 板块持现金）",
+        hint: "历史 IS 段 ETF 净超额落后板指的幅度（含无 ETF 可执行时的现金空位），不是单只 ETF 费率",
       },
     ];
 
@@ -129,7 +129,7 @@ export default defineComponent({
       <div class="panel">
         <p class="hint-line">
           ETF 收益为<strong>复权（全收益）</strong>口径；板块强度列为状态分位（0–100），非预测收益。
-          实现成本约 1.1pp/年，勿按板指收益直接外推。
+          历史 IS 段 ETF 相对板指落后约 3.4pp/年（多数来自无 ETF 可执行时的现金空位），勿按板指收益直接外推。
           「对板指偏离」不是跟踪误差——它含成分差异与折溢价，详见「口径与声明」页。
         </p>
         <div v-if="error" class="danger">{{ error }}</div>

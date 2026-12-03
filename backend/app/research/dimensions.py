@@ -32,6 +32,9 @@ as-of 纪律
 估值、换手、资金全部按**当期成分截面**聚合（``_membership_long`` 给出每个交易日的
 真实成分），绝不用最新成分回溯历史。分位统一
 ``rolling(250, min_periods=60).rank(pct=True)``，按 board_id 分组的时序分位。
+
+融资维度（``margin_ratio`` / ``q_margin``）额外按 **T-1** 对齐：两融明细在
+T+1 盘前才披露，T 日收盘时最新只能看到 T-1 的余额（``_lag_margin``）。
 """
 
 from __future__ import annotations
@@ -43,7 +46,7 @@ import pandas as pd
 
 from ..core.logging import get_logger
 from ..core.timeutil import now_utc_iso
-from ..db.lake import prune_after, read_dataset, upsert_year_partition
+from ..db.lake import prune_after, read_dataset, replace_year_partition, upsert_year_partition
 from ..sync.engine import SyncEngine
 from .boards import load_boards
 from .breadth import CALIBERS, _membership_long
@@ -206,6 +209,36 @@ def _aggregate(merged: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _lag_margin(df: pd.DataFrame, lag: int = 1) -> pd.DataFrame:
+    """把融资余额口径回退 ``lag`` 个交易日（默认 1）。
+
+    ``margin_detail`` 的两融明细在实盘是 **T+1 盘前**才披露的：T 日收盘后拿不到 T 日
+    的融资余额。旧实现把当日 ``rzye`` 直接并进 T 日截面，等于用了一个当天还不存在的数，
+    ``q_margin``（融资分位）以及驾驶舱的「融资分位偏高」判定都建立在这个未来函数上。
+
+    滞后放在**聚合之后、分位之前**，只对 ``margin_ratio`` 与 ``margin_coverage`` 做
+    per-board ``shift``：
+
+    * 分子分母同为 T-1，比值口径自洽（不是「T-1 融资额 / T 市值」的错配）；
+    * 分位窗口仍是完整 250 日，只是整体错后一天，不会把首日切成 NaN。
+
+    这里刻意只动融资维度：``moneyflow`` / ``hk_hold`` 也有披露时点问题，但改动会连带
+    驾驶舱「资金派发」与北向判定一起位移，属于独立口径决策，不在本次范围内。
+    """
+    if lag <= 0 or "margin_ratio" not in df.columns:
+        return df
+    df = df.sort_values(["board_id", "trade_date"]).reset_index(drop=True)
+    for col in ("margin_ratio", "margin_coverage"):
+        if col not in df.columns:
+            continue
+        # 先 ffill 再 shift：两融明细遇到周末/延迟披露会在中间留空洞，
+        # 直接按行 shift 会把 NaN 也一起挪过来，等于最近几天全空。
+        # 实盘语义是「T 日能看到的最新一期」，也就是 T-1 及更早的最后一个已知值。
+        filled = df.groupby("board_id", observed=True)[col].ffill()
+        df[col] = filled.groupby(df["board_id"], observed=True).shift(lag)
+    return df
+
+
 def _attach_quantiles(df: pd.DataFrame) -> pd.DataFrame:
     """按 board_id 分组的时序分位（扩张窗口，min_periods=60）。"""
     df = df.sort_values(["board_id", "trade_date"]).reset_index(drop=True)
@@ -269,13 +302,16 @@ def compute_dimensions(start: str = START, end: str | None = None) -> dict[str, 
     df["board_name"] = df["board_id"].map(names).fillna("")
     df["level"] = df["board_id"].map(levels).fillna("unknown")
     df = df[df["board_id"].isin(names)]
+    # 融资余额按 T-1 披露口径回退，再做时序分位（两融明细 T+1 盘前才有）
+    df = _lag_margin(df)
     df = _attach_quantiles(df)
 
     df["source"] = "p5.board_dimension"
     df["fetched_at"] = now_utc_iso()
     df["as_of_basis"] = (
         f"members=as_of_snapshot;quantile_window={QUANTILE_WINDOW};"
-        f"min_periods={QUANTILE_MIN_PERIODS};pb>0;pe_ttm>0->ep=1/pe_ttm;dv>0"
+        f"min_periods={QUANTILE_MIN_PERIODS};pb>0;pe_ttm>0->ep=1/pe_ttm;dv>0;"
+        f"margin=lag1_trading_day"
     )
     df["year"] = df["trade_date"].str[:4].astype(int)
 
@@ -347,10 +383,25 @@ def build_dimensions(*, persist: bool = True, start: str = START, end: str | Non
     out = df[[c for c in cols if c in df.columns]].copy()
 
     if persist:
+        # 全历史重建时用**整分区替换**，不用 upsert：
+        # upsert 只按主键覆盖，本次不再产出的板块（例如已从申万行业表移除的
+        # sw:801011.SI）会作为幽灵行永久留在分区里，进而让 composite / 榜单
+        # 出现 level='unknown' 的板块，横截面分位也被它带偏。
+        # 只有「从数据集起点开始、且覆盖到年末」的年份才敢整年替换；
+        # 部分窗口（start/end 落在年中）仍走 upsert，避免误删同年后半段。
+        full_from_start = start <= START
         for year, chunk in out.groupby("year"):
-            upsert_year_partition(
-                chunk, "research", DATASET, pk=("trade_date", "board_id"), source="p5.board_dimension"
-            )
+            covers_year_end = end is None or str(end) >= f"{year}-12-31"
+            if full_from_start and covers_year_end:
+                replace_year_partition(
+                    chunk, "research", DATASET, pk=("trade_date", "board_id"),
+                    source="p5.board_dimension",
+                )
+            else:
+                upsert_year_partition(
+                    chunk, "research", DATASET, pk=("trade_date", "board_id"),
+                    source="p5.board_dimension",
+                )
         prune_after(DATASET, "research", "trade_date", str(out["trade_date"].max()))
 
     stats = {}

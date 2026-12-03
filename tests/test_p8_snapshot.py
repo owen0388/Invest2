@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from app.db.lake import read_dataset
-from app.p8.rules import ENTRY_TOP, EXIT_TOP, latest_period, pool_status
+from app.p8.rules import ENTRY_TOP, EXIT_TOP, latest_period, pool_cutoffs, pool_status
 from app.p8.snapshot import anchor_date
 
 FORBIDDEN = ("score", "rating", "recommend", "target_price", "opportunity_score", "total_score")
@@ -79,7 +79,9 @@ class TestZones:
         lp = latest_period(str(df["trade_date"].iloc[0]))
         held = set(lp.get("holdings") or [])
         entry = df[df["zone_status"] == "Top2 进场区"]
-        assert (entry["pool_rank"] <= ENTRY_TOP).all()
+        # 大池按前 20% 缩放（rules.pool_cutoffs），不能一律按 Top2 断言
+        limits = [pool_cutoffs(int(n))[0] for n in entry["pool_size"]]
+        assert all(float(r) <= float(lim) for r, lim in zip(entry["pool_rank"], limits))
         assert not entry["board_id"].isin(held).any()
 
     def test_exit_means_held_but_out_of_top5(self):
@@ -90,7 +92,8 @@ class TestZones:
         if exit_.empty:
             pytest.skip("本期无出场板块")
         assert exit_["board_id"].isin(held).all()
-        assert (exit_["pool_rank"] > EXIT_TOP).all()
+        limits = [pool_cutoffs(int(n))[1] for n in exit_["pool_size"]]
+        assert all(float(r) > float(lim) for r, lim in zip(exit_["pool_rank"], limits))
 
     def test_in_pool_matches_holdings(self):
         df = _board()
@@ -154,7 +157,11 @@ class TestEtfRank:
         df = read_dataset("p8_etf_rank", "research", date_col="trade_date")
         if df.empty:
             pytest.skip("ETF 榜未生成")
-        assert float(df["cost_hint_annual"].iloc[0]) == pytest.approx(0.011)
+        from app.p8.discipline import etf_gap_hint
+
+        gap = etf_gap_hint()
+        assert gap is not None
+        assert float(df["cost_hint_annual"].iloc[0]) == pytest.approx(gap)
 
 
 class TestPoolStatusPure:

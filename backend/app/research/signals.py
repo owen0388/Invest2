@@ -105,6 +105,24 @@ def build_signal_panel() -> tuple[pd.DataFrame, dict[str, Any]]:
 
     level_map = {b.board_id: b.level for b in load_boards()}
     panel["level"] = panel["board_id"].map(level_map).fillna("unknown")
+    # 已从行业表中移除的指数（如申万 2021 版撤销的 801011 林业Ⅱ）仍会残留在
+    # sw_daily 历史里，但不在板块主数据中。它们会产出 level='unknown' 的板块，
+    # 让 composite / 榜单出现无法解释的层级，也会干扰按 level 分组的横截面分位。
+    # 只清「unknown 且已经停止更新」的标的：新板块在主数据补齐前仍在交易，
+    # 不能因为暂时查不到 level 就被丢掉。
+    unknown = ~panel["level"].isin(("L1", "L2"))
+    if unknown.any():
+        last_all = panel["trade_date"].max()
+        last_by_board = panel.groupby("board_id", observed=True)["trade_date"].max()
+        stale_ids = {
+            str(b) for b in panel.loc[unknown, "board_id"].unique()
+            if str(last_by_board.get(b, "")) < str(last_all)
+        }
+        if stale_ids:
+            stale_rows = int(panel["board_id"].isin(stale_ids).sum())
+            logger.warning("signal panel: 丢弃 %d 行已停更且无层级的板块（%s）",
+                           stale_rows, ",".join(sorted(stale_ids)[:5]))
+            panel = panel[~panel["board_id"].isin(stale_ids)].reset_index(drop=True)
 
     # ---- 未来超额收益：先算板块自身远期收益，再减去基准同期收益 ----
     benches = _benchmark_frames()
