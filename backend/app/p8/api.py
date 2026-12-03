@@ -995,7 +995,7 @@ def _build_chain_node_cockpit_history(
     """复用驾驶舱同一套 5+4 规则，基于环节历史日频序列实时还原每日 5+4 状态。"""
     if not trend:
         return []
-    from .cockpit import THRESHOLDS, classify_row
+    from .cockpit import THRESHOLDS, evaluate, humanize
 
     df = pd.DataFrame(trend)
     for c in ("close", "ma20", "ma60", "ret20", "above_ma20_ratio", "amt_share", "q_pb", "q_amt_share"):
@@ -1041,7 +1041,7 @@ def _build_chain_node_cockpit_history(
         ma20_v = r["ma20"]
         ma20_5 = r["ma20_5ago"]
         c20max = r["close_20max"]
-        res = classify_row({
+        ev = evaluate({
             "q_pb": None if pd.isna(r["q_pb"]) else float(r["q_pb"]),
             "q_ep": None,
             "q_dv": None,
@@ -1058,7 +1058,8 @@ def _build_chain_node_cockpit_history(
             "near_20d_high": bool(pd.notna(close_v) and pd.notna(c20max) and close_v >= c20max * (1.0 - THRESHOLDS["near_high_gap"])),
             "leader_dd_max": None,
         })
-        out.append({"trade_date": td, **res})
+        txt = humanize(ev)
+        out.append({"trade_date": td, **ev, **txt})
     return out
 
 
