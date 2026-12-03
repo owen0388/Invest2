@@ -1,0 +1,465 @@
+"""公司深度研究引擎（Phase 2）。
+
+为产业链知识图谱中的核心上市公司（~200 只）构建三张轻量级只读快照：
+* ``p8_company_profile``：产业链位置、主营业务营收占比（``fina_mainbz``）、
+  近 8 期 PIT 财务表现、自身 3 年估值分位、角色/排雷标签、结构化反方证据清单；
+* ``p8_company_trend``：近 500 交易日动态前复权价格（``close_fwd``）、MA20/MA60 与成交额；
+* ``p8_company_ann``：近 60 日巨潮资讯核心公告（已分类打标 + 官方原文 PDF 链接）。
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import date, timedelta
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from ..core.logging import get_logger
+from ..core.timeutil import now_utc_iso
+from ..db.lake import read_dataset, replace_year_partition, upsert_year_partition
+from ..providers.cninfo import fetch_batch_announcements
+from ..providers.tushare_client import TushareClient
+from .chains import load_chains_config
+
+logger = get_logger(__name__)
+
+MAINBZ_DATASET = "fin_mainbz"
+PROFILE_DATASET = "p8_company_profile"
+TREND_DATASET = "p8_company_trend"
+ANN_DATASET = "p8_company_ann"
+
+TREND_DAYS = 500
+
+
+def _num(s: pd.Series) -> pd.Series:
+    return pd.to_numeric(s, errors="coerce")
+
+
+def _chain_positions_map(cfg: dict[str, Any]) -> dict[str, list[dict[str, str]]]:
+    pos: dict[str, list[dict[str, str]]] = {}
+    for ch in cfg.get("chains") or []:
+        cid, cname = str(ch["id"]), str(ch["name"])
+        for nd in ch.get("nodes") or []:
+            nid, nname, stage = str(nd["id"]), str(nd["name"]), str(nd.get("stage", "midstream"))
+            for st in nd.get("stocks") or []:
+                code = str(st.get("code") or "").strip()
+                if not code:
+                    continue
+                pos.setdefault(code, []).append({
+                    "chain_id": cid,
+                    "chain_name": cname,
+                    "node_id": nid,
+                    "node_name": nname,
+                    "stage": stage,
+                    "role_note": str(st.get("role_note", "")),
+                    "added_date": str(st.get("added_date", "")),
+                })
+    return pos
+
+
+def sync_chain_mainbz(
+    codes: list[str],
+    *,
+    max_age_days: int = 30,
+) -> pd.DataFrame:
+    """增量同步核心股主营业务构成（``fina_mainbz``，按产品 ``type=P``）。
+
+    已缓存且在 ``max_age_days`` 天内拉取过的股票直接跳过，避免日常重复耗费 Tushare 配额。
+    """
+    existing = pd.DataFrame()
+    try:
+        existing = read_dataset(MAINBZ_DATASET, "normalized", date_col="end_date")
+    except Exception:  # noqa: BLE001
+        existing = pd.DataFrame()
+
+    fresh_cutoff = (date.today() - timedelta(days=max_age_days)).isoformat()
+    fresh_codes: set[str] = set()
+    if not existing.empty and "fetched_at" in existing.columns:
+        recent = existing[existing["fetched_at"].astype(str).str[:10] >= fresh_cutoff]
+        fresh_codes = set(recent["ts_code"].astype(str).unique())
+
+    todo = [c for c in codes if c not in fresh_codes]
+    if todo:
+        client = TushareClient()
+        fetched_at = now_utc_iso()
+        frames: list[pd.DataFrame] = []
+        for code in todo:
+            resp = client.call("fina_mainbz", {"ts_code": code, "type": "P"})
+            if resp.ok and resp.rows:
+                f = resp.to_frame()
+                f["ts_code"] = code
+                f["end_date"] = f["end_date"].astype(str).map(
+                    lambda d: f"{d[:4]}-{d[4:6]}-{d[6:8]}" if len(d) >= 8 and "-" not in d else d
+                )
+                f["fetched_at"] = fetched_at
+                f["source"] = "tushare.fina_mainbz"
+                frames.append(f)
+            time.sleep(0.05)
+        if frames:
+            new_df = pd.concat(frames, ignore_index=True)
+            new_df["year"] = pd.to_datetime(new_df["end_date"], errors="coerce").dt.year.fillna(2026).astype(int)
+            for _y, chunk in new_df.groupby("year"):
+                upsert_year_partition(
+                    chunk, "normalized", MAINBZ_DATASET,
+                    pk=("ts_code", "end_date", "bz_item"), source="tushare.fina_mainbz",
+                )
+            existing = read_dataset(MAINBZ_DATASET, "normalized", date_col="end_date")
+
+    return existing
+
+
+def _build_mainbz_lookup(mbz: pd.DataFrame) -> dict[str, tuple[str, list[dict[str, Any]]]]:
+    if mbz.empty or "bz_sales" not in mbz.columns:
+        return {}
+    df = mbz.copy()
+    df["bz_sales"] = _num(df["bz_sales"])
+    df = df.dropna(subset=["bz_sales"])
+    df = df[df["bz_sales"] > 0]
+    out: dict[str, tuple[str, list[dict[str, Any]]]] = {}
+    for code, grp in df.groupby("ts_code", observed=True):
+        last_end = str(grp["end_date"].max())
+        sub = grp[grp["end_date"].astype(str) == last_end].sort_values("bz_sales", ascending=False)
+        total = float(sub["bz_sales"].sum())
+        if total <= 0:
+            continue
+        items = []
+        for _, r in sub.head(6).iterrows():
+            sales = float(r["bz_sales"])
+            items.append({
+                "item": str(r.get("bz_item") or "其他"),
+                "sales": round(sales, 2),
+                "share_pct": round(sales / total * 100.0, 1),
+            })
+        out[str(code)] = (last_end, items)
+    return out
+
+
+def _build_fin_lookup(codes: set[str], anchor: str) -> dict[str, list[dict[str, Any]]]:
+    """提取每只股票近 8 个报告期的 PIT 财务核心指标。"""
+    ind = read_dataset("fin_indicator", "normalized", date_col="end_date")
+    if ind.empty:
+        return {}
+    ind = ind[ind["ts_code"].isin(codes)].copy()
+    ind["ann_date"] = ind["ann_date"].astype(str)
+    ind = ind[ind["ann_date"] <= anchor]
+    ind = ind.sort_values(["ts_code", "end_date", "ann_date"]).drop_duplicates(["ts_code", "end_date"], keep="last")
+    for c in ("or_yoy", "dt_netprofit_yoy", "netprofit_yoy", "roe_yearly", "debt_to_assets", "profit_dedt"):
+        if c in ind.columns:
+            ind[c] = _num(ind[c])
+        else:
+            ind[c] = np.nan
+
+    cf = read_dataset("fin_cashflow", "normalized", date_col="end_date")
+    cf_map: dict[tuple[str, str], float] = {}
+    if not cf.empty and "n_cashflow_act" in cf.columns:
+        cf = cf[cf["ts_code"].isin(codes)].copy()
+        cf["ann"] = cf["f_ann_date"].where(cf["f_ann_date"].notna(), cf["ann_date"]).astype(str)
+        cf = cf[cf["ann"] <= anchor].sort_values(["ts_code", "end_date", "ann"]).drop_duplicates(
+            ["ts_code", "end_date"], keep="last"
+        )
+        cf["n_cashflow_act"] = _num(cf["n_cashflow_act"])
+        for c, ed, v in zip(cf["ts_code"], cf["end_date"].astype(str), cf["n_cashflow_act"]):
+            if pd.notna(v):
+                cf_map[(str(c), ed)] = float(v)
+
+    out: dict[str, list[dict[str, Any]]] = {}
+    for code, grp in ind.groupby("ts_code", observed=True):
+        sub = grp.sort_values("end_date").tail(8)
+        rows = []
+        for _, r in sub.iloc[::-1].iterrows():
+            ed = str(r["end_date"])
+            np_yoy = r["dt_netprofit_yoy"] if pd.notna(r["dt_netprofit_yoy"]) else r["netprofit_yoy"]
+            rows.append({
+                "end_date": ed,
+                "rev_yoy": None if pd.isna(r["or_yoy"]) else round(float(r["or_yoy"]), 1),
+                "np_yoy": None if pd.isna(np_yoy) else round(float(np_yoy), 1),
+                "roe": None if pd.isna(r["roe_yearly"]) else round(float(r["roe_yearly"]), 1),
+                "debt_ratio": None if pd.isna(r["debt_to_assets"]) else round(float(r["debt_to_assets"]), 1),
+                "ocf": cf_map.get((str(code), ed)),
+            })
+        out[str(code)] = rows
+    return out
+
+
+def build_counter_evidence(
+    *,
+    pb_pct_3y: float | None,
+    pe_ttm: float | None,
+    ret20: float | None,
+    role_tags: str,
+    risk_tags: str,
+    fin_rows: list[dict[str, Any]],
+    risk_anns: list[dict[str, Any]],
+) -> list[dict[str, str]]:
+    """纯客观、可复核的反方证据清单（绝不做主观评级，只列事实触发项）。"""
+    items: list[dict[str, str]] = []
+    if risk_tags:
+        items.append({"level": "high", "title": "财务排雷触发", "detail": f"P1 PIT 排雷标签：{risk_tags}"})
+    if "leader" in (role_tags or "").split(","):
+        items.append({
+            "level": "high",
+            "title": "领涨龙头追涨反转风险",
+            "detail": "当前处于板块 20 日涨幅前 20%（领涨龙头）；P7 实证该角色在 A 股个股层面 1 个月动量显著反转。",
+        })
+    if ret20 is not None and ret20 >= 0.25:
+        items.append({
+            "level": "medium",
+            "title": "短期急涨乖离较大",
+            "detail": f"近 20 个交易日已上涨 {ret20 * 100:+.1f}%，短期获利盘丰厚，追高赔率显著下降。",
+        })
+    if pb_pct_3y is not None and pb_pct_3y >= 0.85:
+        items.append({
+            "level": "medium",
+            "title": "估值处于自身近 3 年高位",
+            "detail": f"当前 PB 位于自身近 3 年 {pb_pct_3y * 100:.0f}% 分位，安全边际偏薄，对业绩兑现要求苛刻。",
+        })
+    if pe_ttm is not None and pe_ttm < 0:
+        items.append({"level": "high", "title": "TTM 净利润为负", "detail": f"当前 PE(TTM) = {pe_ttm:.1f}，处于亏损状态。"})
+    elif pe_ttm is not None and pe_ttm > 80:
+        items.append({"level": "medium", "title": "高市盈率透支预期", "detail": f"当前 PE(TTM) = {pe_ttm:.1f} 倍，隐含极高成长假设。"})
+    if fin_rows:
+        latest = fin_rows[0]
+        if latest.get("rev_yoy") is not None and latest["rev_yoy"] < 0:
+            items.append({
+                "level": "medium",
+                "title": "最新期营收同比下滑",
+                "detail": f"{latest['end_date']} 营收同比 {latest['rev_yoy']:+.1f}%，基本面尚未验证高景气。",
+            })
+        if latest.get("np_yoy") is not None and latest["np_yoy"] < -20:
+            items.append({
+                "level": "high",
+                "title": "最新期扣非净利大幅下滑",
+                "detail": f"{latest['end_date']} 扣非净利同比 {latest['np_yoy']:+.1f}%，警惕业绩证伪。",
+            })
+        if latest.get("debt_ratio") is not None and latest["debt_ratio"] > 65:
+            items.append({
+                "level": "medium",
+                "title": "资产负债率偏高",
+                "detail": f"{latest['end_date']} 资产负债率 {latest['debt_ratio']:.1f}%（>65%）。",
+            })
+        if latest.get("ocf") is not None and latest["ocf"] < 0:
+            items.append({
+                "level": "medium",
+                "title": "经营现金流净额为负",
+                "detail": f"{latest['end_date']} 经营活动现金流净额为负，盈利含金量需核查。",
+            })
+    for a in risk_anns[:3]:
+        items.append({
+            "level": "high",
+            "title": f"近期{a['category']}公告",
+            "detail": f"{a['ann_date']}：{a['title']}",
+        })
+    return items
+
+
+def build_company_snapshots(
+    day: str | None = None,
+    *,
+    persist: bool = True,
+    fetch_mainbz: bool = True,
+    fetch_ann: bool = True,
+) -> dict[str, Any]:
+    """构建产业链核心公司的深度研究快照、前复权走势与巨潮公告表。"""
+    cfg = load_chains_config()
+    pos_map = _chain_positions_map(cfg)
+    codes = sorted(pos_map.keys())
+    if not codes:
+        return {"status": "no_codes", "companies": 0}
+    code_set = set(codes)
+
+    bwd = read_dataset("stock_daily_bwd", "normalized", start="2023-01-01", end=day, date_col="trade_date")
+    if bwd.empty:
+        return {"status": "no_stock_daily_bwd"}
+    bwd["trade_date"] = bwd["trade_date"].astype(str)
+    anchor = day or str(bwd["trade_date"].max())
+    bwd = bwd[(bwd["trade_date"] <= anchor) & (bwd["ts_code"].isin(code_set))].copy()
+    bwd["close_bwd"] = _num(bwd["close_bwd"])
+
+    daily = read_dataset("stock_daily", "normalized", start="2023-01-01", end=anchor, date_col="trade_date")
+    daily["trade_date"] = daily["trade_date"].astype(str)
+    daily = daily[(daily["trade_date"] <= anchor) & (daily["ts_code"].isin(code_set))].copy()
+    daily["close"] = _num(daily["close"])
+    daily["amount"] = _num(daily["amount"])
+
+    basic = read_dataset("stock_daily_basic", "normalized", start="2023-01-01", end=anchor, date_col="trade_date")
+    basic["trade_date"] = basic["trade_date"].astype(str)
+    basic = basic[(basic["trade_date"] <= anchor) & (basic["ts_code"].isin(code_set))].copy()
+    for c in ("pb", "pe_ttm", "dv_ttm", "circ_mv"):
+        basic[c] = _num(basic[c]) if c in basic.columns else np.nan
+
+    sb = read_dataset("stock_basic", "normalized")
+    sb_map = sb.drop_duplicates("ts_code").set_index("ts_code").to_dict("index") if not sb.empty else {}
+
+    # P8 个股榜中的角色与排雷标签
+    role_map: dict[str, tuple[str, str]] = {}
+    try:
+        sr = read_dataset("p8_stock_rank", "research", date_col="trade_date")
+        if not sr.empty:
+            sr_latest = sr[sr["trade_date"].astype(str) == str(sr["trade_date"].max())]
+            for c, grp in sr_latest.groupby("ts_code", observed=True):
+                rtags = sorted({t for s in grp["role_tags"].dropna() for t in str(s).split(",") if t})
+                xtags = sorted({t for s in grp["risk_tags"].dropna() for t in str(s).split("、") if t})
+                role_map[str(c)] = (",".join(rtags), "、".join(xtags))
+    except Exception:  # noqa: BLE001
+        pass
+
+    # 主营业务构成（Tushare fina_mainbz，30 天本地缓存）
+    mbz_df = sync_chain_mainbz(codes) if fetch_mainbz else pd.DataFrame()
+    if mbz_df.empty and not fetch_mainbz:
+        try:
+            mbz_df = read_dataset(MAINBZ_DATASET, "normalized", date_col="end_date")
+        except Exception:  # noqa: BLE001
+            mbz_df = pd.DataFrame()
+    mbz_lookup = _build_mainbz_lookup(mbz_df)
+
+    # 巨潮近 60 日核心公告
+    ann_df = fetch_batch_announcements(codes, days=60, sleep_s=0.04) if fetch_ann else pd.DataFrame()
+    ann_by_code: dict[str, list[dict[str, Any]]] = {}
+    if not ann_df.empty:
+        for c, grp in ann_df.groupby("ts_code", observed=True):
+            ann_by_code[str(c)] = grp.to_dict("records")
+
+    # PIT 财务近 8 期
+    fin_lookup = _build_fin_lookup(code_set, anchor)
+
+    fetched_at = now_utc_iso()
+    profile_rows: list[dict[str, Any]] = []
+    trend_frames: list[pd.DataFrame] = []
+
+    merged = bwd[["trade_date", "ts_code", "close_bwd"]].merge(
+        daily[["trade_date", "ts_code", "close", "amount"]],
+        on=["trade_date", "ts_code"], how="left",
+    ).sort_values(["ts_code", "trade_date"])
+
+    for code in codes:
+        g = merged[merged["ts_code"] == code].drop_duplicates("trade_date", keep="last").reset_index(drop=True)
+        if g.empty:
+            continue
+        # 动态前复权展示价：close_fwd = close_bwd * (latest_real_close / latest_close_bwd)
+        valid_real = g.dropna(subset=["close", "close_bwd"])
+        if valid_real.empty or float(valid_real["close_bwd"].iloc[-1]) <= 0:
+            continue
+        scale = float(valid_real["close"].iloc[-1]) / float(valid_real["close_bwd"].iloc[-1])
+        g["close_fwd"] = g["close_bwd"] * scale
+        g["ma20"] = g["close_fwd"].rolling(20, min_periods=10).mean()
+        g["ma60"] = g["close_fwd"].rolling(60, min_periods=20).mean()
+        g["amt20"] = g["amount"].rolling(20, min_periods=5).mean()
+
+        sub_t = g.tail(TREND_DAYS)[["trade_date", "ts_code", "close_fwd", "ma20", "ma60", "amount"]].copy()
+        trend_frames.append(sub_t)
+
+        last_px = float(g["close_fwd"].iloc[-1])
+        r5 = float(g["close_bwd"].iloc[-1] / g["close_bwd"].iloc[-6] - 1.0) if len(g) >= 6 else None
+        r20 = float(g["close_bwd"].iloc[-1] / g["close_bwd"].iloc[-21] - 1.0) if len(g) >= 21 else None
+        r60 = float(g["close_bwd"].iloc[-1] / g["close_bwd"].iloc[-61] - 1.0) if len(g) >= 61 else None
+        peak60 = float(g["close_bwd"].tail(60).max())
+        dd60 = float(g["close_bwd"].iloc[-1] / peak60 - 1.0) if peak60 > 0 else None
+        ma20_v = g["ma20"].iloc[-1]
+        above_ma20 = bool(pd.notna(ma20_v) and last_px > float(ma20_v))
+        amt20_v = None if pd.isna(g["amt20"].iloc[-1]) else float(g["amt20"].iloc[-1])
+
+        bg = basic[basic["ts_code"] == code].sort_values("trade_date")
+        pb_val = pe_val = dv_val = mv_val = pb_pct_3y = pe_pct_3y = None
+        if not bg.empty:
+            lb = bg.iloc[-1]
+            pb_val = None if pd.isna(lb["pb"]) else float(lb["pb"])
+            pe_val = None if pd.isna(lb["pe_ttm"]) else float(lb["pe_ttm"])
+            dv_val = None if pd.isna(lb["dv_ttm"]) else float(lb["dv_ttm"])
+            mv_val = None if pd.isna(lb["circ_mv"]) else float(lb["circ_mv"])
+            pb_hist = bg["pb"].dropna()
+            pb_hist = pb_hist[pb_hist > 0]
+            if pb_val is not None and pb_val > 0 and len(pb_hist) >= 20:
+                pb_pct_3y = round(float((pb_hist <= pb_val).mean()), 4)
+            pe_hist = bg["pe_ttm"].dropna()
+            pe_hist = pe_hist[pe_hist > 0]
+            if pe_val is not None and pe_val > 0 and len(pe_hist) >= 20:
+                pe_pct_3y = round(float((pe_hist <= pe_val).mean()), 4)
+
+        sb_row = sb_map.get(code, {})
+        rtags, xtags = role_map.get(code, ("", ""))
+        mbz_date, mbz_items = mbz_lookup.get(code, ("", []))
+        fin_rows = fin_lookup.get(code, [])
+        anns = ann_by_code.get(code, [])
+        risk_anns = [a for a in anns if a.get("is_risk")]
+
+        counter = build_counter_evidence(
+            pb_pct_3y=pb_pct_3y,
+            pe_ttm=pe_val,
+            ret20=r20,
+            role_tags=rtags,
+            risk_tags=xtags,
+            fin_rows=fin_rows,
+            risk_anns=risk_anns,
+        )
+
+        profile_rows.append({
+            "trade_date": str(g["trade_date"].iloc[-1]),
+            "ts_code": code,
+            "name": str(sb_row.get("name") or pos_map[code][0].get("name") or code),
+            "industry": str(sb_row.get("industry") or ""),
+            "list_date": str(sb_row.get("list_date") or ""),
+            "close": round(last_px, 2),
+            "ret5": r5,
+            "ret20": r20,
+            "ret60": r60,
+            "drawdown60": dd60,
+            "above_ma20": above_ma20,
+            "pb": pb_val,
+            "pe_ttm": pe_val,
+            "dv_ttm": dv_val,
+            "circ_mv": mv_val,
+            "amt20": amt20_v,
+            "pb_pct_3y": pb_pct_3y,
+            "pe_pct_3y": pe_pct_3y,
+            "role_tags": rtags,
+            "risk_tags": xtags,
+            "mainbz_date": mbz_date,
+            "mainbz_json": json.dumps(mbz_items, ensure_ascii=False),
+            "fin_json": json.dumps(fin_rows, ensure_ascii=False),
+            "chain_positions_json": json.dumps(pos_map[code], ensure_ascii=False),
+            "counter_evidence_json": json.dumps(counter, ensure_ascii=False),
+            "ann_count": len(anns),
+            "risk_ann_count": len(risk_anns),
+        })
+
+    prof_df = pd.DataFrame(profile_rows)
+    trend_df = pd.concat(trend_frames, ignore_index=True) if trend_frames else pd.DataFrame()
+
+    if persist and not prof_df.empty:
+        year = int(anchor[:4])
+        prof_df["year"] = year
+        prof_df["fetched_at"] = fetched_at
+        replace_year_partition(
+            prof_df, "research", PROFILE_DATASET,
+            pk=("trade_date", "ts_code"), source="p10.company",
+            drop_stale_years=True,
+        )
+        if not trend_df.empty:
+            trend_df["year"] = trend_df["trade_date"].str[:4].astype(int)
+            trend_df["fetched_at"] = fetched_at
+            for _y, chunk in trend_df.groupby("year"):
+                replace_year_partition(
+                    chunk, "research", TREND_DATASET,
+                    pk=("trade_date", "ts_code"), source="p10.company",
+                )
+        if not ann_df.empty:
+            out_ann = ann_df.copy()
+            out_ann["year"] = year
+            out_ann["fetched_at"] = fetched_at
+            replace_year_partition(
+                out_ann, "research", ANN_DATASET,
+                pk=("ts_code", "ann_date", "title"), source="cninfo",
+                drop_stale_years=True,
+            )
+
+    return {
+        "status": "ok",
+        "anchor_date": anchor,
+        "companies": int(len(prof_df)),
+        "mainbz_covered": int(sum(1 for r in profile_rows if r["mainbz_date"])),
+        "announcements": int(len(ann_df)),
+        "trend_rows": int(len(trend_df)),
+    }

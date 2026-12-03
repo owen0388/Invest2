@@ -5,6 +5,7 @@ import type { BoardRow, StockRow } from "../api";
 import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import { moneyFromQian, moneyFromWan, num, pct, roleList, roleNames, riskList, score, valueTone } from "../lib/format";
+import { navigate } from "../lib/router";
 
 export default defineComponent({
   name: "StocksView",
@@ -81,6 +82,11 @@ export default defineComponent({
       }
     }
     const stockRowKey = (r: Record<string, unknown>) => `${r.board_id ?? ""}@${r.ts_code ?? ""}`;
+    function openCompany(key: unknown) {
+      const s = String(key ?? "");
+      const code = s.includes("@") ? s.split("@")[1] : s;
+      if (code) navigate("company", code);
+    }
 
     const boardNameMap = computed(() => {
       const m: Record<string, string> = {};
@@ -142,7 +148,7 @@ export default defineComponent({
 
     return {
       rows, total, error, boards, boardId, role, riskOnly, keyword, sort, order,
-      columns, load, leaderWarn, loadBoards, page, totalPages, goPage, stockRowKey,
+      columns, load, leaderWarn, loadBoards, page, totalPages, goPage, stockRowKey, openCompany,
     };
   },
   template: `
@@ -208,7 +214,7 @@ export default defineComponent({
           排雷原因来自 P1 已落盘的 PIT 字段（ST / 预亏 / 扣非为负 / 高负债 / 经营现金流为负）。
         </p>
         <div v-if="error" class="danger">{{ error }}</div>
-        <DataTable :columns="columns" :rows="rows" :row-key="stockRowKey" />
+        <DataTable :columns="columns" :rows="rows" :row-key="stockRowKey" :clickable="true" @row-click="openCompany" />
         <div v-if="totalPages > 1" class="filters" style="margin-top: 10px; justify-content: flex-end;">
           <button class="btn" :disabled="page <= 1" @click="goPage(page - 1)">上一页</button>
           <span class="muted">第 {{ page }} / {{ totalPages }} 页（共 {{ total }} 条）</span>

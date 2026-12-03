@@ -403,6 +403,8 @@ body {
 }
 .chain-nav-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
 .chain-nav-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ann-link { color: var(--ink); text-decoration: none; }
+.ann-link:hover { color: var(--accent); text-decoration: underline; }
 @media (max-width: 1080px) {
   .chain-hl-grid, .chain-stages { grid-template-columns: 1fr; }
 }

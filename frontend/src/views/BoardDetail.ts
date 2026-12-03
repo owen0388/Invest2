@@ -6,7 +6,7 @@ import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import LineChart from "../components/LineChart";
 import { CALIBER_LABEL, ROLE_LABEL, moneyFromQian, num, pct, riskList, roleList, roleNames, score } from "../lib/format";
-import { goBack } from "../lib/router";
+import { goBack, navigate } from "../lib/router";
 
 export default defineComponent({
   name: "BoardDetailView",
@@ -50,6 +50,9 @@ export default defineComponent({
     }
     function resetDate() {
       selectedDate.value = "";
+    }
+    function openCompany(code: unknown) {
+      if (code) navigate("company", String(code));
     }
     const refRowKey = (r: Record<string, unknown>) =>
       `${r.segment ?? ""}_${r.vehicle ?? ""}_${r.role ?? ""}_${r.top_n ?? ""}`;
@@ -161,7 +164,7 @@ export default defineComponent({
     });
 
     return {
-      data, error, days, dayOptions, selectedDate, onSelectDate, resetDate, goBack,
+      data, error, days, dayOptions, selectedDate, onSelectDate, resetDate, goBack, openCompany,
       load, trendLabels, trendSeries, breadthLabels, breadthSeries, ckHistory, ckLabels, ckSeries,
       activeCockpit, activeCockpitDate, isHistorical,
       etfColumns, roleColumns, refColumns, refRowKey, fmtIdx, fmtPct, fmtScorePct, CALIBER_LABEL, pct, score,
@@ -270,7 +273,7 @@ export default defineComponent({
         <div class="panel">
           <h2>成分股角色结构（按 20 日涨幅分位排序）</h2>
           <p class="hint-line">「领涨龙头」为追涨反转风险提示；「财务排雷」已按 P1 落盘字段排雷，原因在「排雷」列。</p>
-          <DataTable :columns="roleColumns" :rows="data.roles" row-key="ts_code" />
+          <DataTable :columns="roleColumns" :rows="data.roles" row-key="ts_code" :clickable="true" @row-click="openCompany" />
         </div>
 
         <div class="panel">

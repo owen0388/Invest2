@@ -132,6 +132,9 @@ export default defineComponent({
     function openChain() {
       navigate("chain", parsed.value.chainId);
     }
+    function openCompany(code: unknown) {
+      if (code) navigate("company", String(code));
+    }
     function pct0(v: number | null | undefined): string {
       if (v === null || v === undefined || !Number.isFinite(v)) return "–";
       return `${(v * 100).toFixed(0)}%`;
@@ -148,7 +151,7 @@ export default defineComponent({
 
     return {
       data, error, days, dayOptions, trendLabels, trendSeries, breadthSeries,
-      condLights, riskLights, stockColumns, goBack, jumpNode, openChain,
+      condLights, riskLights, stockColumns, goBack, jumpNode, openChain, openCompany,
       pct, pct0, retCls, zoneCls, fmtIdx, fmtPct,
     };
   },
@@ -239,9 +242,22 @@ export default defineComponent({
         </div>
 
         <div class="panel">
-          <h2>核心受益上市公司（共 {{ data.stocks.length }} 只 · 按 20 日涨幅排序）</h2>
-          <p class="hint-line">池内变更均标注纳入日期（仅跟踪前瞻表现）；悬浮「环节定位与受益逻辑」可查看完整说明。</p>
-          <DataTable :columns="stockColumns" :rows="data.stocks" row-key="ts_code" />
+          <h2>核心受益上市公司（共 {{ data.stocks.length }} 只 · 点击行进入公司深度研究页）</h2>
+          <p class="hint-line">池内变更均标注纳入日期（仅跟踪前瞻表现）；点击任意公司查看主营构成、财务表现、反方证据与巨潮公告。</p>
+          <DataTable :columns="stockColumns" :rows="data.stocks" row-key="ts_code" :clickable="true" @row-click="openCompany" />
+        </div>
+
+        <div class="panel" v-if="data.announcements && data.announcements.length">
+          <h2>环节近期官方公告（巨潮资讯 · 近 60 日）</h2>
+          <ul class="news-list">
+            <li v-for="(a, idx) in data.announcements" :key="idx">
+              <span class="news-date">{{ a.ann_date }}</span>
+              <span class="pill" :class="a.is_risk ? 'danger-cell' : 'ok'">{{ a.category }}</span>
+              <strong style="cursor:pointer;white-space:nowrap;" @click="openCompany(a.ts_code)">{{ a.name || a.ts_code }}</strong>
+              <a v-if="a.pdf_url" :href="a.pdf_url" target="_blank" rel="noopener" class="ann-link">{{ a.title }}</a>
+              <span v-else class="news-title">{{ a.title }}</span>
+            </li>
+          </ul>
         </div>
       </template>
       <div v-else-if="!error" class="muted">加载中…</div>

@@ -43,3 +43,19 @@ class TestIndustryChainsConfigAndApi:
         assert cloth["node"]["node_id"] == "electronic_cloth"
         assert len(cloth["stocks"]) >= 4
         assert any(d["node_id"] == "ccl" for d in cloth["downstream_nodes"])
+
+    def test_company_detail_returns_mainbz_financials_and_announcements(self):
+        from app.p8 import api
+        from app.providers.cninfo import classify_announcement
+
+        cat, is_risk, is_noise = classify_announcement("关于控股股东减持股份计划公告")
+        assert cat == "减持风险" and is_risk is True and is_noise is False
+
+        res = api.company_detail("600176.SH", days=120)
+        assert res["in_chain_pool"] is True
+        p = res["profile"]
+        assert p["ts_code"] == "600176.SH"
+        assert len(p["chain_positions"]) >= 1
+        assert len(p["mainbz"]) >= 1
+        assert len(p["financials"]) >= 1
+        assert len(res["trend"]) > 0

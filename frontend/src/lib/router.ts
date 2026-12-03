@@ -6,6 +6,7 @@ export type RouteName =
   | "chains"
   | "chain"
   | "node"
+  | "company"
   | "radar"
   | "boards"
   | "etfs"

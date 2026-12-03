@@ -8,6 +8,7 @@ import Cockpit from "./views/Cockpit";
 import Chains from "./views/Chains";
 import ChainDetail from "./views/ChainDetail";
 import NodeDetail from "./views/NodeDetail";
+import CompanyDetail from "./views/CompanyDetail";
 import Radar from "./views/Radar";
 import Boards from "./views/Boards";
 import Etfs from "./views/Etfs";
@@ -21,6 +22,7 @@ const VIEWS = {
   chains: Chains,
   chain: ChainDetail,
   node: NodeDetail,
+  company: CompanyDetail,
   radar: Radar,
   boards: Boards,
   etfs: Etfs,
@@ -62,6 +64,7 @@ export default defineComponent({
       if (r.name === "board") return { boardId: r.param };
       if (r.name === "chain") return { chainId: r.param };
       if (r.name === "node") return { nodeKey: r.param };
+      if (r.name === "company") return { tsCode: r.param };
       return {};
     });
 
@@ -83,7 +86,7 @@ export default defineComponent({
              :class="{
                active: route.name === item.name
                  || (item.name === 'boards' && route.name === 'board')
-                 || (item.name === 'chains' && (route.name === 'chain' || route.name === 'node'))
+                 || (item.name === 'chains' && (route.name === 'chain' || route.name === 'node' || route.name === 'company'))
              }"
              @click="navigate(item.name)">{{ item.label }}</a>
         </nav>

@@ -797,6 +797,22 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
         )
         stocks = views.records(sdf)
 
+    announcements: list[dict[str, Any]] = []
+    if stocks and views.table_exists("v_company_ann"):
+        codes = [str(s["ts_code"]) for s in stocks if s.get("ts_code")]
+        if codes:
+            placeholders = ",".join("?" for _ in codes)
+            adf = views.query(
+                f"SELECT ts_code, ann_date, title, category, is_risk, pdf_url "
+                f"FROM v_company_ann WHERE ts_code IN ({placeholders}) "
+                f"ORDER BY ann_date DESC LIMIT 20",
+                codes,
+            )
+            name_map = {str(s["ts_code"]): str(s.get("name", "")) for s in stocks}
+            announcements = views.records(adf)
+            for a in announcements:
+                a["name"] = name_map.get(str(a["ts_code"]), "")
+
     anchor = str(node["trade_date"])
     return _envelope({
         "anchor_date": anchor,
@@ -806,4 +822,112 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
         "downstream_nodes": downstream_nodes,
         "trend": trend,
         "stocks": stocks,
+        "announcements": announcements,
+    })
+
+
+# ---------------------------------------------------------------- 公司深度研究
+def _parse_json_list(raw: Any) -> list[Any]:
+    if not raw:
+        return []
+    if isinstance(raw, list):
+        return raw
+    try:
+        val = json.loads(str(raw))
+        return val if isinstance(val, list) else []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+@router.get("/companies/{ts_code}")
+def company_detail(ts_code: str, days: int = Query(250, ge=30, le=600)) -> dict[str, Any]:
+    """公司深度研究页：产业链位置、主营营收构成、近 8 期财务、技术走势、反方证据与巨潮公告。"""
+    code = ts_code.strip().upper()
+    profile: dict[str, Any] | None = None
+    in_chain_pool = False
+
+    if views.table_exists("v_company_profile"):
+        df = views.query(
+            "SELECT * FROM v_company_profile WHERE ts_code = ? "
+            "AND trade_date = (SELECT max(trade_date) FROM v_company_profile) LIMIT 1",
+            [code],
+        )
+        if not df.empty:
+            profile = views.records(df)[0]
+            in_chain_pool = True
+
+    if profile is None:
+        # 优雅降级：非产业链核心池的个股从 v_stock_rank 取基础展示信息
+        if views.table_exists("v_stock_rank"):
+            sr = views.query(
+                "SELECT * FROM v_stock_rank WHERE ts_code = ? "
+                "AND trade_date = (SELECT max(trade_date) FROM v_stock_rank) LIMIT 1",
+                [code],
+            )
+            if not sr.empty:
+                r = views.records(sr)[0]
+                profile = {
+                    "trade_date": r.get("trade_date"),
+                    "ts_code": code,
+                    "name": r.get("name") or code,
+                    "industry": "",
+                    "list_date": "",
+                    "close": r.get("v_close_fwd"),
+                    "ret5": None,
+                    "ret20": r.get("ret20"),
+                    "ret60": None,
+                    "drawdown60": r.get("dd20"),
+                    "above_ma20": None,
+                    "pb": None,
+                    "pe_ttm": None,
+                    "dv_ttm": None,
+                    "circ_mv": r.get("circ_mv"),
+                    "amt20": r.get("amt20"),
+                    "pb_pct_3y": r.get("pb_pct"),
+                    "pe_pct_3y": None,
+                    "role_tags": r.get("role_tags") or "",
+                    "risk_tags": r.get("risk_tags") or "",
+                    "mainbz_date": "",
+                    "mainbz_json": "[]",
+                    "fin_json": "[]",
+                    "chain_positions_json": "[]",
+                    "counter_evidence_json": "[]",
+                    "ann_count": 0,
+                    "risk_ann_count": 0,
+                }
+    if profile is None:
+        raise HTTPException(status_code=404, detail=f"未找到公司 {code}")
+
+    trend: list[dict[str, Any]] = []
+    if views.table_exists("v_company_trend"):
+        tdf = views.query(
+            "SELECT trade_date, close_fwd AS close, ma20, ma60, amount "
+            "FROM v_company_trend WHERE ts_code = ? ORDER BY trade_date DESC LIMIT ?",
+            [code, days],
+        ).sort_values("trade_date")
+        trend = views.records(tdf)
+
+    announcements: list[dict[str, Any]] = []
+    if views.table_exists("v_company_ann"):
+        adf = views.query(
+            "SELECT ts_code, ann_date, title, category, is_risk, pdf_url "
+            "FROM v_company_ann WHERE ts_code = ? ORDER BY ann_date DESC LIMIT 25",
+            [code],
+        )
+        announcements = views.records(adf)
+
+    anchor = str(profile.get("trade_date") or "")
+    return _envelope({
+        "anchor_date": anchor,
+        "oos_label": dc.oos_label(anchor) if anchor else "",
+        "in_chain_pool": in_chain_pool,
+        "profile": {
+            **{k: v for k, v in profile.items() if not k.endswith("_json")},
+            "mainbz": _parse_json_list(profile.get("mainbz_json")),
+            "financials": _parse_json_list(profile.get("fin_json")),
+            "chain_positions": _parse_json_list(profile.get("chain_positions_json")),
+            "counter_evidence": _parse_json_list(profile.get("counter_evidence_json")),
+        },
+        "trend": trend,
+        "announcements": announcements,
     })

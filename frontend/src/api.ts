@@ -457,6 +457,16 @@ export interface ChainStockRow {
   above_ma20: boolean;
 }
 
+export interface CompanyAnn {
+  ts_code: string;
+  name?: string;
+  ann_date: string;
+  title: string;
+  category: string;
+  is_risk: boolean;
+  pdf_url: string;
+}
+
 export interface ChainNodeDetailResp extends Envelope {
   anchor_date: string;
   oos_label: string;
@@ -465,6 +475,61 @@ export interface ChainNodeDetailResp extends Envelope {
   downstream_nodes: { node_id: string; node_name: string; ret20: number | null; zone_label: string }[];
   trend: SeriesPoint[];
   stocks: ChainStockRow[];
+  announcements?: CompanyAnn[];
+}
+
+export interface CompanyProfile {
+  trade_date: string;
+  ts_code: string;
+  name: string;
+  industry: string;
+  list_date: string;
+  close: number | null;
+  ret5: number | null;
+  ret20: number | null;
+  ret60: number | null;
+  drawdown60: number | null;
+  above_ma20: boolean | null;
+  pb: number | null;
+  pe_ttm: number | null;
+  dv_ttm: number | null;
+  circ_mv: number | null;
+  amt20: number | null;
+  pb_pct_3y: number | null;
+  pe_pct_3y: number | null;
+  role_tags: string;
+  risk_tags: string;
+  mainbz_date: string;
+  mainbz: { item: string; sales: number; share_pct: number }[];
+  financials: {
+    end_date: string;
+    rev_yoy: number | null;
+    np_yoy: number | null;
+    roe: number | null;
+    debt_ratio: number | null;
+    ocf: number | null;
+  }[];
+  chain_positions: {
+    chain_id: string;
+    chain_name: string;
+    node_id: string;
+    node_name: string;
+    stage: string;
+    role_note: string;
+    added_date: string;
+  }[];
+  counter_evidence: { level: string; title: string; detail: string }[];
+  ann_count: number;
+  risk_ann_count: number;
+}
+
+export interface CompanyDetailResp extends Envelope {
+  anchor_date: string;
+  oos_label: string;
+  in_chain_pool: boolean;
+  profile: CompanyProfile;
+  trend: SeriesPoint[];
+  announcements: CompanyAnn[];
 }
 
 export const api = {
@@ -487,6 +552,12 @@ export const api = {
   chainNodeDetail: (chainId: string, nodeId: string, days?: number, signal?: AbortSignal) =>
     get<ChainNodeDetailResp>(
       `/api/chains/${encodeURIComponent(chainId)}/nodes/${encodeURIComponent(nodeId)}`,
+      days ? { days } : undefined,
+      signal,
+    ),
+  companyDetail: (tsCode: string, days?: number, signal?: AbortSignal) =>
+    get<CompanyDetailResp>(
+      `/api/companies/${encodeURIComponent(tsCode)}`,
       days ? { days } : undefined,
       signal,
     ),
