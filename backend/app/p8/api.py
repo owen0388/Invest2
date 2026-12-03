@@ -1041,7 +1041,7 @@ def _build_chain_node_cockpit_history(
         ma20_v = r["ma20"]
         ma20_5 = r["ma20_5ago"]
         c20max = r["close_20max"]
-        ev = evaluate({
+        row_in = {
             "q_pb": None if pd.isna(r["q_pb"]) else float(r["q_pb"]),
             "q_ep": None,
             "q_dv": None,
@@ -1057,8 +1057,9 @@ def _build_chain_node_cockpit_history(
             "ma60_dev_pct": None if pd.isna(r["ma60_dev_pct"]) else float(r["ma60_dev_pct"]),
             "near_20d_high": bool(pd.notna(close_v) and pd.notna(c20max) and close_v >= c20max * (1.0 - THRESHOLDS["near_high_gap"])),
             "leader_dd_max": None,
-        })
-        txt = humanize(ev)
+        }
+        ev = evaluate(row_in)
+        txt = humanize(row_in, ev)
         out.append({"trade_date": td, **ev, **txt})
     return out
 
