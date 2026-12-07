@@ -269,7 +269,8 @@ def cockpit(
     }
     if views.table_exists("v_empirical_board"):
         eb = views.records(views.query(
-            "SELECT board_id, board_name, composite_score, quintile, risk_gate, rhythm_code, rhythm_label, empirical_rr_60d "
+            "SELECT board_id, board_name, valuation_odds, composite_score, quintile, risk_gate, "
+            "rhythm_code, rhythm_label, win_rate_60d, p10_tail_60d, empirical_rr_60d "
             "FROM v_empirical_board WHERE trade_date = (SELECT max(trade_date) FROM v_empirical_board) "
             "ORDER BY composite_score DESC NULLS LAST"
         ))
@@ -292,8 +293,8 @@ def cockpit(
 
     if views.table_exists("v_empirical_chain"):
         ec_c = views.records(views.query(
-            "SELECT chain_id, node_id, chain_name, node_name, is_chain, composite_score, quintile, "
-            "risk_gate, rhythm_code, rhythm_label, empirical_rr_60d "
+            "SELECT chain_id, node_id, chain_name, node_name, is_chain, valuation_odds, composite_score, quintile, "
+            "risk_gate, rhythm_code, rhythm_label, win_rate_60d, p10_tail_60d, empirical_rr_60d "
             "FROM v_empirical_chain WHERE trade_date = (SELECT max(trade_date) FROM v_empirical_chain) "
             "AND NOT is_chain ORDER BY composite_score DESC NULLS LAST"
         ))
@@ -309,7 +310,8 @@ def cockpit(
 
     if views.table_exists("v_empirical_stock"):
         es = views.records(views.query(
-            "SELECT ts_code, name, composite_score, quintile, risk_gate, rhythm_code, rhythm_label, empirical_rr_60d "
+            "SELECT ts_code, name, valuation_odds, composite_score, quintile, risk_gate, "
+            "rhythm_code, rhythm_label, win_rate_60d, p10_tail_60d, empirical_rr_60d "
             "FROM v_empirical_stock WHERE trade_date = (SELECT max(trade_date) FROM v_empirical_stock) "
             "AND rhythm_code IN ('GOLDEN_CAPITULATION', 'LEFT_TRIAL') "
             "ORDER BY composite_score DESC NULLS LAST"

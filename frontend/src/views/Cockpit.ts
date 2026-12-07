@@ -1,7 +1,7 @@
 /** 模块 0（首页）：每日机会与风险驾驶舱。透明 5+4 规则，非黑盒评分。 */
 import { computed, defineComponent, onMounted, ref } from "vue";
 import { api } from "../api";
-import type { Cockpit, CockpitBoard, CockpitStats, ZoneStat } from "../api";
+import type { Cockpit, CockpitBoard, CockpitStats, RhythmRadarItem, ZoneStat } from "../api";
 import { navigate } from "../lib/router";
 
 const STYLE_LABEL: Record<string, string> = {
@@ -118,8 +118,8 @@ export default defineComponent({
     const chips = computed(() => {
       const c = data.value?.counts || {};
       const rr = data.value?.rhythm_radar;
-      const capN = (rr?.capitulation_boards?.length ?? 0) + (rr?.capitulation_nodes?.length ?? 0);
-      const leftN = (rr?.left_trial_boards?.length ?? 0) + (rr?.left_trial_nodes?.length ?? 0);
+      const capN = (rr?.capitulation_boards?.length ?? 0) + (rr?.capitulation_nodes?.length ?? 0) + (rr?.golden_stocks?.length ?? 0);
+      const leftN = (rr?.left_trial_boards?.length ?? 0) + (rr?.left_trial_nodes?.length ?? 0) + (rr?.left_trial_stocks?.length ?? 0);
       const ovhN = (rr?.overheat_boards?.length ?? 0) + (rr?.overheat_nodes?.length ?? 0);
       return [
         { key: "黄金极限抄底", label: "冰点抄底", n: capN },
@@ -146,9 +146,166 @@ export default defineComponent({
       if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
+    interface RhythmCard {
+      uid: string;
+      kind: "board" | "node" | "stock";
+      kindLabel: string;
+      title: string;
+      subTag: string;
+      isGolden: boolean;
+      rhythmLabel: string;
+      quintile: number;
+      riskGate: string;
+      compositeScore: number;
+      valuationOdds: number;
+      win60: number | null;
+      p10: number | null;
+      rr60: number | null;
+      actionHint: string;
+      targetId: string;
+    }
+
+    function toCards(
+      boards: RhythmRadarItem[],
+      nodes: RhythmRadarItem[],
+      stocks: RhythmRadarItem[],
+      hint: string,
+    ): RhythmCard[] {
+      const out: RhythmCard[] = [];
+      for (const b of boards) {
+        out.push({
+          uid: "b:" + b.board_id,
+          kind: "board",
+          kindLabel: "申万板块",
+          title: b.board_name || b.board_id || "",
+          subTag: "L2",
+          isGolden: b.rhythm_code === "GOLDEN_CAPITULATION",
+          rhythmLabel: b.rhythm_label,
+          quintile: b.quintile,
+          riskGate: b.risk_gate || "CAUTION",
+          compositeScore: Number(b.composite_score ?? 0),
+          valuationOdds: Number(b.valuation_odds ?? 0),
+          win60: b.win_rate_60d ?? null,
+          p10: b.p10_tail_60d ?? null,
+          rr60: b.empirical_rr_60d ?? null,
+          actionHint: b.rhythm_code === "GOLDEN_CAPITULATION"
+            ? "极端恐慌 + 主力资金逆势吸筹（7年20日胜率 86.6%），高赔率黄金抄底区，建议分批建仓。"
+            : hint,
+          targetId: String(b.board_id || ""),
+        });
+      }
+      for (const n of nodes) {
+        out.push({
+          uid: "n:" + n.chain_id + ":" + n.node_id,
+          kind: "node",
+          kindLabel: "产业链环节",
+          title: n.node_name || n.node_id || "",
+          subTag: n.chain_name || "",
+          isGolden: n.rhythm_code === "GOLDEN_CAPITULATION",
+          rhythmLabel: n.rhythm_label,
+          quintile: n.quintile,
+          riskGate: n.risk_gate || "CAUTION",
+          compositeScore: Number(n.composite_score ?? 0),
+          valuationOdds: Number(n.valuation_odds ?? 0),
+          win60: n.win_rate_60d ?? null,
+          p10: n.p10_tail_60d ?? null,
+          rr60: n.empirical_rr_60d ?? null,
+          actionHint: n.rhythm_code === "GOLDEN_CAPITULATION"
+            ? "产业链细分环节极端冰点 + 资金逆势净流入（7年20日胜率 78.9%），可精选龙头分批试错。"
+            : hint,
+          targetId: `${n.chain_id}:${n.node_id}`,
+        });
+      }
+      for (const s of stocks) {
+        out.push({
+          uid: "s:" + s.ts_code,
+          kind: "stock",
+          kindLabel: s.rhythm_code === "GOLDEN_CAPITULATION" ? "★黄金冰点个股" : "左侧试错个股",
+          title: s.name || s.ts_code || "",
+          subTag: s.ts_code || "",
+          isGolden: s.rhythm_code === "GOLDEN_CAPITULATION",
+          rhythmLabel: s.rhythm_label,
+          quintile: s.quintile,
+          riskGate: s.risk_gate || "CAUTION",
+          compositeScore: Number(s.composite_score ?? 0),
+          valuationOdds: Number(s.valuation_odds ?? 0),
+          win60: s.win_rate_60d ?? null,
+          p10: s.p10_tail_60d ?? null,
+          rr60: s.empirical_rr_60d ?? null,
+          actionHint: s.rhythm_code === "GOLDEN_CAPITULATION"
+            ? "盈利个股极端超跌 + 近5日资金逆势净流入（7年20日胜率 70.2%/均收 +10%），适合分批左侧试错。"
+            : hint,
+          targetId: String(s.ts_code || ""),
+        });
+      }
+      return out;
+    }
+
+    const rhythmZones = computed(() => {
+      const rr = data.value?.rhythm_radar;
+      if (!rr) return [] as { key: string; title: string; sub: string; tone: string; badge: string; cards: RhythmCard[] }[];
+      return [
+        {
+          key: "黄金极限抄底",
+          title: "黄金 / 极限冰点抄底区",
+          sub: "空间跌透 + 极度冰点（主力资金逆势净流入标为 ★黄金冰点，7年20日胜率 86.6%）",
+          tone: "zone-left",
+          badge: "7年实证：板块20日胜率 75%~87% / 个股 65%~70%",
+          cards: toCards(
+            rr.capitulation_boards || [],
+            rr.capitulation_nodes || [],
+            rr.golden_stocks || [],
+            "空间跌透 + 极度冰点，可先打 1/3 底仓试错；若主力资金转正将升级为 ★黄金冰点。",
+          ),
+        },
+        {
+          key: "左侧止跌试错",
+          title: "左侧止跌试错区",
+          sub: "低估缩量 + 初现止跌拐头且未急涨（7年实证5日暴跌踩雷率仅 5.6%）",
+          tone: "zone-trend",
+          badge: "7年实证：5日踩雷率 5.6% / 60日盈亏比 2.42:1",
+          cards: toCards(
+            rr.left_trial_boards || [],
+            rr.left_trial_nodes || [],
+            rr.left_trial_stocks || [],
+            "低估值缩量 + 初现止跌拐头，适合小仓位左侧试错，跌破前低严格止损。",
+          ),
+        },
+        {
+          key: "急涨乖离禁追",
+          title: "急涨乖离 · 禁追反弹预警区",
+          sub: "5日急涨 ≥8% 或偏离 MA20 ≥6%（7年实证5日大跌踩雷率 15.8%，翻倍风险）",
+          tone: "zone-risk",
+          badge: "7年实证：5日暴跌踩雷率 15.8% / 60日盈亏比 0.68:1",
+          cards: toCards(
+            rr.overheat_boards || [],
+            rr.overheat_nodes || [],
+            [],
+            "短期急涨偏离 MA20 过大，严禁追阳线；已有持仓可逢高分批降成本，空仓等回踩 MA20。",
+          ),
+        },
+      ];
+    });
+
+    function openRhythmCard(c: RhythmCard) {
+      if (c.kind === "board") navigate("board", c.targetId);
+      else if (c.kind === "node") navigate("node", c.targetId);
+      else navigate("company", c.targetId);
+    }
+
+    function visibleCards(key: string, cards: RhythmCard[]): RhythmCard[] {
+      if (showAll.value[key] || open.value[key]) return cards;
+      return cards.slice(0, 8);
+    }
+    function hiddenCards(key: string, cards: RhythmCard[]): number {
+      if (showAll.value[key] || open.value[key]) return 0;
+      return Math.max(0, cards.length - 8);
+    }
+
     return {
       data, stats, error, caliber, level, style, execOnly,
       load, statBadge, toggle, expand, visible, hiddenCount, openBoard, openBoardId, openNode, openCompany, jumpZone,
+      rhythmZones, openRhythmCard, visibleCards, hiddenCards,
       pct1, chips, marketText, STYLE_LABEL, ZONE_TONE, open, showAll,
     };
   },
@@ -213,134 +370,66 @@ export default defineComponent({
           <span class="filter-hint">当前 {{ data.total }} 个板块（默认申万二级细分行业）</span>
         </div>
 
-        <template v-if="data.rhythm_radar">
-          <div id="zone-黄金极限抄底" class="zone-block">
-            <div class="zone-head zone-left">
-              <div class="zone-title">
-                <span class="zone-dot"></span>
-                <strong>黄金 / 极限冰点抄底区</strong>
-                <span class="zone-sub">空间跌透 + 极度冰点（若主力资金逆势净流入则自动标为 ★黄金冰点，7年20日胜率 86.6%）</span>
-              </div>
-              <div class="zone-right-side">
-                <span class="zone-count">{{ (data.rhythm_radar.capitulation_boards.length) + (data.rhythm_radar.capitulation_nodes?.length || 0) }}</span>
-                <span class="zone-badge">板块 + 产业链 + 黄金冰点个股</span>
-              </div>
+        <div v-for="rz in rhythmZones" :key="rz.key" :id="'zone-' + rz.key" class="zone-block">
+          <div class="zone-head" :class="rz.tone" @click="toggle(rz.key)">
+            <div class="zone-title">
+              <span class="zone-dot"></span>
+              <strong>{{ rz.title }}</strong>
+              <span class="zone-sub">{{ rz.sub }}</span>
             </div>
-            <div class="panel" style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span class="pill ok">申万板块</span>
-                <template v-if="data.rhythm_radar.capitulation_boards.length">
-                  <span v-for="b in data.rhythm_radar.capitulation_boards" :key="b.board_id"
-                        class="watch-item" @click="openBoardId(b.board_id)">
-                    <strong v-if="b.rhythm_code === 'GOLDEN_CAPITULATION'" style="color:#059669;">★黄金</strong>
-                    {{ b.board_name }} <small class="muted">Q{{ b.quintile }}</small>
-                  </span>
-                </template>
-                <span v-else class="muted">今日无板块触发极限冰点</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span class="pill ok">产业链环节</span>
-                <template v-if="data.rhythm_radar.capitulation_nodes && data.rhythm_radar.capitulation_nodes.length">
-                  <span v-for="n in data.rhythm_radar.capitulation_nodes" :key="n.chain_id + ':' + n.node_id"
-                        class="watch-item" @click="openNode(n.chain_id, n.node_id)">
-                    <strong v-if="n.rhythm_code === 'GOLDEN_CAPITULATION'" style="color:#059669;">★黄金</strong>
-                    {{ n.node_name }} <small class="muted">{{ n.chain_name }}</small>
-                  </span>
-                </template>
-                <span v-else class="muted">今日无产业链环节触发极限冰点</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span class="pill ok">★黄金冰点·资金吸筹个股</span>
-                <template v-if="data.rhythm_radar.golden_stocks.length">
-                  <span v-for="s in data.rhythm_radar.golden_stocks" :key="s.ts_code"
-                        class="watch-item" @click="openCompany(s.ts_code)">
-                    {{ s.name }} <small class="muted">Q{{ s.quintile }}</small>
-                  </span>
-                </template>
-                <span v-else class="muted">今日无个股触发黄金冰点</span>
-              </div>
+            <div class="zone-right-side">
+              <span class="zone-count">{{ rz.cards.length }}</span>
+              <span class="zone-badge">{{ rz.badge }}</span>
+              <span class="zone-chevron">{{ open[rz.key] ? '收起' : '展开' }}</span>
             </div>
           </div>
 
-          <div id="zone-左侧止跌试错" class="zone-block">
-            <div class="zone-head zone-trend">
-              <div class="zone-title">
-                <span class="zone-dot"></span>
-                <strong>左侧止跌试错区</strong>
-                <span class="zone-sub">低估缩量 + 初现止跌拐头且未急涨（7年实证5日大跌踩雷率仅 5.6%，破前低止损）</span>
-              </div>
-              <div class="zone-right-side">
-                <span class="zone-count">{{ (data.rhythm_radar.left_trial_boards.length) + (data.rhythm_radar.left_trial_nodes?.length || 0) }}</span>
-                <span class="zone-badge">板块 + 产业链 + 个股</span>
-              </div>
-            </div>
-            <div class="panel" style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span class="pill ok">申万板块</span>
-                <template v-if="data.rhythm_radar.left_trial_boards.length">
-                  <span v-for="b in data.rhythm_radar.left_trial_boards" :key="b.board_id"
-                        class="watch-item" @click="openBoardId(b.board_id)">
-                    {{ b.board_name }} <small class="muted">Q{{ b.quintile }}</small>
+          <div class="card-grid" v-if="rz.cards.length > 0">
+            <article v-for="c in visibleCards(rz.key, rz.cards)" :key="c.uid"
+                     class="cockpit-card" :class="rz.tone" @click="openRhythmCard(c)">
+              <header class="card-head">
+                <div class="card-title">
+                  <strong>{{ c.title }}</strong>
+                  <span class="badge-style">{{ c.kindLabel }}</span>
+                  <span v-if="c.subTag" class="badge-lv">{{ c.subTag }}</span>
+                  <span class="pill" :class="c.isGolden ? 'ok' : rz.tone === 'zone-risk' ? 'warn-cell' : ''">
+                    {{ c.isGolden ? '★ 黄金冰点' : c.rhythmLabel }}
                   </span>
-                </template>
-                <span v-else class="muted">今日无板块触发左侧止跌试错</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span class="pill ok">产业链环节</span>
-                <template v-if="data.rhythm_radar.left_trial_nodes && data.rhythm_radar.left_trial_nodes.length">
-                  <span v-for="n in data.rhythm_radar.left_trial_nodes" :key="n.chain_id + ':' + n.node_id"
-                        class="watch-item" @click="openNode(n.chain_id, n.node_id)">
-                    {{ n.node_name }} <small class="muted">{{ n.chain_name }}</small>
-                  </span>
-                </template>
-                <span v-else class="muted">今日无产业链环节触发左侧止跌试错</span>
-              </div>
-              <div v-if="data.rhythm_radar.left_trial_stocks.length" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span class="pill ok">左侧止跌试错个股</span>
-                <span v-for="s in data.rhythm_radar.left_trial_stocks" :key="s.ts_code"
-                      class="watch-item" @click="openCompany(s.ts_code)">
-                  {{ s.name }} <small class="muted">Q{{ s.quintile }}</small>
+                </div>
+                <span class="badge-pool" :class="c.riskGate === 'VETO' ? '' : 'ghost'">
+                  Q{{ c.quintile }} · {{ c.riskGate === 'PASS' ? '放行' : c.riskGate === 'VETO' ? '红牌' : '警示' }}
                 </span>
-              </div>
-            </div>
-          </div>
+              </header>
 
-          <div id="zone-急涨乖离禁追" class="zone-block">
-            <div class="zone-head zone-risk">
-              <div class="zone-title">
-                <span class="zone-dot"></span>
-                <strong>急涨乖离 · 禁追反弹预警区</strong>
-                <span class="zone-sub">5日急涨 ≥8% 或偏离 MA20 ≥6%（7年实证5日大跌踩雷率 15.8%），严禁追阳线、等回踩</span>
+              <div class="bar-row">
+                <span class="bar-label">实证综合</span>
+                <div class="bar"><div class="bar-fill opp" :style="{ width: Math.min(100, c.compositeScore) + '%' }"></div></div>
+                <span class="bar-val">{{ c.compositeScore.toFixed(0) }}分</span>
               </div>
-              <div class="zone-right-side">
-                <span class="zone-count">{{ (data.rhythm_radar.overheat_boards.length) + (data.rhythm_radar.overheat_nodes?.length || 0) }}</span>
-                <span class="zone-badge">板块 + 产业链防追高</span>
+              <div class="bar-row">
+                <span class="bar-label">估值赔率</span>
+                <div class="bar"><div class="bar-fill" :class="rz.tone === 'zone-risk' ? 'risk' : 'opp'" :style="{ width: Math.min(100, c.valuationOdds) + '%' }"></div></div>
+                <span class="bar-val">{{ c.valuationOdds.toFixed(0) }}分</span>
               </div>
-            </div>
-            <div class="panel" style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span class="pill warn-cell">申万板块</span>
-                <template v-if="data.rhythm_radar.overheat_boards.length">
-                  <span v-for="b in data.rhythm_radar.overheat_boards" :key="b.board_id"
-                        class="watch-item" @click="openBoardId(b.board_id)">
-                    {{ b.board_name }} <small class="muted">等回踩</small>
-                  </span>
-                </template>
-                <span v-else class="muted">今日无板块触发急涨乖离</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span class="pill warn-cell">产业链环节</span>
-                <template v-if="data.rhythm_radar.overheat_nodes && data.rhythm_radar.overheat_nodes.length">
-                  <span v-for="n in data.rhythm_radar.overheat_nodes" :key="n.chain_id + ':' + n.node_id"
-                        class="watch-item" @click="openNode(n.chain_id, n.node_id)">
-                    {{ n.node_name }} <small class="muted">{{ n.chain_name }}</small>
-                  </span>
-                </template>
-                <span v-else class="muted">今日无产业链环节触发急涨乖离</span>
-              </div>
-            </div>
+
+              <p class="say met">
+                <span>7年实证</span>
+                60日胜率 {{ pct1(c.win60) }} · 盈亏比 {{ c.rr60 ? c.rr60.toFixed(2) + ':1' : '–' }} · 尾部10% {{ pct1(c.p10) }}
+              </p>
+              <p class="say wait"><span>操作提示</span>{{ c.actionHint }}</p>
+            </article>
           </div>
-        </template>
+          <div v-else class="empty-note">当前交易日无标的落入该区。</div>
+
+          <button v-if="hiddenCards(rz.key, rz.cards) > 0" type="button" class="btn-more"
+                  @click="expand(rz.key)">
+            展开其余 {{ hiddenCards(rz.key, rz.cards) }} 个标的
+          </button>
+          <button v-else-if="showAll[rz.key] && rz.cards.length > 8" type="button" class="btn-more"
+                  @click="expand(rz.key)">
+            收起至前 8 个
+          </button>
+        </div>
 
         <div v-for="g in data.zones" :key="g.zone_label" :id="'zone-' + g.zone_label" class="zone-block">
           <div class="zone-head" :class="ZONE_TONE[g.zone_label]" @click="toggle(g.zone_label)">
