@@ -219,6 +219,11 @@ export interface CockpitGroup {
 export interface RhythmRadarItem {
   board_id?: string;
   board_name?: string;
+  caliber?: string;
+  level?: string;
+  style?: string;
+  executable?: boolean;
+  etf_code?: string | null;
   chain_id?: string;
   node_id?: string;
   chain_name?: string;

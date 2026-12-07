@@ -176,9 +176,9 @@ export default defineComponent({
         out.push({
           uid: "b:" + b.board_id,
           kind: "board",
-          kindLabel: "申万板块",
+          kindLabel: STYLE_LABEL[b.style || ""] || "板块",
           title: b.board_name || b.board_id || "",
-          subTag: "L2",
+          subTag: b.level || "",
           isGolden: b.rhythm_code === "GOLDEN_CAPITULATION",
           rhythmLabel: b.rhythm_label,
           quintile: b.quintile,
