@@ -261,6 +261,9 @@ def cockpit(
         "capitulation_boards": [],
         "left_trial_boards": [],
         "overheat_boards": [],
+        "capitulation_nodes": [],
+        "left_trial_nodes": [],
+        "overheat_nodes": [],
         "golden_stocks": [],
         "left_trial_stocks": [],
     }
@@ -285,6 +288,23 @@ def cockpit(
         ][:16]
         rhythm_radar["overheat_boards"] = [
             r for r in eb if r.get("rhythm_code") == "SHORT_OVERHEAT"
+        ][:16]
+
+    if views.table_exists("v_empirical_chain"):
+        ec_c = views.records(views.query(
+            "SELECT chain_id, node_id, chain_name, node_name, is_chain, composite_score, quintile, "
+            "risk_gate, rhythm_code, rhythm_label, empirical_rr_60d "
+            "FROM v_empirical_chain WHERE trade_date = (SELECT max(trade_date) FROM v_empirical_chain) "
+            "AND NOT is_chain ORDER BY composite_score DESC NULLS LAST"
+        ))
+        rhythm_radar["capitulation_nodes"] = [
+            r for r in ec_c if r.get("rhythm_code") in ("GOLDEN_CAPITULATION", "CAPITULATION")
+        ][:16]
+        rhythm_radar["left_trial_nodes"] = [
+            r for r in ec_c if r.get("rhythm_code") == "LEFT_TRIAL"
+        ][:16]
+        rhythm_radar["overheat_nodes"] = [
+            r for r in ec_c if r.get("rhythm_code") == "SHORT_OVERHEAT"
         ][:16]
 
     if views.table_exists("v_empirical_stock"):

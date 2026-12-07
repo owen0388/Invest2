@@ -231,6 +231,9 @@ export interface Cockpit extends Envelope {
     capitulation_boards: { board_id: string; board_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
     left_trial_boards: { board_id: string; board_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
     overheat_boards: { board_id: string; board_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
+    capitulation_nodes?: { chain_id: string; node_id: string; chain_name: string; node_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
+    left_trial_nodes?: { chain_id: string; node_id: string; chain_name: string; node_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
+    overheat_nodes?: { chain_id: string; node_id: string; chain_name: string; node_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
     golden_stocks: { ts_code: string; name: string; rhythm_code: string; rhythm_label: string; quintile: number; composite_score: number | null }[];
     left_trial_stocks: { ts_code: string; name: string; rhythm_code: string; rhythm_label: string; quintile: number; composite_score: number | null }[];
   };
