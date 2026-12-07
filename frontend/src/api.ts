@@ -297,6 +297,18 @@ export interface EmpiricalRiskFlag {
   detail: string;
 }
 
+export interface RhythmStats {
+  sample_count: number;
+  win_rate_5d?: number | null;
+  crash_rate_5d?: number | null;
+  win_rate_20d?: number | null;
+  median_ret_20d?: number | null;
+  win_rate_60d?: number | null;
+  median_ret_60d?: number | null;
+  p10_tail_60d?: number | null;
+  rr_60d?: number | null;
+}
+
 export interface EmpiricalCardData {
   trade_date: string;
   valuation_odds: number | null;
@@ -310,6 +322,11 @@ export interface EmpiricalCardData {
   risk_gate: string;
   risk_flag_count: number;
   risk_flags: EmpiricalRiskFlag[];
+  rhythm_code?: string;
+  rhythm_label?: string;
+  rhythm_tone?: string;
+  rhythm_hint?: string;
+  rhythm_stats?: RhythmStats | null;
   weights: Record<string, number>;
   date_range: string[];
   sample_count: number | null;
@@ -449,6 +466,8 @@ export interface ChainNodeRow {
   empirical_gate?: string | null;
   empirical_rr_60d?: number | null;
   win_rate_60d?: number | null;
+  rhythm_code?: string | null;
+  rhythm_label?: string | null;
 }
 
 export interface ChainsOverview extends Envelope {
@@ -501,6 +520,8 @@ export interface ChainStockRow {
   empirical_gate?: string | null;
   empirical_rr_60d?: number | null;
   win_rate_60d?: number | null;
+  rhythm_code?: string | null;
+  rhythm_label?: string | null;
 }
 
 export interface CompanyAnn {

@@ -569,7 +569,7 @@ def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[
     if views.table_exists("v_empirical_board_hist"):
         eh_df = views.query(
             "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, flow_resonance, "
-            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask "
+            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
             "FROM v_empirical_board_hist WHERE board_id = ? ORDER BY trade_date DESC LIMIT ?",
             [board_id, days],
         ).sort_values("trade_date")
@@ -780,7 +780,7 @@ def chain_detail(chain_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[
     if views.table_exists("v_empirical_chain_hist"):
         eh_df = views.query(
             "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
-            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask "
+            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
             "FROM v_empirical_chain_hist WHERE chain_id = ? AND node_id = '__chain__' "
             "ORDER BY trade_date DESC LIMIT ?",
             [chain_id, days],
@@ -856,7 +856,7 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
                 ph = ",".join("?" for _ in scodes)
                 edf = views.query(
                     f"SELECT ts_code, composite_score, quintile, quintile_label, risk_gate, "
-                    f"win_rate_60d, empirical_rr_60d FROM v_empirical_stock "
+                    f"rhythm_code, rhythm_label, win_rate_60d, empirical_rr_60d FROM v_empirical_stock "
                     f"WHERE ts_code IN ({ph}) AND trade_date = (SELECT max(trade_date) FROM v_empirical_stock)",
                     scodes,
                 )
@@ -869,6 +869,8 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
                         s["empirical_gate"] = er.get("risk_gate")
                         s["empirical_rr_60d"] = er.get("empirical_rr_60d")
                         s["win_rate_60d"] = er.get("win_rate_60d")
+                        s["rhythm_code"] = er.get("rhythm_code")
+                        s["rhythm_label"] = er.get("rhythm_label")
 
     announcements: list[dict[str, Any]] = []
     if stocks and views.table_exists("v_company_ann"):
@@ -900,7 +902,7 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
     if views.table_exists("v_empirical_chain_hist"):
         eh_df = views.query(
             "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
-            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask "
+            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
             "FROM v_empirical_chain_hist WHERE chain_id = ? AND node_id = ? "
             "ORDER BY trade_date DESC LIMIT ?",
             [chain_id, node_id, days],
@@ -953,6 +955,7 @@ _RISK_MASK_SPEC: dict[str, list[tuple[int, str, str, str]]] = {
         (4, "medium", "估值处于历史高位", "当日板块 PB 中位数处于近 3 年 ≥85% 分位"),
         (8, "high", "基本面失速", "当日披露口径下营收同比为负且扣非净利同比 <-10%"),
         (16, "medium", "跌破MA60中期走弱", "当日收盘低于 MA60 且站上 MA20 占比 <35%"),
+        (32, "high", "短期急涨高乖离", "当日近 5 日涨幅 ≥8% 或偏离 MA20 ≥6%（7年实证5日大跌踩雷率 14.9%，禁追阳线）"),
     ],
     "chain": [
         (1, "high", "换手率极端拥挤", "当日环节换手率中位数处于近 3 年 ≥88% 分位"),
@@ -960,6 +963,7 @@ _RISK_MASK_SPEC: dict[str, list[tuple[int, str, str, str]]] = {
         (4, "medium", "估值处于3年高位", "当日环节 PB 中位数处于近 3 年 ≥85% 分位"),
         (8, "high", "环节基本面承压", "当日环节营收扣非双降或亏损股占比 ≥45%"),
         (16, "medium", "跌破MA60中期走弱", "当日环节指数低于 MA60 且站上 MA20 广度 <35%"),
+        (32, "high", "短期急涨高乖离", "当日近 5 日涨幅 ≥8% 或偏离 MA20 ≥6%（切勿追阳线，等回踩 MA20）"),
     ],
     "stock": [
         (1, "high", "财务承压/亏损", "当日 TTM 净利润为负或资产负债率 >70%"),
@@ -967,6 +971,7 @@ _RISK_MASK_SPEC: dict[str, list[tuple[int, str, str, str]]] = {
         (4, "high", "换手率极端拥挤", "当日换手率处于自身历史 ≥92% 分位，筹码过热"),
         (8, "medium", "估值处于历史高位", "当日 PB 处于自身历史 ≥88% 分位，安全边际薄"),
         (16, "medium", "跌破MA60中期走弱", "当日收盘低于 60 日均线"),
+        (32, "high", "短期急涨高乖离", "当日近 5 日涨幅 ≥10% 或偏离 MA20 ≥8%（7年实证5日大跌踩雷率 19.1%，等回踩）"),
     ],
 }
 
@@ -1067,10 +1072,13 @@ def _build_chain_node_cockpit_history(
 def _enrich_empirical_history(rows: list[dict[str, Any]], side: str) -> list[dict[str, Any]]:
     if not rows:
         return []
+    from ..research.empirical import RHYTHM_META
+
     meta = _load_empirical_meta().get(side) or {}
     weights = meta.get("weights") or {}
     date_range = meta.get("date_range") or []
     regime = meta.get("regime_lookup") or {}
+    rstats_map = meta.get("rhythm_stats") or {}
     out: list[dict[str, Any]] = []
     for r in rows:
         q = int(r.get("quintile") or 3)
@@ -1078,6 +1086,8 @@ def _enrich_empirical_history(rows: list[dict[str, Any]], side: str) -> list[dic
         grp = "PASS" if gate == "PASS" else "WARN"
         odds = regime.get(f"{q}:{grp}") or {}
         flags = _decode_risk_mask(r.get("risk_mask"), side)
+        rc = str(r.get("rhythm_code") or "NEUTRAL")
+        rm = RHYTHM_META.get(rc, RHYTHM_META["NEUTRAL"])
         clean = {k: v for k, v in r.items() if k != "risk_mask"}
         out.append({
             **clean,
@@ -1085,6 +1095,11 @@ def _enrich_empirical_history(rows: list[dict[str, Any]], side: str) -> list[dic
             "quintile_label": _QUINTILE_LABELS.get(q, f"Q{q}"),
             "risk_gate": gate,
             "risk_flags": flags,
+            "rhythm_code": rc,
+            "rhythm_label": rm["label"],
+            "rhythm_tone": rm["tone"],
+            "rhythm_hint": rm["hint"],
+            "rhythm_stats": rstats_map.get(rc),
             "weights": weights,
             "date_range": date_range,
             **odds,
@@ -1093,11 +1108,20 @@ def _enrich_empirical_history(rows: list[dict[str, Any]], side: str) -> list[dic
 
 
 def _format_empirical(row: dict[str, Any], side: str) -> dict[str, Any]:
+    from ..research.empirical import RHYTHM_META
+
     meta = _load_empirical_meta().get(side) or {}
     out = {k: v for k, v in row.items() if not k.endswith("_json") and k not in ("year", "fetched_at", "source")}
     out["risk_flags"] = _parse_json_list(row.get("risk_flags_json"))
     out["weights"] = meta.get("weights") or {}
     out["date_range"] = meta.get("date_range") or []
+    rc = str(row.get("rhythm_code") or "NEUTRAL")
+    rm = RHYTHM_META.get(rc, RHYTHM_META["NEUTRAL"])
+    out["rhythm_code"] = rc
+    out["rhythm_label"] = rm["label"]
+    out["rhythm_tone"] = rm["tone"]
+    out["rhythm_hint"] = rm["hint"]
+    out["rhythm_stats"] = (meta.get("rhythm_stats") or {}).get(rc)
     return out
 
 
@@ -1214,7 +1238,7 @@ def company_detail(ts_code: str, days: int = Query(250, ge=30, le=600)) -> dict[
     if views.table_exists("v_empirical_stock_hist"):
         eh_df = views.query(
             "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
-            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask "
+            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
             "FROM v_empirical_stock_hist WHERE ts_code = ? ORDER BY trade_date DESC LIMIT ?",
             [code, days],
         ).sort_values("trade_date")

@@ -127,6 +127,11 @@ export default defineComponent({
         tone: (r) => (r.empirical_gate === "PASS" ? "ok" : r.empirical_gate === "VETO" ? "warn-cell" : ""),
       },
       {
+        key: "rhythm_label", label: "入场节奏", align: "center", width: "110px",
+        format: (r) => (r.rhythm_label ? String(r.rhythm_label) : "–"),
+        tone: (r) => (r.rhythm_code === "CAPITULATION" || r.rhythm_code === "LEFT_TRIAL" || r.rhythm_code === "RIGHT_SWEET" ? "ok" : r.rhythm_code === "SHORT_OVERHEAT" ? "warn-cell" : ""),
+      },
+      {
         key: "empirical_rr_60d", label: "60日盈亏比", align: "right", width: "80px",
         format: (r) => (r.empirical_rr_60d ? `${Number(r.empirical_rr_60d).toFixed(2)}:1` : "–"),
       },

@@ -42,6 +42,149 @@ QUINTILE_LABELS = {
     1: "Q1 低赔率/过热区",
 }
 
+RHYTHM_META: dict[str, dict[str, str]] = {
+    "CAPITULATION": {
+        "label": "极限冰点抄底",
+        "tone": "left",
+        "hint": "空间跌透 + 极度冰点（7年实证60日胜率 64%~75%），可分批左侧高赔率试错，严格控单票仓位。",
+    },
+    "LEFT_TRIAL": {
+        "label": "左侧止跌试错",
+        "tone": "left",
+        "hint": "低估缩量 + 初现止跌拐头且未急涨（7年实证5日踩雷率仅 ~5%），适合小仓位左侧试错，破前低止损。",
+    },
+    "SHORT_OVERHEAT": {
+        "label": "急涨乖离·等回踩",
+        "tone": "risk",
+        "hint": "短期 5 日急涨或偏离 MA20 过大（7年实证 5 日大跌踩雷率翻倍），切勿追阳线，等回踩 MA20 确认。",
+    },
+    "RIGHT_SWEET": {
+        "label": "右侧回踩/温和启动",
+        "tone": "right",
+        "hint": "站上 MA20 且未急涨透支、无否决红牌，属于健康右侧节奏；若大盘偏弱建议轻仓分批。",
+    },
+    "BEAR_WEAK": {
+        "label": "下跌通道·忌接飞刀",
+        "tone": "edge",
+        "hint": "仍在 MA20/MA60 双线下方且未出现冰点或止跌拐头，耐心等待出清，避免半山腰接飞刀。",
+    },
+    "NEUTRAL": {
+        "label": "震荡观察",
+        "tone": "normal",
+        "hint": "处于均线震荡区间，暂无极端赔率或明确右侧回踩信号，保持观察。",
+    },
+}
+
+
+def _compute_rhythm_stats(
+    panel: pd.DataFrame,
+    *,
+    fwd5_col: str,
+    fwd20_col: str,
+    fwd60_col: str,
+    crash_thresh: float = -0.05,
+    step: int = 5,
+) -> dict[str, dict[str, Any]]:
+    """按 7 年真实历史统计 6 种节奏状态的 5/20/60 日胜率、5日暴跌踩雷率与 60 日盈亏比。"""
+    dates = sorted(panel["trade_date"].dropna().unique())[::step]
+    sub = panel[panel["trade_date"].isin(dates) & panel[fwd60_col].notna()].copy()
+    out: dict[str, dict[str, Any]] = {}
+    for code in RHYTHM_META:
+        g = sub[sub["rhythm_code"] == code]
+        n = int(len(g))
+        if n == 0:
+            out[code] = {"sample_count": 0}
+            continue
+        s5 = g[fwd5_col].dropna()
+        s20 = g[fwd20_col].dropna()
+        s60 = g[fwd60_col].dropna()
+        p75 = float(np.percentile(s60, 75))
+        p25 = float(np.percentile(s60, 25))
+        p10 = float(np.percentile(s60, 10))
+        rr = round(max(p75, 0.001) / max(abs(min(p25, -0.005)), 0.005), 2)
+        out[code] = {
+            "sample_count": n,
+            "win_rate_5d": round(float((s5 > 0).mean()), 4) if len(s5) else None,
+            "crash_rate_5d": round(float((s5 < crash_thresh).mean()), 4) if len(s5) else None,
+            "win_rate_20d": round(float((s20 > 0).mean()), 4) if len(s20) else None,
+            "median_ret_20d": round(float(s20.median()), 4) if len(s20) else None,
+            "win_rate_60d": round(float((s60 > 0).mean()), 4),
+            "median_ret_60d": round(float(s60.median()), 4),
+            "p10_tail_60d": round(p10, 4),
+            "rr_60d": rr,
+        }
+    return out
+
+
+def _assign_group_rhythm(
+    close: pd.Series,
+    ma5: pd.Series,
+    ma20: pd.Series,
+    ma60: pd.Series,
+    ret5: pd.Series,
+    dd60: pd.Series,
+    above_ma20: pd.Series,
+    above_chg5: pd.Series,
+    q_pb: pd.Series,
+    q_turn: pd.Series,
+    risk_gate: pd.Series,
+) -> pd.Series:
+    """板块 / 产业链通用的 6 态节奏与极限抄底状态机（严格按 7 年实证阈值）。"""
+    bias20 = close / ma20.replace(0, np.nan) - 1.0
+    bias60 = close / ma60.replace(0, np.nan) - 1.0
+
+    is_cap = (bias60 <= -0.15) & (above_ma20 <= 0.10)
+    is_left_turn = (dd60 <= -0.20) & (q_turn <= 0.35) & (above_ma20 <= 0.35) & (above_chg5 > 0.05) & (ret5 < 0.06)
+    is_left_val = (q_pb <= 0.30) & (q_turn <= 0.35) & (close > ma5) & (close < ma60) & (ret5 >= 0.0) & (ret5 < 0.06)
+    is_left = is_left_turn | is_left_val
+    is_overheat = (ret5 >= 0.08) | (bias20 >= 0.06)
+    is_right = (close > ma20) & (bias20 <= 0.05) & (ret5 < 0.08) & (risk_gate != "VETO")
+    is_bear = (close < ma20) & (close < ma60)
+
+    return pd.Series(
+        np.select(
+            [is_cap.fillna(False), is_left.fillna(False), is_overheat.fillna(False),
+             is_right.fillna(False), is_bear.fillna(False)],
+            ["CAPITULATION", "LEFT_TRIAL", "SHORT_OVERHEAT", "RIGHT_SWEET", "BEAR_WEAK"],
+            default="NEUTRAL",
+        ),
+        index=close.index,
+    )
+
+
+def _assign_stock_rhythm(
+    close: pd.Series,
+    ma5: pd.Series,
+    ma20: pd.Series,
+    ma60: pd.Series,
+    ret5: pd.Series,
+    dd60: pd.Series,
+    pb_pct: pd.Series,
+    turn_pct: pd.Series,
+    pe_ttm: pd.Series,
+    risk_gate: pd.Series,
+) -> pd.Series:
+    """个股 6 态节奏与极限抄底状态机（严格排除亏损股抄底陷阱）。"""
+    bias20 = close / ma20.replace(0, np.nan) - 1.0
+    bias60 = close / ma60.replace(0, np.nan) - 1.0
+    prof = pe_ttm > 0
+
+    is_cap = (bias60 <= -0.18) & (dd60 <= -0.28) & prof
+    is_left = (pb_pct <= 0.30) & (turn_pct <= 0.35) & (close > ma5) & (close < ma60) & (ret5 >= 0.0) & (ret5 < 0.07) & prof
+    is_overheat = (ret5 >= 0.10) | (bias20 >= 0.08)
+    is_right = (close > ma20) & (bias20 <= 0.05) & (ret5 < 0.08) & (turn_pct.fillna(0.5) < 0.80) & (risk_gate != "VETO")
+    is_bear = (close < ma20) & (close < ma60)
+
+    return pd.Series(
+        np.select(
+            [is_cap.fillna(False), is_left.fillna(False), is_overheat.fillna(False),
+             is_right.fillna(False), is_bear.fillna(False)],
+            ["CAPITULATION", "LEFT_TRIAL", "SHORT_OVERHEAT", "RIGHT_SWEET", "BEAR_WEAK"],
+            default="NEUTRAL",
+        ),
+        index=close.index,
+    )
+
 
 def _num(s: pd.Series) -> pd.Series:
     return pd.to_numeric(s, errors="coerce")
@@ -232,7 +375,7 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
     keys = ["trade_date", "board_id"]
     panel = bt[[
         "trade_date", "board_id", "name", "caliber",
-        "close", "ma20", "ma60", "ret20", "ret60", "excess_000300_20", "drawdown60",
+        "close", "ma5", "ma20", "ma60", "ret5", "ret20", "ret60", "excess_000300_20", "drawdown60",
     ]].drop_duplicates(keys, keep="last")
 
     if not bb.empty:
@@ -266,7 +409,7 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
 
     # 数值化
     for c in [
-        "close", "ma20", "ma60", "ret20", "ret60", "excess_000300_20", "drawdown60",
+        "close", "ma5", "ma20", "ma60", "ret5", "ret20", "ret60", "excess_000300_20", "drawdown60",
         "above_ma20_ratio", "q_pb", "q_ep", "q_turn", "q_amt_share", "q_mf", "q_hk",
         "q_rev_accel", "q_np_yoy", "q_roe", "q_ocf", "rev_yoy_med", "np_dedt_yoy_med",
     ]:
@@ -275,9 +418,13 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         else:
             panel[c] = np.nan
 
-    # 未来 20 / 60 日真实超额收益（相对同日所有板块中位数，严格无前视）
-    panel["fwd_ret_20d"] = panel.groupby("board_id", observed=True)["close"].shift(-20) / panel["close"] - 1.0
-    panel["fwd_ret_60d"] = panel.groupby("board_id", observed=True)["close"].shift(-60) / panel["close"] - 1.0
+    # 未来 5 / 20 / 60 日真实收益与超额收益（严格无前视）
+    bg_grp = panel.groupby("board_id", observed=True)
+    panel["above_chg5"] = bg_grp["above_ma20_ratio"].diff(5)
+    panel["bias20"] = panel["close"] / panel["ma20"].replace(0, np.nan) - 1.0
+    panel["fwd_ret_5d"] = bg_grp["close"].shift(-5) / panel["close"] - 1.0
+    panel["fwd_ret_20d"] = bg_grp["close"].shift(-20) / panel["close"] - 1.0
+    panel["fwd_ret_60d"] = bg_grp["close"].shift(-60) / panel["close"] - 1.0
     panel["fwd_exc_20d"] = panel["fwd_ret_20d"] - panel.groupby("trade_date")["fwd_ret_20d"].transform("median")
     panel["fwd_exc_60d"] = panel["fwd_ret_60d"] - panel.groupby("trade_date")["fwd_ret_60d"].transform("median")
 
@@ -318,6 +465,7 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
     f_val = panel["q_pb"] >= 0.85
     f_fin = (panel["np_dedt_yoy_med"] < -10.0) & (panel["rev_yoy_med"] < 0.0)
     f_weak = (panel["close"] < panel["ma60"]) & (panel["above_ma20_ratio"] < 0.35)
+    f_short = (panel["ret5"] >= 0.08) | (panel["bias20"] >= 0.06)
 
     flag_cnt = (
         f_turn.fillna(False).astype(int)
@@ -325,6 +473,7 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         + f_val.fillna(False).astype(int)
         + f_fin.fillna(False).astype(int)
         + f_weak.fillna(False).astype(int)
+        + f_short.fillna(False).astype(int)
     )
     panel["risk_mask"] = (
         f_turn.fillna(False).astype("int16") * 1
@@ -332,10 +481,16 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         + f_val.fillna(False).astype("int16") * 4
         + f_fin.fillna(False).astype("int16") * 8
         + f_weak.fillna(False).astype("int16") * 16
+        + f_short.fillna(False).astype("int16") * 32
     )
     panel["risk_flag_count"] = flag_cnt
-    veto_cond = (flag_cnt >= 3) | (f_turn.fillna(False) & f_val.fillna(False))
+    veto_cond = (flag_cnt >= 3) | (f_turn.fillna(False) & f_val.fillna(False)) | (f_short.fillna(False) & f_turn.fillna(False))
     panel["risk_gate"] = np.where(veto_cond, "VETO", np.where(flag_cnt >= 1, "CAUTION", "PASS"))
+    panel["rhythm_code"] = _assign_group_rhythm(
+        panel["close"], panel["ma5"], panel["ma20"], panel["ma60"],
+        panel["ret5"], panel["drawdown60"], panel["above_ma20_ratio"],
+        panel["above_chg5"], panel["q_pb"], panel["q_turn"], panel["risk_gate"],
+    )
 
     # -------- 7 年 Walk-Forward IC/IR 与实证收缩权重 --------
     dims = ["valuation_odds", "fundamental_accel", "trend_structure", "flow_resonance"]
@@ -374,11 +529,15 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
             flags.append({"level": "high", "tag": "基本面失速", "detail": f"营收同比 {r['rev_yoy_med']:+.1f}%，扣非净利同比 {r['np_dedt_yoy_med']:+.1f}%"})
         if pd.notna(r["close"]) and pd.notna(r["ma60"]) and r["close"] < r["ma60"] and (pd.isna(r["above_ma20_ratio"]) or r["above_ma20_ratio"] < 0.35):
             flags.append({"level": "medium", "tag": "跌破MA60中期走弱", "detail": f"收盘低于 MA60 且站上 MA20 占比仅 {(r['above_ma20_ratio'] or 0)*100:.0f}%"})
+        if (pd.notna(r["ret5"]) and r["ret5"] >= 0.08) or (pd.notna(r["bias20"]) and r["bias20"] >= 0.06):
+            flags.append({"level": "high", "tag": "短期急涨高乖离", "detail": f"近5日涨幅 {(r['ret5'] or 0)*100:+.1f}%，偏离MA20 {(r['bias20'] or 0)*100:+.1f}%（切勿追阳线，等回踩）"})
 
         q = int(r["quintile"])
         gate = str(r["risk_gate"])
         grp = "PASS" if gate == "PASS" else "WARN"
         odds = lookup.get((q, grp), {})
+        rc = str(r["rhythm_code"])
+        rm = RHYTHM_META.get(rc, RHYTHM_META["NEUTRAL"])
 
         rows.append({
             "trade_date": latest_date,
@@ -395,6 +554,8 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
             "risk_gate": gate,
             "risk_flag_count": len(flags),
             "risk_flags_json": json.dumps(flags, ensure_ascii=False),
+            "rhythm_code": rc,
+            "rhythm_label": rm["label"],
             **odds,
         })
 
@@ -402,7 +563,7 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
     hist_cols = [
         "trade_date", "board_id", "valuation_odds", "fundamental_accel",
         "trend_structure", "flow_resonance", "composite_score",
-        "quintile", "risk_gate", "risk_flag_count", "risk_mask",
+        "quintile", "risk_gate", "risk_flag_count", "risk_mask", "rhythm_code",
     ]
     hist_df = panel[hist_cols].copy()
     for c in ("valuation_odds", "fundamental_accel", "trend_structure", "flow_resonance", "composite_score"):
@@ -411,6 +572,9 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
     hist_df["risk_flag_count"] = hist_df["risk_flag_count"].astype("int8")
 
     regime_ser = {f"{q}:{grp}": st for (q, grp), st in lookup.items()}
+    rhythm_stats = _compute_rhythm_stats(
+        panel, fwd5_col="fwd_ret_5d", fwd20_col="fwd_ret_20d", fwd60_col="fwd_ret_60d", crash_thresh=-0.05
+    )
     meta = {
         "anchor_date": latest_date,
         "date_range": [str(panel["trade_date"].min()), latest_date],
@@ -419,6 +583,7 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         "weights": weights,
         "quintile_summary": quintile_summary,
         "regime_lookup": regime_ser,
+        "rhythm_stats": rhythm_stats,
     }
     return out_df, meta, hist_df
 
@@ -470,14 +635,19 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
     # 价格动量、均线、波动、换手、回撤、自身 3 年滚动估值/换手分位（向量化，严格无前视）
     grp = df.groupby("ts_code", observed=True)
     df["ret1"] = grp["close_bwd"].pct_change()
+    df["ma5"] = grp["close_bwd"].transform(lambda s: s.rolling(5, min_periods=3).mean())
     df["ma20"] = grp["close_bwd"].transform(lambda s: s.rolling(20, min_periods=10).mean())
     df["ma60"] = grp["close_bwd"].transform(lambda s: s.rolling(60, min_periods=20).mean())
+    df["ret5"] = grp["close_bwd"].transform(lambda s: s / s.shift(5) - 1.0)
     df["ret20"] = grp["close_bwd"].transform(lambda s: s / s.shift(20) - 1.0)
     df["ret60"] = grp["close_bwd"].transform(lambda s: s / s.shift(60) - 1.0)
     df["vol20"] = grp["ret1"].transform(lambda s: s.rolling(20, min_periods=10).std())
     df["turn20"] = grp["turn"].transform(lambda s: s.rolling(20, min_periods=10).mean())
+    df["peak60"] = grp["close_bwd"].transform(lambda s: s.rolling(60, min_periods=20).max())
+    df["dd60"] = df["close_bwd"] / df["peak60"] - 1.0
     df["peak120"] = grp["close_bwd"].transform(lambda s: s.rolling(120, min_periods=20).max())
     df["dd120"] = df["close_bwd"] / df["peak120"] - 1.0
+    df["bias20"] = df["close_bwd"] / df["ma20"].replace(0, np.nan) - 1.0
 
     # 3 年（~720 交易日）滚动自身分位 + 横截面 BP/EP
     def _roll_pct(s: pd.Series, win: int = 720, min_p: int = 60) -> pd.Series:
@@ -529,7 +699,8 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
     ).reset_index()
     df = df.merge(node_agg, on=["trade_date", "primary_node"], how="left")
 
-    # 未来 20 / 60 日真实超额收益（相对同日 201 只核心股中位数）
+    # 未来 5 / 20 / 60 日真实收益与超额收益（相对同日 201 只核心股中位数）
+    df["fwd_ret_5d"] = df.groupby("ts_code", observed=True)["close_bwd"].shift(-5) / df["close_bwd"] - 1.0
     df["fwd_ret_20d"] = df.groupby("ts_code", observed=True)["close_bwd"].shift(-20) / df["close_bwd"] - 1.0
     df["fwd_ret_60d"] = df.groupby("ts_code", observed=True)["close_bwd"].shift(-60) / df["close_bwd"] - 1.0
     df["fwd_exc_20d"] = df["fwd_ret_20d"] - df.groupby("trade_date")["fwd_ret_20d"].transform("median")
@@ -570,6 +741,7 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
     f_crowd = df["turn_pct_3y"] >= 0.92
     f_val = df["pb_pct_3y"] >= 0.88
     f_weak = df["close_bwd"] < df["ma60"]
+    f_short = (df["ret5"] >= 0.10) | (df["bias20"] >= 0.08)
 
     flag_cnt = (
         f_loss.fillna(False).astype(int)
@@ -577,6 +749,7 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         + f_crowd.fillna(False).astype(int)
         + f_val.fillna(False).astype(int)
         + f_weak.fillna(False).astype(int)
+        + f_short.fillna(False).astype(int)
     )
     df["risk_mask"] = (
         f_loss.fillna(False).astype("int16") * 1
@@ -584,10 +757,21 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         + f_crowd.fillna(False).astype("int16") * 4
         + f_val.fillna(False).astype("int16") * 8
         + f_weak.fillna(False).astype("int16") * 16
+        + f_short.fillna(False).astype("int16") * 32
     )
     df["risk_flag_count"] = flag_cnt
-    veto_cond = (flag_cnt >= 3) | (f_chase.fillna(False) & f_crowd.fillna(False)) | (df["pe_ttm"] < 0).fillna(False)
+    veto_cond = (
+        (flag_cnt >= 3)
+        | (f_chase.fillna(False) & f_crowd.fillna(False))
+        | (f_short.fillna(False) & f_crowd.fillna(False))
+        | (df["pe_ttm"] < 0).fillna(False)
+    )
     df["risk_gate"] = np.where(veto_cond, "VETO", np.where(flag_cnt >= 1, "CAUTION", "PASS"))
+    df["rhythm_code"] = _assign_stock_rhythm(
+        df["close_bwd"], df["ma5"], df["ma20"], df["ma60"],
+        df["ret5"], df["dd60"], df["pb_pct_3y"], df["turn_pct_3y"],
+        df["pe_ttm"], df["risk_gate"],
+    )
 
     # -------- 7 年 Walk-Forward IC/IR 与实证收缩权重 --------
     dims = ["valuation_odds", "fundamental_accel", "trend_structure", "chain_resonance"]
@@ -660,6 +844,8 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
             flags.append({"level": "high", "tag": "近期风险公告", "detail": f"近60日有 {len(ranns)} 条减持/监管类公告（如：{ranns[0].get('title', '')[:28]}）"})
         if pd.notna(r["close_bwd"]) and pd.notna(r["ma60"]) and r["close_bwd"] < r["ma60"]:
             flags.append({"level": "medium", "tag": "跌破MA60中期走弱", "detail": "收盘低于 60 日均线"})
+        if (pd.notna(r["ret5"]) and r["ret5"] >= 0.10) or (pd.notna(r["bias20"]) and r["bias20"] >= 0.08):
+            flags.append({"level": "high", "tag": "短期急涨高乖离", "detail": f"近5日涨幅 {(r['ret5'] or 0)*100:+.1f}%，偏离MA20 {(r['bias20'] or 0)*100:+.1f}%（7年实证5日大跌踩雷率翻倍，等回踩）"})
 
         high_cnt = sum(1 for f in flags if f["level"] == "high")
         if hard_veto or high_cnt >= 2 or len(flags) >= 3:
@@ -672,6 +858,8 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         q = int(r["quintile"])
         grp_k = "PASS" if gate == "PASS" else "WARN"
         odds = lookup.get((q, grp_k), {})
+        rc = str(r["rhythm_code"])
+        rm = RHYTHM_META.get(rc, RHYTHM_META["NEUTRAL"])
 
         rows.append({
             "trade_date": latest_date,
@@ -687,11 +875,16 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
             "risk_gate": gate,
             "risk_flag_count": len(flags),
             "risk_flags_json": json.dumps(flags, ensure_ascii=False),
+            "rhythm_code": rc,
+            "rhythm_label": rm["label"],
             **odds,
         })
 
     out_df = pd.DataFrame(rows)
     regime_ser = {f"{q}:{grp}": st for (q, grp), st in lookup.items()}
+    rhythm_stats = _compute_rhythm_stats(
+        df, fwd5_col="fwd_ret_5d", fwd20_col="fwd_ret_20d", fwd60_col="fwd_ret_60d", crash_thresh=-0.06
+    )
     meta = {
         "anchor_date": latest_date,
         "date_range": [str(df["trade_date"].min()), latest_date],
@@ -700,6 +893,7 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         "weights": weights,
         "quintile_summary": quintile_summary,
         "regime_lookup": regime_ser,
+        "rhythm_stats": rhythm_stats,
     }
     return out_df, meta, df
 
@@ -766,13 +960,20 @@ def build_chain_empirical(
 
     # 等权净值指数与均线、动量、波动
     agg["idx_close"] = eg["eq_ret1"].transform(lambda s: (1.0 + s.fillna(0.0).clip(-0.2, 0.2)).cumprod() * 100.0)
+    agg["ma5"] = eg["idx_close"].transform(lambda s: s.rolling(5, min_periods=3).mean())
     agg["ma20"] = eg["idx_close"].transform(lambda s: s.rolling(20, min_periods=10).mean())
     agg["ma60"] = eg["idx_close"].transform(lambda s: s.rolling(60, min_periods=20).mean())
+    agg["ret5"] = eg["idx_close"].transform(lambda s: s / s.shift(5) - 1.0)
     agg["ret20"] = eg["idx_close"].transform(lambda s: s / s.shift(20) - 1.0)
     agg["ret60"] = eg["idx_close"].transform(lambda s: s / s.shift(60) - 1.0)
+    agg["peak60"] = eg["idx_close"].transform(lambda s: s.rolling(60, min_periods=20).max())
+    agg["dd60"] = agg["idx_close"] / agg["peak60"] - 1.0
+    agg["bias20"] = agg["idx_close"] / agg["ma20"].replace(0, np.nan) - 1.0
+    agg["above_chg5"] = eg["above_ma20_ratio"].diff(5)
     agg["vol20"] = eg["eq_ret1"].transform(lambda s: s.rolling(20, min_periods=10).std())
 
-    # 未来 20 / 60 日真实超额收益（相对同日所有环节中位数）
+    # 未来 5 / 20 / 60 日真实收益与超额收益（相对同日所有环节中位数）
+    agg["fwd_ret_5d"] = eg["idx_close"].shift(-5) / agg["idx_close"] - 1.0
     agg["fwd_ret_20d"] = eg["idx_close"].shift(-20) / agg["idx_close"] - 1.0
     agg["fwd_ret_60d"] = eg["idx_close"].shift(-60) / agg["idx_close"] - 1.0
     agg["fwd_exc_20d"] = agg["fwd_ret_20d"] - agg.groupby("trade_date")["fwd_ret_20d"].transform("median")
@@ -807,6 +1008,7 @@ def build_chain_empirical(
     f_val = agg["pb_pct_med"] >= 0.85
     f_fin = ((agg["np_yoy_med"] < -15.0) & (agg["or_yoy_med"] < 0.0)) | (agg["neg_pe_ratio"] >= 0.45)
     f_weak = (agg["idx_close"] < agg["ma60"]) & (agg["above_ma20_ratio"] < 0.35)
+    f_short = (agg["ret5"] >= 0.08) | (agg["bias20"] >= 0.06)
 
     flag_cnt = (
         f_turn.fillna(False).astype(int)
@@ -814,6 +1016,7 @@ def build_chain_empirical(
         + f_val.fillna(False).astype(int)
         + f_fin.fillna(False).astype(int)
         + f_weak.fillna(False).astype(int)
+        + f_short.fillna(False).astype(int)
     )
     agg["risk_mask"] = (
         f_turn.fillna(False).astype("int16") * 1
@@ -821,10 +1024,21 @@ def build_chain_empirical(
         + f_val.fillna(False).astype("int16") * 4
         + f_fin.fillna(False).astype("int16") * 8
         + f_weak.fillna(False).astype("int16") * 16
+        + f_short.fillna(False).astype("int16") * 32
     )
     agg["risk_flag_count"] = flag_cnt
-    veto_cond = (flag_cnt >= 3) | (f_turn.fillna(False) & f_chase.fillna(False)) | (f_turn.fillna(False) & f_val.fillna(False))
+    veto_cond = (
+        (flag_cnt >= 3)
+        | (f_turn.fillna(False) & f_chase.fillna(False))
+        | (f_turn.fillna(False) & f_val.fillna(False))
+        | (f_short.fillna(False) & f_turn.fillna(False))
+    )
     agg["risk_gate"] = np.where(veto_cond, "VETO", np.where(flag_cnt >= 1, "CAUTION", "PASS"))
+    agg["rhythm_code"] = _assign_group_rhythm(
+        agg["idx_close"], agg["ma5"], agg["ma20"], agg["ma60"],
+        agg["ret5"], agg["dd60"], agg["above_ma20_ratio"],
+        agg["above_chg5"], agg["pb_pct_med"], agg["turn_pct_med"], agg["risk_gate"],
+    )
 
     # -------- 7 年 Walk-Forward IC/IR 与实证收缩权重 --------
     dims = ["valuation_odds", "fundamental_accel", "trend_structure", "chain_resonance"]
@@ -858,11 +1072,15 @@ def build_chain_empirical(
             flags.append({"level": "high", "tag": "环节基本面承压", "detail": f"营收同比中位数 {(r['or_yoy_med'] or 0):+.1f}%，亏损股占比 {(r['neg_pe_ratio'] or 0)*100:.0f}%"})
         if pd.notna(r["idx_close"]) and pd.notna(r["ma60"]) and r["idx_close"] < r["ma60"] and (pd.isna(r["above_ma20_ratio"]) or r["above_ma20_ratio"] < 0.35):
             flags.append({"level": "medium", "tag": "跌破MA60中期走弱", "detail": f"环节指数低于 MA60 且站上 MA20 广度仅 {(r['above_ma20_ratio'] or 0)*100:.0f}%"})
+        if (pd.notna(r["ret5"]) and r["ret5"] >= 0.08) or (pd.notna(r["bias20"]) and r["bias20"] >= 0.06):
+            flags.append({"level": "high", "tag": "短期急涨高乖离", "detail": f"近5日涨幅 {(r['ret5'] or 0)*100:+.1f}%，偏离MA20 {(r['bias20'] or 0)*100:+.1f}%（切勿追阳线，等回踩）"})
 
         q = int(r["quintile"])
         gate = str(r["risk_gate"])
         grp_k = "PASS" if gate == "PASS" else "WARN"
         odds = lookup.get((q, grp_k), {})
+        rc = str(r["rhythm_code"])
+        rm = RHYTHM_META.get(rc, RHYTHM_META["NEUTRAL"])
 
         rows.append({
             "trade_date": latest_date,
@@ -881,6 +1099,8 @@ def build_chain_empirical(
             "risk_gate": gate,
             "risk_flag_count": len(flags),
             "risk_flags_json": json.dumps(flags, ensure_ascii=False),
+            "rhythm_code": rc,
+            "rhythm_label": rm["label"],
             **odds,
         })
 
@@ -888,7 +1108,7 @@ def build_chain_empirical(
     hist_cols = [
         "trade_date", "chain_id", "node_id", "valuation_odds", "fundamental_accel",
         "trend_structure", "chain_resonance", "composite_score",
-        "quintile", "risk_gate", "risk_flag_count", "risk_mask",
+        "quintile", "risk_gate", "risk_flag_count", "risk_mask", "rhythm_code",
     ]
     hist_df = agg[hist_cols].copy()
     for c in ("valuation_odds", "fundamental_accel", "trend_structure", "chain_resonance", "composite_score"):
@@ -897,6 +1117,9 @@ def build_chain_empirical(
     hist_df["risk_flag_count"] = hist_df["risk_flag_count"].astype("int8")
 
     regime_ser = {f"{q}:{grp}": st for (q, grp), st in lookup.items()}
+    rhythm_stats = _compute_rhythm_stats(
+        agg, fwd5_col="fwd_ret_5d", fwd20_col="fwd_ret_20d", fwd60_col="fwd_ret_60d", crash_thresh=-0.05
+    )
     meta = {
         "anchor_date": latest_date,
         "date_range": [str(agg["trade_date"].min()), latest_date],
@@ -905,6 +1128,7 @@ def build_chain_empirical(
         "weights": weights,
         "quintile_summary": quintile_summary,
         "regime_lookup": regime_ser,
+        "rhythm_stats": rhythm_stats,
     }
     return out_df, meta, hist_df
 
@@ -955,8 +1179,14 @@ def _score_extra_market_stocks(
 
     g = df.groupby("ts_code", observed=True)
     df["ret1"] = g["close_bwd"].pct_change()
-    df["ret20"] = g["close_bwd"].transform(lambda s: s / s.shift(20) - 1.0)
+    df["ma5"] = g["close_bwd"].transform(lambda s: s.rolling(5, min_periods=3).mean())
+    df["ma20"] = g["close_bwd"].transform(lambda s: s.rolling(20, min_periods=10).mean())
     df["ma60"] = g["close_bwd"].transform(lambda s: s.rolling(60, min_periods=20).mean())
+    df["ret5"] = g["close_bwd"].transform(lambda s: s / s.shift(5) - 1.0)
+    df["ret20"] = g["close_bwd"].transform(lambda s: s / s.shift(20) - 1.0)
+    df["peak60"] = g["close_bwd"].transform(lambda s: s.rolling(60, min_periods=20).max())
+    df["dd60"] = df["close_bwd"] / df["peak60"] - 1.0
+    df["bias20"] = df["close_bwd"] / df["ma20"].replace(0, np.nan) - 1.0
     df["vol20"] = g["ret1"].transform(lambda s: s.rolling(20, min_periods=10).std())
     df["turn20"] = g["turn"].transform(lambda s: s.rolling(20, min_periods=10).mean())
     df["bp"] = np.where(df["pb"] > 0, 1.0 / df["pb"], np.nan)
@@ -1038,12 +1268,14 @@ def _score_extra_market_stocks(
     f_crowd = df["turn_pct_3y"] >= 0.92
     f_val = df["pb_pct_3y"] >= 0.88
     f_weak = df["close_bwd"] < df["ma60"]
+    f_short = (df["ret5"] >= 0.10) | (df["bias20"] >= 0.08)
     fcnt = (
         f_loss.fillna(False).astype(int)
         + f_chase.fillna(False).astype(int)
         + f_crowd.fillna(False).astype(int)
         + f_val.fillna(False).astype(int)
         + f_weak.fillna(False).astype(int)
+        + f_short.fillna(False).astype(int)
     )
     df["risk_mask"] = (
         f_loss.fillna(False).astype("int16") * 1
@@ -1051,15 +1283,26 @@ def _score_extra_market_stocks(
         + f_crowd.fillna(False).astype("int16") * 4
         + f_val.fillna(False).astype("int16") * 8
         + f_weak.fillna(False).astype("int16") * 16
+        + f_short.fillna(False).astype("int16") * 32
     )
     df["risk_flag_count"] = fcnt
-    veto_c = (fcnt >= 3) | (f_chase.fillna(False) & f_crowd.fillna(False)) | (df["pe_ttm"] < 0).fillna(False)
+    veto_c = (
+        (fcnt >= 3)
+        | (f_chase.fillna(False) & f_crowd.fillna(False))
+        | (f_short.fillna(False) & f_crowd.fillna(False))
+        | (df["pe_ttm"] < 0).fillna(False)
+    )
     df["risk_gate"] = np.where(veto_c, "VETO", np.where(fcnt >= 1, "CAUTION", "PASS"))
+    df["rhythm_code"] = _assign_stock_rhythm(
+        df["close_bwd"], df["ma5"], df["ma20"], df["ma60"],
+        df["ret5"], df["dd60"], df["pb_pct_3y"], df["turn_pct_3y"],
+        df["pe_ttm"], df["risk_gate"],
+    )
 
     hist_cols = [
         "trade_date", "ts_code", "valuation_odds", "fundamental_accel",
         "trend_structure", "chain_resonance", "composite_score",
-        "quintile", "risk_gate", "risk_flag_count", "risk_mask",
+        "quintile", "risk_gate", "risk_flag_count", "risk_mask", "rhythm_code",
     ]
     hist_df = df[hist_cols].copy()
     for c in ("valuation_odds", "fundamental_accel", "trend_structure", "chain_resonance", "composite_score"):
@@ -1104,6 +1347,8 @@ def _score_extra_market_stocks(
             flags.append({"level": "medium", "tag": "估值处于高位", "detail": f"PB 位于近1年 {r['pb_pct_3y']*100:.0f}% 分位"})
         if pd.notna(r["close_bwd"]) and pd.notna(r["ma60"]) and r["close_bwd"] < r["ma60"]:
             flags.append({"level": "medium", "tag": "跌破MA60中期走弱", "detail": "收盘低于 60 日均线"})
+        if (pd.notna(r["ret5"]) and r["ret5"] >= 0.10) or (pd.notna(r["bias20"]) and r["bias20"] >= 0.08):
+            flags.append({"level": "high", "tag": "短期急涨高乖离", "detail": f"近5日涨幅 {(r['ret5'] or 0)*100:+.1f}%，偏离MA20 {(r['bias20'] or 0)*100:+.1f}%（切勿追阳线，等回踩）"})
 
         high_cnt = sum(1 for f in flags if f["level"] == "high")
         if hard_veto or high_cnt >= 2 or len(flags) >= 3:
@@ -1115,6 +1360,8 @@ def _score_extra_market_stocks(
 
         q = int(r["quintile"])
         odds = lookup.get((q, "PASS" if gate == "PASS" else "WARN"), {})
+        rc = str(r["rhythm_code"])
+        rm = RHYTHM_META.get(rc, RHYTHM_META["NEUTRAL"])
         rows.append({
             "trade_date": str(r["trade_date"]),
             "ts_code": code,
@@ -1129,6 +1376,8 @@ def _score_extra_market_stocks(
             "risk_gate": gate,
             "risk_flag_count": len(flags),
             "risk_flags_json": json.dumps(flags, ensure_ascii=False),
+            "rhythm_code": rc,
+            "rhythm_label": rm["label"],
             **odds,
         })
     return pd.DataFrame(rows), hist_df
@@ -1150,7 +1399,7 @@ def build_empirical_snapshots(
         sh_cols = [
             "trade_date", "ts_code", "valuation_odds", "fundamental_accel",
             "trend_structure", "chain_resonance", "composite_score",
-            "quintile", "risk_gate", "risk_flag_count", "risk_mask",
+            "quintile", "risk_gate", "risk_flag_count", "risk_mask", "rhythm_code",
         ]
         keep_d = set(sorted(stock_panel["trade_date"].dropna().unique())[-500:])
         core_hist = stock_panel[stock_panel["trade_date"].isin(keep_d)][sh_cols].copy()

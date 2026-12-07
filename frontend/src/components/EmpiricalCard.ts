@@ -107,6 +107,24 @@ export default defineComponent({
         <span v-if="activeDate && !isHistorical">点击下方走势图任意日期可回看当天实证分位与赔率。</span>
       </p>
 
+      <div v-if="empirical.rhythm_label" class="callout"
+           :class="empirical.rhythm_tone === 'risk' ? 'danger' : empirical.rhythm_tone === 'edge' ? 'warn' : ''"
+           style="margin:8px 0 10px;padding:9px 12px;display:flex;flex-direction:column;gap:4px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="zone-pill" :class="'zone-' + (empirical.rhythm_tone || 'normal')">
+            节奏：{{ empirical.rhythm_label }}
+          </span>
+          <span style="font-size:12.5px;">{{ empirical.rhythm_hint }}</span>
+        </div>
+        <div v-if="empirical.rhythm_stats && empirical.rhythm_stats.sample_count" class="muted" style="font-size:12px;">
+          该节奏 7 年实证（{{ empirical.rhythm_stats.sample_count }} 次）：
+          5日胜率 {{ fmtPct(empirical.rhythm_stats.win_rate_5d) }} ·
+          5日大跌踩雷率 {{ fmtPct(empirical.rhythm_stats.crash_rate_5d) }} ·
+          20日胜率 {{ fmtPct(empirical.rhythm_stats.win_rate_20d) }}（中位 {{ fmtSignedPct(empirical.rhythm_stats.median_ret_20d, 1) }}） ·
+          60日胜率 {{ fmtPct(empirical.rhythm_stats.win_rate_60d) }}（中位 {{ fmtSignedPct(empirical.rhythm_stats.median_ret_60d, 1) }}，盈亏比 {{ empirical.rhythm_stats.rr_60d ? empirical.rhythm_stats.rr_60d.toFixed(2) + ':1' : '–' }}）
+        </div>
+      </div>
+
       <div class="chain-hl-grid" style="margin-top:8px;">
         <div style="display:flex;flex-direction:column;gap:8px;">
           <div v-for="d in dims" :key="d.key">

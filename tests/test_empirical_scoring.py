@@ -31,6 +31,10 @@ class TestEmpiricalScoringApi:
         assert emp_b["risk_gate"] in ("PASS", "CAUTION", "VETO")
         assert 1 <= emp_b["quintile"] <= 5
         assert emp_b["sample_count"] and emp_b["sample_count"] > 0
+        assert emp_b.get("rhythm_code") in (
+            "CAPITULATION", "LEFT_TRIAL", "SHORT_OVERHEAT", "RIGHT_SWEET", "BEAR_WEAK", "NEUTRAL"
+        )
+        assert emp_b.get("rhythm_label")
         assert len(bd["empirical_history"]) >= 50
 
         # 公司详情（产业链核心股 + 非产业链全市场个股，如 600519.SH 贵州茅台）

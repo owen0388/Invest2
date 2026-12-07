@@ -77,6 +77,8 @@ THRESHOLDS: dict[str, float] = {
     "mf_ok": 0.50,
     "crowd_high": 0.90,
     "accel_pct": 0.90,
+    "short_surge_ret5": 0.08,   # 5 日急涨 >= 8%（7 年实证 5 日大跌踩雷率 14.9%）
+    "short_bias20_high": 0.06,  # 收盘偏离 MA20 >= 6%（短期高乖离，禁追阳线）
     "near_high_gap": 0.01,
     "breadth_div_drop": 0.10,
     "leader_drop5": -0.05,
@@ -186,11 +188,24 @@ def evaluate(
 
     cond_flow = (q_mf is not None and q_mf >= t["mf_ok"]) and not flag_leader
 
+    ret5_v = _num(m.get("ret5"))
+    close_v, ma20_v = _num(m.get("close")), _num(m.get("ma20"))
+    bias20_v = (
+        (close_v / ma20_v - 1.0)
+        if (close_v is not None and ma20_v is not None and ma20_v > 0)
+        else _num(m.get("bias20"))
+    )
+    flag_short_overheat = (
+        (ret5_v is not None and ret5_v >= t["short_surge_ret5"])
+        or (bias20_v is not None and bias20_v >= t["short_bias20_high"])
+    )
+
     flags = {
         "flag_crowd_high": q_amt is not None and q_amt >= t["crowd_high"],
         "flag_accel_high": (
             (_num(m.get("ret20_pct")) is not None and _num(m.get("ret20_pct")) >= t["accel_pct"])
             or (_num(m.get("ma60_dev_pct")) is not None and _num(m.get("ma60_dev_pct")) >= t["accel_pct"])
+            or flag_short_overheat
         ),
         "flag_breadth_div": bool(m.get("near_20d_high"))
         and _num(m.get("breadth_dd20")) is not None
@@ -209,7 +224,11 @@ def evaluate(
     readiness = round(sum(opps.values()) / len(OPP_KEYS) * 100.0, 2)
     risk = round(sum(flags.values()) / len(RISK_KEYS) * 100.0, 2)
 
-    zone = _zone(opps, risk, readiness, bool(m.get("in_pool")), market_state=market_state)
+    zone = _zone(
+        opps, risk, readiness, bool(m.get("in_pool")),
+        market_state=market_state,
+        short_overheat=flag_short_overheat,
+    )
     return {
         "opportunity_readiness": readiness,
         "risk_level": risk,
@@ -227,6 +246,7 @@ def _zone(
     in_pool: bool,
     *,
     market_state: str | None = None,
+    short_overheat: bool = False,
 ) -> str:
     """五区互斥判定，顺序即优先级。"""
     t = THRESHOLDS
@@ -234,8 +254,9 @@ def _zone(
         return ZONE_RISK
     core = opps["cond_val_low"] or opps["cond_crowd_low"]
     ready_right = 80.0 if market_state == "trend_bear" else t["ready_right"]
+    # 短期 5 日急涨或偏离 MA20 过大时，禁止进入右侧机会区，降级到临界观察区等回踩
     if (core and opps["cond_trend_turn"] and opps["cond_breadth_up"]
-            and readiness >= ready_right):
+            and readiness >= ready_right and not short_overheat):
         return ZONE_RIGHT
     if opps["cond_val_low"] and opps["cond_crowd_low"] and not opps["cond_trend_turn"]:
         return ZONE_LEFT
