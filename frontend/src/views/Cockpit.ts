@@ -97,6 +97,12 @@ export default defineComponent({
     function openBoard(row: CockpitBoard) {
       navigate("board", row.board_id);
     }
+    function openBoardId(id: string) {
+      navigate("board", id);
+    }
+    function openCompany(code: string) {
+      navigate("company", code);
+    }
 
     function pct1(v: number | null | undefined): string {
       if (v === null || v === undefined || Number.isNaN(v)) return "–";
@@ -129,7 +135,7 @@ export default defineComponent({
 
     return {
       data, stats, error, caliber, level, style, execOnly,
-      load, statBadge, toggle, expand, visible, hiddenCount, openBoard, jumpZone,
+      load, statBadge, toggle, expand, visible, hiddenCount, openBoard, openBoardId, openCompany, jumpZone,
       pct1, chips, marketText, STYLE_LABEL, ZONE_TONE, open, showAll,
     };
   },
@@ -164,6 +170,57 @@ export default defineComponent({
             <span class="zone-chip-label">{{ c.label }}</span>
             <strong>{{ c.n }}</strong>
           </button>
+        </div>
+
+        <div class="panel" v-if="data.rhythm_radar" style="margin-bottom:12px;">
+          <h2 style="margin:0 0 6px;">今日抄底、试错与防追高雷达（7 年实证节奏 · 点击直达）</h2>
+          <p class="hint-line">直接筛出全市场触发「极限冰点抄底」「左侧止跌试错」「黄金冰点资金吸筹个股」及「急涨乖离禁追反弹」的标的。</p>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="zone-pill zone-left">冰点抄底板块</span>
+              <template v-if="data.rhythm_radar.capitulation_boards.length">
+                <span v-for="b in data.rhythm_radar.capitulation_boards" :key="b.board_id"
+                      class="watch-item" @click="openBoardId(b.board_id)">
+                  {{ b.board_name }} <small class="muted">Q{{ b.quintile }}</small>
+                </span>
+              </template>
+              <span v-else class="muted">今日无板块触发极限冰点</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="zone-pill zone-trend">左侧止跌试错板块</span>
+              <template v-if="data.rhythm_radar.left_trial_boards.length">
+                <span v-for="b in data.rhythm_radar.left_trial_boards" :key="b.board_id"
+                      class="watch-item" @click="openBoardId(b.board_id)">
+                  {{ b.board_name }} <small class="muted">Q{{ b.quintile }}</small>
+                </span>
+              </template>
+              <span v-else class="muted">今日无板块触发左侧止跌试错</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="zone-pill zone-risk">急涨乖离·禁追反弹</span>
+              <template v-if="data.rhythm_radar.overheat_boards.length">
+                <span v-for="b in data.rhythm_radar.overheat_boards" :key="b.board_id"
+                      class="watch-item" @click="openBoardId(b.board_id)">
+                  {{ b.board_name }} <small class="muted">等回踩</small>
+                </span>
+              </template>
+              <span v-else class="muted">今日无板块触发短期急涨乖离</span>
+            </div>
+            <div v-if="data.rhythm_radar.golden_stocks.length" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="zone-pill zone-right">黄金冰点·资金吸筹个股</span>
+              <span v-for="s in data.rhythm_radar.golden_stocks" :key="s.ts_code"
+                    class="watch-item" @click="openCompany(s.ts_code)">
+                {{ s.name }} <small class="muted">Q{{ s.quintile }}</small>
+              </span>
+            </div>
+            <div v-if="data.rhythm_radar.left_trial_stocks.length" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="zone-pill zone-left">左侧止跌试错个股</span>
+              <span v-for="s in data.rhythm_radar.left_trial_stocks" :key="s.ts_code"
+                    class="watch-item" @click="openCompany(s.ts_code)">
+                {{ s.name }} <small class="muted">Q{{ s.quintile }}</small>
+              </span>
+            </div>
+          </div>
         </div>
 
         <div class="filter-bar">
@@ -217,6 +274,11 @@ export default defineComponent({
                   <strong>{{ b.board_name }}</strong>
                   <span class="badge-style">{{ STYLE_LABEL[b.style] || b.style }}</span>
                   <span class="badge-lv">{{ b.level }}</span>
+                  <span v-if="b.rhythm_label" class="pill"
+                        :class="b.rhythm_code === 'SHORT_OVERHEAT' ? 'warn-cell'
+                          : (b.rhythm_code === 'GOLDEN_CAPITULATION' || b.rhythm_code === 'CAPITULATION' || b.rhythm_code === 'LEFT_TRIAL') ? 'ok' : ''">
+                    {{ b.rhythm_label }}
+                  </span>
                 </div>
                 <span class="badge-pool" v-if="b.in_pool">W-buffer 持仓</span>
                 <span class="badge-pool ghost" v-else-if="b.weeks_in_pool > 0">在池 {{ b.weeks_in_pool }} 周</span>

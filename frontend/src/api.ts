@@ -204,6 +204,9 @@ export interface CockpitBoard {
   met_conditions: string;
   missing_conditions: string;
   wait_for_trigger: string;
+  rhythm_code?: string | null;
+  rhythm_label?: string | null;
+  empirical_quintile?: number | null;
 }
 
 export interface CockpitGroup {
@@ -224,6 +227,13 @@ export interface Cockpit extends Envelope {
   style_counts: Record<string, number>;
   executable_boards: number;
   zones: CockpitGroup[];
+  rhythm_radar?: {
+    capitulation_boards: { board_id: string; board_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
+    left_trial_boards: { board_id: string; board_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
+    overheat_boards: { board_id: string; board_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
+    golden_stocks: { ts_code: string; name: string; rhythm_code: string; rhythm_label: string; quintile: number; composite_score: number | null }[];
+    left_trial_stocks: { ts_code: string; name: string; rhythm_code: string; rhythm_label: string; quintile: number; composite_score: number | null }[];
+  };
   cockpit_note: string;
   zone_rule_note: string;
   signal_note: string;
@@ -289,6 +299,9 @@ export interface CockpitHistoryPoint {
   met_conditions: string;
   missing_conditions: string;
   wait_for_trigger: string;
+  rhythm_code?: string | null;
+  rhythm_label?: string | null;
+  empirical_quintile?: number | null;
 }
 
 export interface EmpiricalRiskFlag {
@@ -477,6 +490,12 @@ export interface ChainsOverview extends Envelope {
   total_chains: number;
   total_nodes: number;
   chains: ChainNodeRow[];
+  rhythm_radar?: {
+    capitulation_nodes: { chain_id: string; node_id: string; chain_name: string; node_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
+    left_trial_nodes: { chain_id: string; node_id: string; chain_name: string; node_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
+    overheat_nodes: { chain_id: string; node_id: string; chain_name: string; node_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
+    golden_stocks: { ts_code: string; name: string; rhythm_code: string; rhythm_label: string; quintile: number; composite_score: number | null }[];
+  };
   highlights: {
     strengthening: ChainNodeRow[];
     starting: ChainNodeRow[];

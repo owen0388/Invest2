@@ -255,6 +255,48 @@ def cockpit(
     )
 
     recs = views.records(df)
+
+    # 附加 7 年实证节奏标签，并生成「今日抄底 / 左侧试错 / 急涨乖离禁追高」顶栏雷达
+    rhythm_radar: dict[str, list[dict[str, Any]]] = {
+        "capitulation_boards": [],
+        "left_trial_boards": [],
+        "overheat_boards": [],
+        "golden_stocks": [],
+        "left_trial_stocks": [],
+    }
+    if views.table_exists("v_empirical_board"):
+        eb = views.records(views.query(
+            "SELECT board_id, board_name, composite_score, quintile, risk_gate, rhythm_code, rhythm_label, empirical_rr_60d "
+            "FROM v_empirical_board WHERE trade_date = (SELECT max(trade_date) FROM v_empirical_board) "
+            "ORDER BY composite_score DESC NULLS LAST"
+        ))
+        eb_map = {str(r["board_id"]): r for r in eb}
+        for r in recs:
+            er = eb_map.get(str(r.get("board_id") or ""))
+            if er:
+                r["rhythm_code"] = er.get("rhythm_code")
+                r["rhythm_label"] = er.get("rhythm_label")
+                r["empirical_quintile"] = er.get("quintile")
+        rhythm_radar["capitulation_boards"] = [
+            r for r in eb if r.get("rhythm_code") in ("GOLDEN_CAPITULATION", "CAPITULATION")
+        ][:16]
+        rhythm_radar["left_trial_boards"] = [
+            r for r in eb if r.get("rhythm_code") == "LEFT_TRIAL"
+        ][:16]
+        rhythm_radar["overheat_boards"] = [
+            r for r in eb if r.get("rhythm_code") == "SHORT_OVERHEAT"
+        ][:16]
+
+    if views.table_exists("v_empirical_stock"):
+        es = views.records(views.query(
+            "SELECT ts_code, name, composite_score, quintile, risk_gate, rhythm_code, rhythm_label, empirical_rr_60d "
+            "FROM v_empirical_stock WHERE trade_date = (SELECT max(trade_date) FROM v_empirical_stock) "
+            "AND rhythm_code IN ('GOLDEN_CAPITULATION', 'LEFT_TRIAL') "
+            "ORDER BY composite_score DESC NULLS LAST"
+        ))
+        rhythm_radar["golden_stocks"] = [r for r in es if r.get("rhythm_code") == "GOLDEN_CAPITULATION"][:14]
+        rhythm_radar["left_trial_stocks"] = [r for r in es if r.get("rhythm_code") == "LEFT_TRIAL"][:10]
+
     groups: list[dict[str, Any]] = []
     for z in ZONE_ORDER:
         rows = [r for r in recs if r["zone_label"] == z]
@@ -282,6 +324,7 @@ def cockpit(
         "style_counts": {k: int(v) for k, v in df["style"].value_counts().items()} if not df.empty else {},
         "executable_boards": int(df["executable"].sum()) if (not df.empty and "executable" in df) else 0,
         "zones": groups,
+        "rhythm_radar": rhythm_radar,
         "cockpit_note": dc.COCKPIT_NOTE,
         "zone_rule_note": dc.ZONE_RULE_NOTE,
         "signal_note": dc.SIGNAL_STATUS_NOTE,
@@ -696,6 +739,44 @@ def chains_overview(style: str | None = None) -> dict[str, Any]:
         key=lambda r: r["spread_vs_upstream"],
     )[:8]
 
+    rhythm_radar: dict[str, list[dict[str, Any]]] = {
+        "capitulation_nodes": [],
+        "left_trial_nodes": [],
+        "overheat_nodes": [],
+        "golden_stocks": [],
+    }
+    if views.table_exists("v_empirical_chain"):
+        ec = views.records(views.query(
+            "SELECT chain_id, node_id, chain_name, node_name, is_chain, composite_score, quintile, "
+            "risk_gate, rhythm_code, rhythm_label, empirical_rr_60d "
+            "FROM v_empirical_chain WHERE trade_date = (SELECT max(trade_date) FROM v_empirical_chain) "
+            "ORDER BY composite_score DESC NULLS LAST"
+        ))
+        ec_map = {(str(r["chain_id"]), str(r["node_id"])): r for r in ec}
+        for n in nodes:
+            er = ec_map.get((str(n["chain_id"]), str(n["node_id"])))
+            if er:
+                n["rhythm_code"] = er.get("rhythm_code")
+                n["rhythm_label"] = er.get("rhythm_label")
+        ec_nodes = [r for r in ec if not r.get("is_chain")]
+        rhythm_radar["capitulation_nodes"] = [
+            r for r in ec_nodes if r.get("rhythm_code") in ("GOLDEN_CAPITULATION", "CAPITULATION")
+        ][:12]
+        rhythm_radar["left_trial_nodes"] = [
+            r for r in ec_nodes if r.get("rhythm_code") == "LEFT_TRIAL"
+        ][:12]
+        rhythm_radar["overheat_nodes"] = [
+            r for r in ec_nodes if r.get("rhythm_code") == "SHORT_OVERHEAT"
+        ][:12]
+    if views.table_exists("v_empirical_stock"):
+        es = views.records(views.query(
+            "SELECT ts_code, name, composite_score, quintile, risk_gate, rhythm_code, rhythm_label, empirical_rr_60d "
+            "FROM v_empirical_stock WHERE trade_date = (SELECT max(trade_date) FROM v_empirical_stock) "
+            "AND rhythm_code = 'GOLDEN_CAPITULATION' "
+            "ORDER BY composite_score DESC NULLS LAST LIMIT 14"
+        ))
+        rhythm_radar["golden_stocks"] = es
+
     return _envelope({
         "anchor_date": anchor,
         "oos_label": dc.oos_label(anchor),
@@ -703,6 +784,7 @@ def chains_overview(style: str | None = None) -> dict[str, Any]:
         "total_chains": len(chains),
         "total_nodes": len(nodes),
         "chains": chains,
+        "rhythm_radar": rhythm_radar,
         "highlights": {
             "strengthening": strengthening,
             "starting": starting,
