@@ -17,6 +17,7 @@ export default defineComponent({
     const boards = ref<BoardRow[]>([]);
     const boardId = ref("");
     const role = ref("");
+    const rhythm = ref("");
     const riskOnly = ref(false);
     const keyword = ref("");
     const sort = ref("ret20_pct");
@@ -43,6 +44,7 @@ export default defineComponent({
         const res = await api.stocks({
           board_id: boardId.value || undefined,
           role: role.value || undefined,
+          rhythm: rhythm.value || undefined,
           risk: riskOnly.value ? "1" : undefined,
           keyword: keyword.value.trim() || undefined,
           sort: sort.value, order: order.value, limit: pageSize,
@@ -62,7 +64,7 @@ export default defineComponent({
       ac?.abort();
       if (kwTimer) clearTimeout(kwTimer);
     });
-    watch([boardId, role, riskOnly, sort, order], () => {
+    watch([boardId, role, rhythm, riskOnly, sort, order], () => {
       page.value = 1;
       void load();
     });
@@ -115,6 +117,11 @@ export default defineComponent({
         tone: (r) => (roleList(r.role_tags as string).includes("leader") ? "danger-cell" : ""),
       },
       {
+        key: "rhythm_label", label: "入场节奏", width: "112px", ellipsis: true,
+        format: (r) => (r.rhythm_code === "GOLDEN_CAPITULATION" ? "★ 黄金冰点" : String(r.rhythm_label || "–")),
+        tone: (r) => (r.rhythm_code === "GOLDEN_CAPITULATION" || r.rhythm_code === "CAPITULATION" || r.rhythm_code === "LEFT_TRIAL" || r.rhythm_code === "RIGHT_SWEET" ? "ok" : r.rhythm_code === "SHORT_OVERHEAT" ? "warn-cell" : ""),
+      },
+      {
         key: "risk_tags", label: "排雷", width: "120px", ellipsis: true,
         format: (r) => riskList(r.risk_tags as string).join("、") || "—",
         tone: (r) => (riskList(r.risk_tags as string).length ? "warn-cell" : ""),
@@ -147,7 +154,7 @@ export default defineComponent({
     );
 
     return {
-      rows, total, error, boards, boardId, role, riskOnly, keyword, sort, order,
+      rows, total, error, boards, boardId, role, rhythm, riskOnly, keyword, sort, order,
       columns, load, leaderWarn, loadBoards, page, totalPages, goPage, stockRowKey, openCompany,
     };
   },
@@ -184,6 +191,17 @@ export default defineComponent({
             <option value="elastic">业绩弹性</option>
             <option value="follow">板块跟随</option>
             <option value="excluded">财务排雷</option>
+          </select>
+        </label>
+        <label>入场节奏
+          <select v-model="rhythm">
+            <option value="">全部节奏</option>
+            <option value="GOLDEN_CAPITULATION">★ 黄金冰点·资金吸筹</option>
+            <option value="CAPITULATION">极限冰点抄底</option>
+            <option value="LEFT_TRIAL">左侧止跌试错</option>
+            <option value="RIGHT_SWEET">右侧回踩/温和启动</option>
+            <option value="SHORT_OVERHEAT">急涨乖离·等回踩</option>
+            <option value="BEAR_WEAK">下跌通道·忌接飞刀</option>
           </select>
         </label>
         <label>排序

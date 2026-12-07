@@ -103,40 +103,47 @@ export default defineComponent({
       <div v-if="error" class="panel danger">加载失败：{{ error }} <button class="btn" @click="load">重试</button></div>
 
       <template v-if="data">
-        <div class="panel" v-if="data.rhythm_radar" style="margin-bottom:12px;">
-          <h2 style="margin:0 0 6px;">产业链抄底、试错与防追高雷达（7 年实证节奏 · 点击直达）</h2>
-          <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span class="zone-pill zone-left">冰点抄底环节</span>
-              <template v-if="data.rhythm_radar.capitulation_nodes.length">
-                <span v-for="n in data.rhythm_radar.capitulation_nodes" :key="n.chain_id + ':' + n.node_id"
-                      class="watch-item" @click="openNode(n.chain_id, n.node_id)">
-                  {{ n.node_name }} <small class="muted">{{ n.chain_name }}</small>
-                </span>
-              </template>
-              <span v-else class="muted">今日无细分环节触发极限冰点</span>
-            </div>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span class="zone-pill zone-risk">急涨乖离·禁追反弹环节</span>
-              <template v-if="data.rhythm_radar.overheat_nodes.length">
-                <span v-for="n in data.rhythm_radar.overheat_nodes" :key="n.chain_id + ':' + n.node_id"
-                      class="watch-item" @click="openNode(n.chain_id, n.node_id)">
-                  {{ n.node_name }} <small class="muted">等回踩</small>
-                </span>
-              </template>
-              <span v-else class="muted">今日无细分环节触发急涨乖离</span>
-            </div>
-            <div v-if="data.rhythm_radar.golden_stocks.length" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span class="zone-pill zone-right">黄金冰点·资金吸筹个股</span>
-              <span v-for="s in data.rhythm_radar.golden_stocks" :key="s.ts_code"
-                    class="watch-item" @click="openCompany(s.ts_code)">
-                {{ s.name }} <small class="muted">Q{{ s.quintile }}</small>
-              </span>
-            </div>
-          </div>
-        </div>
-
         <div class="chain-hl-grid">
+          <div class="panel">
+            <h2>冰点抄底 & 左侧止跌试错环节（7年实证）</h2>
+            <p class="hint-line">空间跌透或低估缩量止跌的细分环节（资金逆势流入标为 ★黄金冰点），点击直达环节详情。</p>
+            <ul class="board-list" v-if="data.rhythm_radar && (data.rhythm_radar.capitulation_nodes.length || data.rhythm_radar.left_trial_nodes.length)">
+              <li v-for="n in [...data.rhythm_radar.capitulation_nodes, ...data.rhythm_radar.left_trial_nodes]" :key="'cap-' + n.chain_id + ':' + n.node_id"
+                  @click="openNode(n.chain_id, n.node_id)">
+                <div class="bl-main">
+                  <span class="bl-name">{{ n.node_name }}</span>
+                  <span class="bl-tag">{{ n.chain_name }} · {{ n.stage_label }}</span>
+                </div>
+                <div class="bl-metrics">
+                  <span class="pill ok">{{ n.rhythm_code === 'GOLDEN_CAPITULATION' ? '★ 黄金冰点' : n.rhythm_label }}</span>
+                  <span class="pill" :class="retCls(n.ret20)">20日 {{ pct(n.ret20) }}</span>
+                  <span class="pill">PB分位 {{ pct0(n.q_pb) }}</span>
+                </div>
+              </li>
+            </ul>
+            <p v-else class="muted">当前筛选下无细分环节触发冰点抄底或左侧试错。</p>
+          </div>
+
+          <div class="panel">
+            <h2>急涨乖离 · 禁追反弹环节（防吃面预警）</h2>
+            <p class="hint-line">5日急涨 ≥8% 或偏离 MA20 ≥6%，7年实证5日暴跌踩雷率翻倍，严禁追阳线、等回踩。</p>
+            <ul class="board-list" v-if="data.rhythm_radar && data.rhythm_radar.overheat_nodes.length">
+              <li v-for="n in data.rhythm_radar.overheat_nodes" :key="'ovh-' + n.chain_id + ':' + n.node_id"
+                  @click="openNode(n.chain_id, n.node_id)">
+                <div class="bl-main">
+                  <span class="bl-name">{{ n.node_name }}</span>
+                  <span class="bl-tag">{{ n.chain_name }} · {{ n.stage_label }}</span>
+                </div>
+                <div class="bl-metrics">
+                  <span class="pill warn-cell">急涨乖离·等回踩</span>
+                  <span class="pill" :class="retCls(n.ret5)">5日 {{ pct(n.ret5) }}</span>
+                  <span class="pill" :class="retCls(n.ret20)">20日 {{ pct(n.ret20) }}</span>
+                </div>
+              </li>
+            </ul>
+            <p v-else class="muted">当前筛选下无细分环节触发急涨乖离。</p>
+          </div>
+
           <div class="panel">
             <h2>正在走强（20日领涨 · 站稳 MA20）</h2>
             <p class="hint-line">趋势向上且涨幅靠前的细分环节，点击直达环节详情。</p>

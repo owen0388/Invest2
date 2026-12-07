@@ -253,14 +253,9 @@ export interface Cockpit extends Envelope {
   executable_boards: number;
   zones: CockpitGroup[];
   rhythm_radar?: {
-    capitulation_boards: RhythmRadarItem[];
-    left_trial_boards: RhythmRadarItem[];
-    overheat_boards: RhythmRadarItem[];
-    capitulation_nodes?: RhythmRadarItem[];
-    left_trial_nodes?: RhythmRadarItem[];
-    overheat_nodes?: RhythmRadarItem[];
-    golden_stocks: RhythmRadarItem[];
-    left_trial_stocks: RhythmRadarItem[];
+    capitulation_boards: CockpitBoard[];
+    left_trial_boards: CockpitBoard[];
+    overheat_boards: CockpitBoard[];
   };
   cockpit_note: string;
   zone_rule_note: string;
@@ -519,10 +514,9 @@ export interface ChainsOverview extends Envelope {
   total_nodes: number;
   chains: ChainNodeRow[];
   rhythm_radar?: {
-    capitulation_nodes: { chain_id: string; node_id: string; chain_name: string; node_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
-    left_trial_nodes: { chain_id: string; node_id: string; chain_name: string; node_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
-    overheat_nodes: { chain_id: string; node_id: string; chain_name: string; node_name: string; rhythm_code: string; rhythm_label: string; quintile: number }[];
-    golden_stocks: { ts_code: string; name: string; rhythm_code: string; rhythm_label: string; quintile: number; composite_score: number | null }[];
+    capitulation_nodes: ChainNodeRow[];
+    left_trial_nodes: ChainNodeRow[];
+    overheat_nodes: ChainNodeRow[];
   };
   highlights: {
     strengthening: ChainNodeRow[];
