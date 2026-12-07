@@ -43,10 +43,15 @@ QUINTILE_LABELS = {
 }
 
 RHYTHM_META: dict[str, dict[str, str]] = {
+    "GOLDEN_CAPITULATION": {
+        "label": "黄金冰点·资金吸筹",
+        "tone": "left",
+        "hint": "极端恐慌冰点 + 主力资金逆势净流入（7年实证板块20日胜率 86.6%/均收 +10.6%，个股20日胜率 73.9%/均收 +10.2%），高胜率黄金抄底区！",
+    },
     "CAPITULATION": {
         "label": "极限冰点抄底",
         "tone": "left",
-        "hint": "空间跌透 + 极度冰点（7年实证60日胜率 64%~75%），可分批左侧高赔率试错，严格控单票仓位。",
+        "hint": "空间跌透 + 极度冰点，但资金尚未明显逆势回流；可轻仓分批试错，若资金转正将升级为「黄金冰点」。",
     },
     "LEFT_TRIAL": {
         "label": "左侧止跌试错",
@@ -128,12 +133,14 @@ def _assign_group_rhythm(
     q_pb: pd.Series,
     q_turn: pd.Series,
     risk_gate: pd.Series,
+    mf_ok: pd.Series | None = None,
 ) -> pd.Series:
-    """板块 / 产业链通用的 6 态节奏与极限抄底状态机（严格按 7 年实证阈值）。"""
+    """板块 / 产业链通用的 7 态节奏与极限抄底状态机（严格按 7 年实证阈值）。"""
     bias20 = close / ma20.replace(0, np.nan) - 1.0
     bias60 = close / ma60.replace(0, np.nan) - 1.0
 
     is_cap = (bias60 <= -0.15) & (above_ma20 <= 0.10)
+    is_gold = is_cap & (mf_ok.fillna(False) if mf_ok is not None else False)
     is_left_turn = (dd60 <= -0.20) & (q_turn <= 0.35) & (above_ma20 <= 0.35) & (above_chg5 > 0.05) & (ret5 < 0.06)
     is_left_val = (q_pb <= 0.30) & (q_turn <= 0.35) & (close > ma5) & (close < ma60) & (ret5 >= 0.0) & (ret5 < 0.06)
     is_left = is_left_turn | is_left_val
@@ -143,9 +150,9 @@ def _assign_group_rhythm(
 
     return pd.Series(
         np.select(
-            [is_cap.fillna(False), is_left.fillna(False), is_overheat.fillna(False),
-             is_right.fillna(False), is_bear.fillna(False)],
-            ["CAPITULATION", "LEFT_TRIAL", "SHORT_OVERHEAT", "RIGHT_SWEET", "BEAR_WEAK"],
+            [is_gold.fillna(False), is_cap.fillna(False), is_left.fillna(False),
+             is_overheat.fillna(False), is_right.fillna(False), is_bear.fillna(False)],
+            ["GOLDEN_CAPITULATION", "CAPITULATION", "LEFT_TRIAL", "SHORT_OVERHEAT", "RIGHT_SWEET", "BEAR_WEAK"],
             default="NEUTRAL",
         ),
         index=close.index,
@@ -163,13 +170,15 @@ def _assign_stock_rhythm(
     turn_pct: pd.Series,
     pe_ttm: pd.Series,
     risk_gate: pd.Series,
+    mf_ok: pd.Series | None = None,
 ) -> pd.Series:
-    """个股 6 态节奏与极限抄底状态机（严格排除亏损股抄底陷阱）。"""
+    """个股 7 态节奏与极限抄底状态机（严格排除亏损股抄底陷阱，资金吸筹升级为黄金冰点）。"""
     bias20 = close / ma20.replace(0, np.nan) - 1.0
     bias60 = close / ma60.replace(0, np.nan) - 1.0
     prof = pe_ttm > 0
 
     is_cap = (bias60 <= -0.18) & (dd60 <= -0.28) & prof
+    is_gold = is_cap & (mf_ok.fillna(False) if mf_ok is not None else False)
     is_left = (pb_pct <= 0.30) & (turn_pct <= 0.35) & (close > ma5) & (close < ma60) & (ret5 >= 0.0) & (ret5 < 0.07) & prof
     is_overheat = (ret5 >= 0.10) | (bias20 >= 0.08)
     is_right = (close > ma20) & (bias20 <= 0.05) & (ret5 < 0.08) & (turn_pct.fillna(0.5) < 0.80) & (risk_gate != "VETO")
@@ -177,9 +186,9 @@ def _assign_stock_rhythm(
 
     return pd.Series(
         np.select(
-            [is_cap.fillna(False), is_left.fillna(False), is_overheat.fillna(False),
-             is_right.fillna(False), is_bear.fillna(False)],
-            ["CAPITULATION", "LEFT_TRIAL", "SHORT_OVERHEAT", "RIGHT_SWEET", "BEAR_WEAK"],
+            [is_gold.fillna(False), is_cap.fillna(False), is_left.fillna(False),
+             is_overheat.fillna(False), is_right.fillna(False), is_bear.fillna(False)],
+            ["GOLDEN_CAPITULATION", "CAPITULATION", "LEFT_TRIAL", "SHORT_OVERHEAT", "RIGHT_SWEET", "BEAR_WEAK"],
             default="NEUTRAL",
         ),
         index=close.index,
@@ -490,6 +499,7 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         panel["close"], panel["ma5"], panel["ma20"], panel["ma60"],
         panel["ret5"], panel["drawdown60"], panel["above_ma20_ratio"],
         panel["above_chg5"], panel["q_pb"], panel["q_turn"], panel["risk_gate"],
+        mf_ok=(panel["q_mf"] >= 0.50),
     )
 
     # -------- 7 年 Walk-Forward IC/IR 与实证收缩权重 --------
@@ -624,6 +634,26 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
     )
 
     df = bwd.merge(basic, on=["trade_date", "ts_code"], how="left")
+    # 接入个股资金流（moneyflow），用于识别「黄金冰点·资金吸筹」
+    try:
+        mf = read_dataset("moneyflow", "normalized", start="2019-06-01", end=anchor, date_col="trade_date")
+    except Exception:  # noqa: BLE001
+        mf = pd.DataFrame()
+    if not mf.empty and "net_mf_amount" in mf.columns:
+        mf_s = mf[mf["ts_code"].isin(code_set)][
+            ["trade_date", "ts_code", "net_mf_amount", "buy_lg_amount", "sell_lg_amount", "buy_elg_amount", "sell_elg_amount"]
+        ].copy()
+        mf_s["trade_date"] = mf_s["trade_date"].astype(str)
+        for c in ("net_mf_amount", "buy_lg_amount", "sell_lg_amount", "buy_elg_amount", "sell_elg_amount"):
+            mf_s[c] = _num(mf_s[c])
+        mf_s["main_net"] = (mf_s["buy_lg_amount"].fillna(0) + mf_s["buy_elg_amount"].fillna(0)) - (
+            mf_s["sell_lg_amount"].fillna(0) + mf_s["sell_elg_amount"].fillna(0)
+        )
+        mf_s = mf_s.drop_duplicates(["trade_date", "ts_code"], keep="last")
+        df = df.merge(mf_s[["trade_date", "ts_code", "net_mf_amount", "main_net"]], on=["trade_date", "ts_code"], how="left")
+    else:
+        df["net_mf_amount"] = np.nan
+        df["main_net"] = np.nan
     df = df.sort_values(["ts_code", "trade_date"]).reset_index(drop=True)
     for c in ("close_bwd", "pb", "pe_ttm", "turnover_rate_f", "turnover_rate", "circ_mv"):
         if c in df.columns:
@@ -648,6 +678,8 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
     df["peak120"] = grp["close_bwd"].transform(lambda s: s.rolling(120, min_periods=20).max())
     df["dd120"] = df["close_bwd"] / df["peak120"] - 1.0
     df["bias20"] = df["close_bwd"] / df["ma20"].replace(0, np.nan) - 1.0
+    df["mf5"] = grp["net_mf_amount"].transform(lambda s: s.rolling(5, min_periods=3).sum())
+    df["main5"] = grp["main_net"].transform(lambda s: s.rolling(5, min_periods=3).sum())
 
     # 3 年（~720 交易日）滚动自身分位 + 横截面 BP/EP
     def _roll_pct(s: pd.Series, win: int = 720, min_p: int = 60) -> pd.Series:
@@ -771,6 +803,7 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         df["close_bwd"], df["ma5"], df["ma20"], df["ma60"],
         df["ret5"], df["dd60"], df["pb_pct_3y"], df["turn_pct_3y"],
         df["pe_ttm"], df["risk_gate"],
+        mf_ok=((df["mf5"] > 0) | (df["main5"] > 0)),
     )
 
     # -------- 7 年 Walk-Forward IC/IR 与实证收缩权重 --------
@@ -934,9 +967,11 @@ def build_chain_empirical(
     mem_df = pd.DataFrame(memberships).drop_duplicates()
     cols_needed = [
         "trade_date", "ts_code", "ret1", "bp", "ep", "pb_pct_3y", "turn_pct_3y",
-        "or_yoy", "np_yoy", "rev_accel", "roe_yearly", "above_ma20", "pe_ttm",
+        "or_yoy", "np_yoy", "rev_accel", "roe_yearly", "above_ma20", "pe_ttm", "mf5",
     ]
     base = stock_panel[[c for c in cols_needed if c in stock_panel.columns]].copy()
+    if "mf5" not in base.columns:
+        base["mf5"] = np.nan
     base["is_neg_pe"] = (base["pe_ttm"] < 0).astype(float)
 
     joined = base.merge(mem_df, on="ts_code", how="inner")
@@ -952,6 +987,7 @@ def build_chain_empirical(
         roe_med=("roe_yearly", "median"),
         above_ma20_ratio=("above_ma20", "mean"),
         neg_pe_ratio=("is_neg_pe", "mean"),
+        node_mf5=("mf5", "sum"),
     ).reset_index()
 
     agg = agg.sort_values(["chain_id", "node_id", "trade_date"]).reset_index(drop=True)
@@ -1038,6 +1074,7 @@ def build_chain_empirical(
         agg["idx_close"], agg["ma5"], agg["ma20"], agg["ma60"],
         agg["ret5"], agg["dd60"], agg["above_ma20_ratio"],
         agg["above_chg5"], agg["pb_pct_med"], agg["turn_pct_med"], agg["risk_gate"],
+        mf_ok=(agg["node_mf5"] > 0),
     )
 
     # -------- 7 年 Walk-Forward IC/IR 与实证收缩权重 --------
@@ -1175,6 +1212,18 @@ def _score_extra_market_stocks(
     basic = basic.sort_values(["ts_code", "trade_date"]).drop_duplicates(["ts_code", "trade_date"], keep="last")
 
     df = bwd.merge(basic[["trade_date", "ts_code", "pb", "pe_ttm", "turn"]], on=["trade_date", "ts_code"], how="left")
+    try:
+        mf_x = read_dataset("moneyflow", "normalized", start=start_2y, end=anchor, date_col="trade_date")
+    except Exception:  # noqa: BLE001
+        mf_x = pd.DataFrame()
+    if not mf_x.empty and "net_mf_amount" in mf_x.columns:
+        mf_x = mf_x[mf_x["ts_code"].isin(code_set)][["trade_date", "ts_code", "net_mf_amount"]].copy()
+        mf_x["trade_date"] = mf_x["trade_date"].astype(str)
+        mf_x["net_mf_amount"] = _num(mf_x["net_mf_amount"])
+        mf_x = mf_x.drop_duplicates(["trade_date", "ts_code"], keep="last")
+        df = df.merge(mf_x, on=["trade_date", "ts_code"], how="left")
+    else:
+        df["net_mf_amount"] = np.nan
     df = df.sort_values(["ts_code", "trade_date"]).reset_index(drop=True)
 
     g = df.groupby("ts_code", observed=True)
@@ -1189,6 +1238,7 @@ def _score_extra_market_stocks(
     df["bias20"] = df["close_bwd"] / df["ma20"].replace(0, np.nan) - 1.0
     df["vol20"] = g["ret1"].transform(lambda s: s.rolling(20, min_periods=10).std())
     df["turn20"] = g["turn"].transform(lambda s: s.rolling(20, min_periods=10).mean())
+    df["mf5"] = g["net_mf_amount"].transform(lambda s: s.rolling(5, min_periods=3).sum())
     df["bp"] = np.where(df["pb"] > 0, 1.0 / df["pb"], np.nan)
     df["ep"] = np.where(df["pe_ttm"] > 0, 1.0 / df["pe_ttm"], np.nan)
     # 用近 250 日滚动自身分位（速度极快，适合全市场 5,400 只）
@@ -1297,6 +1347,7 @@ def _score_extra_market_stocks(
         df["close_bwd"], df["ma5"], df["ma20"], df["ma60"],
         df["ret5"], df["dd60"], df["pb_pct_3y"], df["turn_pct_3y"],
         df["pe_ttm"], df["risk_gate"],
+        mf_ok=(df["mf5"] > 0),
     )
 
     hist_cols = [

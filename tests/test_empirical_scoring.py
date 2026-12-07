@@ -32,7 +32,7 @@ class TestEmpiricalScoringApi:
         assert 1 <= emp_b["quintile"] <= 5
         assert emp_b["sample_count"] and emp_b["sample_count"] > 0
         assert emp_b.get("rhythm_code") in (
-            "CAPITULATION", "LEFT_TRIAL", "SHORT_OVERHEAT", "RIGHT_SWEET", "BEAR_WEAK", "NEUTRAL"
+            "GOLDEN_CAPITULATION", "CAPITULATION", "LEFT_TRIAL", "SHORT_OVERHEAT", "RIGHT_SWEET", "BEAR_WEAK", "NEUTRAL"
         )
         assert emp_b.get("rhythm_label")
         assert len(bd["empirical_history"]) >= 50
