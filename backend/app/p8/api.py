@@ -310,6 +310,7 @@ def cockpit(
         "anchor_date": anchor,
         "oos_label": dc.oos_label(anchor),
         "market_state": _market_state(),
+        "market_regime": _latest_market_regime(),
         "filters": {"caliber": caliber, "level": level, "style": style,
                     "executable_only": bool(executable_only), "zone": zone},
         "counts": counts,
@@ -516,6 +517,7 @@ def rankings_stocks(
                     r["empirical_gate"] = er.get("risk_gate")
     return _envelope({
         "total": total, "rows": rows, "sort": sort, "order": order,
+        "market_regime": _latest_market_regime(),
         "role_note": dc.ROLE_NOTE,
         "note": "同一只股票可能属于多个板块，未指定 board_id 时会重复出现，属预期。",
     })
@@ -795,6 +797,7 @@ def chains_overview(style: str | None = None) -> dict[str, Any]:
         "anchor_date": anchor,
         "oos_label": dc.oos_label(anchor),
         "market_state": _market_state(),
+        "market_regime": _latest_market_regime(),
         "total_chains": len(chains),
         "total_nodes": len(nodes),
         "chains": chains,
@@ -1165,6 +1168,33 @@ def _build_chain_node_cockpit_history(
     return out
 
 
+def _clean_regime_row(r: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not r:
+        return None
+    return {k: v for k, v in r.items() if k not in ("year", "fetched_at")}
+
+
+def _latest_market_regime() -> dict[str, Any] | None:
+    if not views.table_exists("v_market_regime"):
+        return None
+    df = views.query(
+        "SELECT * FROM v_market_regime "
+        "WHERE trade_date = (SELECT max(trade_date) FROM v_market_regime) LIMIT 1"
+    )
+    if df.empty:
+        return None
+    return _clean_regime_row(views.records(df)[0])
+
+
+def _market_regime_map(dates: list[str]) -> dict[str, dict[str, Any]]:
+    uniq = sorted({str(d) for d in dates if d})
+    if not uniq or not views.table_exists("v_market_regime"):
+        return {}
+    ph = ",".join("?" for _ in uniq)
+    df = views.query(f"SELECT * FROM v_market_regime WHERE trade_date IN ({ph})", uniq)
+    return {str(r["trade_date"]): _clean_regime_row(r) for r in views.records(df) if r.get("trade_date")}
+
+
 def _enrich_empirical_history(rows: list[dict[str, Any]], side: str) -> list[dict[str, Any]]:
     if not rows:
         return []
@@ -1175,6 +1205,7 @@ def _enrich_empirical_history(rows: list[dict[str, Any]], side: str) -> list[dic
     date_range = meta.get("date_range") or []
     regime = meta.get("regime_lookup") or {}
     rstats_map = meta.get("rhythm_stats") or {}
+    mr_map = _market_regime_map([str(r.get("trade_date") or "") for r in rows])
     out: list[dict[str, Any]] = []
     for r in rows:
         q = int(r.get("quintile") or 3)
@@ -1185,6 +1216,7 @@ def _enrich_empirical_history(rows: list[dict[str, Any]], side: str) -> list[dic
         rc = str(r.get("rhythm_code") or "NEUTRAL")
         rm = RHYTHM_META.get(rc, RHYTHM_META["NEUTRAL"])
         clean = {k: v for k, v in r.items() if k != "risk_mask"}
+        td = str(r.get("trade_date") or "")
         out.append({
             **clean,
             "quintile": q,
@@ -1196,6 +1228,7 @@ def _enrich_empirical_history(rows: list[dict[str, Any]], side: str) -> list[dic
             "rhythm_tone": rm["tone"],
             "rhythm_hint": rm["hint"],
             "rhythm_stats": rstats_map.get(rc),
+            "market_regime": mr_map.get(td),
             "weights": weights,
             "date_range": date_range,
             **odds,
@@ -1218,6 +1251,8 @@ def _format_empirical(row: dict[str, Any], side: str) -> dict[str, Any]:
     out["rhythm_tone"] = rm["tone"]
     out["rhythm_hint"] = rm["hint"]
     out["rhythm_stats"] = (meta.get("rhythm_stats") or {}).get(rc)
+    td = str(row.get("trade_date") or "")
+    out["market_regime"] = _market_regime_map([td]).get(td) if td else _latest_market_regime()
     return out
 
 

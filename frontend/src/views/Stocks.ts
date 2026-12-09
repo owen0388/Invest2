@@ -1,17 +1,19 @@
 /** 模块 2-3：个股全榜（明确不设单一买入分）。 */
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api, isAbortError } from "../api";
-import type { BoardRow, StockRow } from "../api";
+import type { BoardRow, MarketRegime, StockRow } from "../api";
 import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
+import MarketRegimeBar from "../components/MarketRegimeBar";
 import { moneyFromQian, moneyFromWan, num, pct, roleList, roleNames, riskList, score, valueTone } from "../lib/format";
 import { navigate } from "../lib/router";
 
 export default defineComponent({
   name: "StocksView",
-  components: { DataTable },
+  components: { DataTable, MarketRegimeBar },
   setup() {
     const rows = ref<StockRow[]>([]);
+    const marketRegime = ref<MarketRegime | null>(null);
     const total = ref(0);
     const error = ref("");
     const boards = ref<BoardRow[]>([]);
@@ -52,6 +54,7 @@ export default defineComponent({
         }, ac.signal);
         rows.value = res.rows;
         total.value = res.total;
+        if (res.market_regime) marketRegime.value = res.market_regime;
       } catch (e) {
         if (isAbortError(e)) return;
         error.value = (e as Error).message;
@@ -154,7 +157,7 @@ export default defineComponent({
     );
 
     return {
-      rows, total, error, boards, boardId, role, rhythm, riskOnly, keyword, sort, order,
+      rows, total, marketRegime, error, boards, boardId, role, rhythm, riskOnly, keyword, sort, order,
       columns, load, leaderWarn, loadBoards, page, totalPages, goPage, stockRowKey, openCompany,
     };
   },
@@ -173,6 +176,8 @@ export default defineComponent({
         在 A 股个股层面 1 个月动量表现为反转。此标签用于<strong>提示风险</strong>，不是买入候选。
         当前列表中带「领涨龙头」标签 {{ leaderWarn }} 条。
       </div>
+
+      <MarketRegimeBar v-if="marketRegime" :regime="marketRegime" />
 
       <div class="filters">
         <label>板块

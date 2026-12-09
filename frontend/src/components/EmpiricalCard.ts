@@ -2,6 +2,7 @@
 import { computed, defineComponent } from "vue";
 import type { PropType } from "vue";
 import type { EmpiricalCardData } from "../api";
+import MarketRegimeBar from "./MarketRegimeBar";
 
 const GATE_META: Record<string, { label: string; cls: string }> = {
   PASS: { label: "风险闸门：放行 (PASS)", cls: "zone-left" },
@@ -32,6 +33,7 @@ const DIM_LABELS_CHAIN: [keyof EmpiricalCardData, string, string][] = [
 
 export default defineComponent({
   name: "EmpiricalCard",
+  components: { MarketRegimeBar },
   props: {
     empirical: { type: Object as PropType<EmpiricalCardData>, required: true },
     mode: { type: String as PropType<"board" | "stock" | "chain">, required: true },
@@ -174,6 +176,13 @@ export default defineComponent({
           </div>
         </div>
       </div>
+
+      <MarketRegimeBar
+        v-if="empirical.market_regime"
+        :regime="empirical.market_regime"
+        :compact="true"
+        :is-historical="isHistorical"
+      />
     </div>
   `,
 });

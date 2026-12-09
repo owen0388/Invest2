@@ -2,6 +2,7 @@
 import { computed, defineComponent, onMounted, ref } from "vue";
 import { api } from "../api";
 import type { Cockpit, CockpitBoard, CockpitStats, ZoneStat } from "../api";
+import MarketRegimeBar from "../components/MarketRegimeBar";
 import { navigate } from "../lib/router";
 
 const STYLE_LABEL: Record<string, string> = {
@@ -24,6 +25,7 @@ const ZONE_TONE: Record<string, string> = {
 
 export default defineComponent({
   name: "CockpitView",
+  components: { MarketRegimeBar },
   setup() {
     const data = ref<Cockpit | null>(null);
     const stats = ref<CockpitStats | null>(null);
@@ -212,6 +214,7 @@ export default defineComponent({
       </div>
 
       <template v-if="data">
+        <MarketRegimeBar v-if="data.market_regime" :regime="data.market_regime" />
         <div class="chip-row">
           <button v-for="c in chips" :key="c.key" type="button" class="zone-chip"
                   :class="ZONE_TONE[c.key]" @click="jumpZone(c.key)">

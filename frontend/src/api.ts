@@ -109,6 +109,7 @@ export interface ListResponse<T> extends Envelope {
   rows: T[];
   sort?: string;
   order?: string;
+  market_regime?: MarketRegime | null;
 }
 
 export interface MetaStatus extends Envelope {
@@ -241,10 +242,55 @@ export interface RhythmRadarItem {
   empirical_rr_60d?: number | null;
 }
 
+export interface MarketRegime {
+  trade_date: string;
+  n_boards: number;
+  panic_cnt: number;
+  cap_cnt: number;
+  left_cnt: number;
+  right_cnt: number;
+  overheat_cnt: number;
+  panic_ratio: number;
+  overheat_ratio: number;
+  hs300_close: number | null;
+  hs300_ma60: number | null;
+  mkt_regime_code: string;
+  mkt_regime_label: string;
+  amt_pct250: number | null;
+  vol_regime_label: string;
+  pb_pct750: number | null;
+  pb_regime_label: string;
+  rzye_chg20_pct: number | null;
+  margin_regime_label: string;
+  style_regime_label: string;
+  panic_regime_code: string;
+  panic_regime_label: string;
+  capitulation_grade: string;
+  capitulation_tone: string;
+  roll20_right_n: number;
+  roll20_right_win5: number | null;
+  roll20_right_med5: number | null;
+  roll20_right_crash5: number | null;
+  roll20_left_n: number;
+  roll20_left_win5: number | null;
+  roll20_left_med5: number | null;
+  roll20_cap_n: number;
+  roll20_cap_win5: number | null;
+  roll20_cap_med5: number | null;
+  roll20_overheat_n: number;
+  roll20_overheat_win5: number | null;
+  roll20_overheat_med5: number | null;
+  meta_right_label: string;
+  meta_overheat_label: string;
+  strategy_tone: string;
+  strategy_hint: string;
+}
+
 export interface Cockpit extends Envelope {
   anchor_date: string;
   oos_label: string;
   market_state: { state: string; trend60: number | null; as_of?: string };
+  market_regime?: MarketRegime | null;
   filters: Record<string, unknown>;
   counts: Record<string, number>;
   total: number;
@@ -363,6 +409,7 @@ export interface EmpiricalCardData {
   rhythm_tone?: string;
   rhythm_hint?: string;
   rhythm_stats?: RhythmStats | null;
+  market_regime?: MarketRegime | null;
   weights: Record<string, number>;
   date_range: string[];
   sample_count: number | null;
@@ -510,6 +557,7 @@ export interface ChainsOverview extends Envelope {
   anchor_date: string;
   oos_label: string;
   market_state: { state: string; trend60: number | null; as_of?: string };
+  market_regime?: MarketRegime | null;
   total_chains: number;
   total_nodes: number;
   chains: ChainNodeRow[];

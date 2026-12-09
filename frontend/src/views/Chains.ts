@@ -2,6 +2,7 @@
 import { defineComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api, isAbortError } from "../api";
 import type { ChainNodeRow, ChainsOverview } from "../api";
+import MarketRegimeBar from "../components/MarketRegimeBar";
 import { navigate } from "../lib/router";
 import { pct } from "../lib/format";
 
@@ -22,6 +23,7 @@ const ZONE_TONE: Record<string, string> = {
 
 export default defineComponent({
   name: "ChainsView",
+  components: { MarketRegimeBar },
   setup() {
     const data = ref<ChainsOverview | null>(null);
     const error = ref("");
@@ -103,6 +105,7 @@ export default defineComponent({
       <div v-if="error" class="panel danger">加载失败：{{ error }} <button class="btn" @click="load">重试</button></div>
 
       <template v-if="data">
+        <MarketRegimeBar v-if="data.market_regime" :regime="data.market_regime" />
         <div class="chain-hl-grid">
           <div class="panel">
             <h2>冰点抄底 & 左侧止跌试错环节（7年实证）</h2>

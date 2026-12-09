@@ -63,6 +63,7 @@ def main() -> int:
     from app.research.chains import build_chain_snapshots
     from app.research.company import build_company_snapshots
     from app.research.empirical import build_empirical_snapshots
+    from app.research.market_regime import build_market_regime_snapshot
 
     chains_meta = build_chain_snapshots(meta.get("anchor_date"), persist=True)
     print(f"[p8] 产业链: {chains_meta.get('chains', 0)} 条链 / {chains_meta.get('nodes', 0)} 个环节 / "
@@ -73,6 +74,9 @@ def main() -> int:
     emp_meta = build_empirical_snapshots(meta.get("anchor_date"), persist=True)
     print(f"[p8] 实证赔率: 板块 {emp_meta.get('board', {}).get('boards_evaluated', 0)} / "
           f"个股 {emp_meta.get('stock', {}).get('stocks_evaluated', 0)}")
+    regime_meta = build_market_regime_snapshot(meta.get("anchor_date"), persist=True)
+    print(f"[p8] 宏观水温: {regime_meta.get('status')} / {regime_meta.get('rows', 0)} 日 / "
+          f"最新 {regime_meta.get('latest_date')} ({regime_meta.get('mkt_regime')})")
     print(f"[p8] 驾驶舱: {cockpit.get('status')} / {cockpit.get('rows')} 个板块 / "
           + " ".join(f"{k}{v}" for k, v in (cockpit.get("zone_counts") or {}).items()))
 
