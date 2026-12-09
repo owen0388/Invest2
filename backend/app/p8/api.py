@@ -497,6 +497,7 @@ def rankings_stocks(
         params.extend([f"%{keyword}%", f"%{keyword}%"])
     rows, total = _rank_query(view, where=where, params=params, sort=sort,
                               order=order, limit=limit, offset=offset)
+    latest_mr = _latest_market_regime()
     if rows and views.table_exists("v_empirical_stock"):
         scodes = sorted({str(r["ts_code"]) for r in rows if r.get("ts_code")})
         if scodes:
@@ -508,16 +509,46 @@ def rankings_stocks(
                 scodes,
             )
             emap = {str(r["ts_code"]): r for r in views.records(edf)}
+            # 批量取所属板块当日节奏，用于区分「板块同冷高低切」与「强板块孤立暴跌」
+            bmap: dict[str, str] = {}
+            bids = sorted({str(r["board_id"]) for r in rows if r.get("board_id")})
+            if bids and views.table_exists("v_empirical_board"):
+                bph = ",".join("?" for _ in bids)
+                bdf = views.query(
+                    f"SELECT board_id, rhythm_code FROM v_empirical_board "
+                    f"WHERE board_id IN ({bph}) AND trade_date = (SELECT max(trade_date) FROM v_empirical_board)",
+                    bids,
+                )
+                bmap = {str(x["board_id"]): str(x.get("rhythm_code") or "") for x in views.records(bdf)}
+            panic = float(latest_mr.get("panic_ratio") or 0.5) if latest_mr else 0.5
             for r in rows:
                 er = emap.get(str(r.get("ts_code") or ""))
                 if er:
-                    r["rhythm_code"] = er.get("rhythm_code")
+                    rc = str(er.get("rhythm_code") or "")
+                    r["rhythm_code"] = rc
                     r["rhythm_label"] = er.get("rhythm_label")
                     r["empirical_quintile"] = er.get("quintile")
                     r["empirical_gate"] = er.get("risk_gate")
+                    if rc in ("GOLDEN_CAPITULATION", "CAPITULATION"):
+                        brc = bmap.get(str(r.get("board_id") or ""), "")
+                        if panic < 0.30 and brc in ("RIGHT_SWEET", "SHORT_OVERHEAT"):
+                            r["board_sync_tag"] = "⚠强板块孤立跌"
+                            r["board_sync_tone"] = "risk"
+                        elif panic < 0.30 and brc in ("BEAR_WEAK", "CAPITULATION", "GOLDEN_CAPITULATION"):
+                            r["board_sync_tag"] = "★板块同冷高低切"
+                            r["board_sync_tone"] = "left"
+                        elif panic >= 0.65:
+                            r["board_sync_tag"] = "★系统性共振"
+                            r["board_sync_tone"] = "left"
+                        elif brc in ("BEAR_WEAK", "CAPITULATION", "GOLDEN_CAPITULATION"):
+                            r["board_sync_tag"] = "板块同冷"
+                            r["board_sync_tone"] = "trend"
+                        elif brc in ("RIGHT_SWEET", "SHORT_OVERHEAT"):
+                            r["board_sync_tag"] = "⚠板块偏强"
+                            r["board_sync_tone"] = "edge"
     return _envelope({
         "total": total, "rows": rows, "sort": sort, "order": order,
-        "market_regime": _latest_market_regime(),
+        "market_regime": latest_mr,
         "role_note": dc.ROLE_NOTE,
         "note": "同一只股票可能属于多个板块，未指定 board_id 时会重复出现，属预期。",
     })
@@ -639,6 +670,34 @@ def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[
         ).sort_values("trade_date")
         empirical_history = _enrich_empirical_history(views.records(eh_df), "board")
 
+    breadth_recs = views.records(breadth)
+    board_local_map: dict[str, dict[str, Any]] = {}
+    for br in breadth_recs:
+        td = str(br.get("trade_date") or "")
+        board_local_map[td] = {
+            "above_ma20_ratio": br.get("above_ma20_ratio"),
+            "up_ratio": br.get("up_ratio"),
+        }
+    if empirical_row:
+        td = str(empirical_row.get("trade_date") or anchor)
+        loc = {
+            **(board_local_map.get(td) or {}),
+            "crowding_pct": info.get("crowding_pct"),
+            "pb_pct": info.get("valuation_pct"),
+        }
+        if loc.get("above_ma20_ratio") is None:
+            loc["above_ma20_ratio"] = info.get("above_ma20_ratio")
+        if loc.get("up_ratio") is None:
+            loc["up_ratio"] = info.get("up_ratio")
+        empirical_row["local_temp"] = _build_local_temp(empirical_row, side="board", local_row=loc)
+    for row in empirical_history:
+        td = str(row.get("trade_date") or "")
+        loc = dict(board_local_map.get(td) or {})
+        if td == anchor:
+            loc["crowding_pct"] = info.get("crowding_pct")
+            loc["pb_pct"] = info.get("valuation_pct")
+        row["local_temp"] = _build_local_temp(row, side="board", local_row=loc)
+
     return _envelope({
         "board_id": board_id,
         "anchor_date": anchor,
@@ -649,7 +708,7 @@ def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[
         "empirical": empirical_row,
         "empirical_history": empirical_history,
         "trend": views.records(trend),
-        "breadth": views.records(breadth),
+        "breadth": breadth_recs,
         "etfs": etfs,
         "roles": roles,
         "news": news,
@@ -886,6 +945,26 @@ def chain_detail(chain_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[
         ).sort_values("trade_date")
         empirical_history = _enrich_empirical_history(views.records(eh_df), "chain")
 
+    chain_local_map = {
+        str(t.get("trade_date") or ""): {
+            "above_ma20_ratio": t.get("above_ma20_ratio"),
+            "pb_pct": (float(t["q_pb"]) * 100.0) if t.get("q_pb") is not None else None,
+            "crowding_pct": (float(t["q_amt_share"]) * 100.0) if t.get("q_amt_share") is not None else None,
+        }
+        for t in trend
+    }
+    if empirical_chain:
+        td = str(empirical_chain.get("trade_date") or chain_row["trade_date"])
+        loc = chain_local_map.get(td) or {
+            "above_ma20_ratio": chain_row.get("above_ma20_ratio"),
+            "pb_pct": (float(chain_row["q_pb"]) * 100.0) if chain_row.get("q_pb") is not None else None,
+            "crowding_pct": (float(chain_row["q_amt_share"]) * 100.0) if chain_row.get("q_amt_share") is not None else None,
+        }
+        empirical_chain["local_temp"] = _build_local_temp(empirical_chain, side="chain", local_row=loc)
+    for row in empirical_history:
+        td = str(row.get("trade_date") or "")
+        row["local_temp"] = _build_local_temp(row, side="chain", local_row=chain_local_map.get(td) or {})
+
     anchor = str(chain_row["trade_date"])
     return _envelope({
         "anchor_date": anchor,
@@ -1007,6 +1086,26 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
             [chain_id, node_id, days],
         ).sort_values("trade_date")
         empirical_history = _enrich_empirical_history(views.records(eh_df), "chain")
+
+    node_local_map = {
+        str(t.get("trade_date") or ""): {
+            "above_ma20_ratio": t.get("above_ma20_ratio"),
+            "pb_pct": (float(t["q_pb"]) * 100.0) if t.get("q_pb") is not None else None,
+            "crowding_pct": (float(t["q_amt_share"]) * 100.0) if t.get("q_amt_share") is not None else None,
+        }
+        for t in trend
+    }
+    if empirical_node:
+        td = str(empirical_node.get("trade_date") or node["trade_date"])
+        loc = node_local_map.get(td) or {
+            "above_ma20_ratio": node.get("above_ma20_ratio"),
+            "pb_pct": (float(node["q_pb"]) * 100.0) if node.get("q_pb") is not None else None,
+            "crowding_pct": (float(node["q_amt_share"]) * 100.0) if node.get("q_amt_share") is not None else None,
+        }
+        empirical_node["local_temp"] = _build_local_temp(empirical_node, side="chain", local_row=loc)
+    for row in empirical_history:
+        td = str(row.get("trade_date") or "")
+        row["local_temp"] = _build_local_temp(row, side="chain", local_row=node_local_map.get(td) or {})
 
     # 基于环节日频趋势实时还原历史 5+4 机会与风险判定，实现点击历史任意日期同步回看
     cockpit_history = _build_chain_node_cockpit_history(trend, latest_node=node)
@@ -1195,6 +1294,168 @@ def _market_regime_map(dates: list[str]) -> dict[str, dict[str, Any]]:
     return {str(r["trade_date"]): _clean_regime_row(r) for r in views.records(df) if r.get("trade_date")}
 
 
+def _build_local_temp(
+    item: dict[str, Any],
+    *,
+    side: str,
+    local_row: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """结合「实体自身/所属板块水温」与「当日全市场宏观水温」生成紧凑的自身水温与共振策略提示。"""
+    from ..research.empirical import RHYTHM_META
+
+    loc = local_row or {}
+    mr = item.get("market_regime") or {}
+    rc = str(item.get("rhythm_code") or "NEUTRAL")
+    is_cap = rc in ("GOLDEN_CAPITULATION", "CAPITULATION")
+    panic = mr.get("panic_ratio")
+    overheat = mr.get("overheat_ratio")
+    pb_mkt = mr.get("pb_pct750")
+    vol_mkt = mr.get("amt_pct250")
+    mkt_code = str(mr.get("mkt_regime_code") or "")
+    mkt_label = str(mr.get("mkt_regime_label") or "")
+
+    metrics: list[dict[str, str]] = []
+    scope_label = ""
+    temp_label = "中性"
+    temp_tone = "normal"
+    res_badge = ""
+    res_tone = "normal"
+    hint_parts: list[str] = []
+
+    if side in ("board", "chain"):
+        title = "本板块自身水温" if side == "board" else "本产业链/环节自身水温"
+        ma20_r = loc.get("above_ma20_ratio")
+        pb_p = loc.get("pb_pct")
+        cr_p = loc.get("crowding_pct")
+        up_r = loc.get("up_ratio")
+        if ma20_r is not None:
+            metrics.append({"label": "站上MA20广度", "value": f"{float(ma20_r)*100:.1f}%"})
+            if float(ma20_r) <= 0.20:
+                temp_label, temp_tone = "自身极寒(广度≤20%)", "left"
+            elif float(ma20_r) <= 0.40:
+                temp_label, temp_tone = "自身偏冷(20%~40%)", "trend"
+            elif float(ma20_r) >= 0.70:
+                temp_label, temp_tone = "自身偏热(广度≥70%)", "risk"
+            else:
+                temp_label, temp_tone = "自身中性(40%~70%)", "normal"
+        if up_r is not None and side == "board":
+            metrics.append({"label": "当日上涨占比", "value": f"{float(up_r)*100:.0f}%"})
+        if pb_p is not None:
+            metrics.append({"label": "自身PB分位", "value": f"{float(pb_p):.0f}%"})
+        if cr_p is not None:
+            metrics.append({"label": "自身拥挤分位", "value": f"{float(cr_p):.0f}%"})
+
+        if is_cap:
+            if panic is not None and float(panic) < 0.30 and ma20_r is not None and float(ma20_r) <= 0.20:
+                res_badge, res_tone = "★ 暖市高低切换冰点（7.5年T+20胜率79.3%）", "left"
+                hint_parts.append("大盘水温高而本板块跌透，属于高胜率高低切换补涨窗口")
+            elif pb_mkt is not None and float(pb_mkt) <= 0.25 and panic is not None and float(panic) >= 0.65:
+                res_badge, res_tone = "★ 全A低估共振冰点（T+20胜率91.6%）", "left"
+                hint_parts.append("全A低估与系统性恐慌双重共振，重手左侧抄底窗口")
+            elif panic is not None and float(panic) >= 0.65:
+                res_badge, res_tone = "★ 系统性恐慌共振冰点（T+20胜率77.0%）", "left"
+                hint_parts.append("全市场系统性恐慌出清，冰点反抽胜率显著高于常态期")
+            else:
+                res_badge, res_tone = "⚠ 常态区局部冰点（30%~65%谨慎轻仓）", "edge"
+                hint_parts.append("大盘处于常态震荡中间地带，冰点胜率偏低，建议分批轻仓")
+        elif rc == "SHORT_OVERHEAT":
+            if pb_mkt is not None and float(pb_mkt) <= 0.25:
+                res_badge, res_tone = "底部低估区急涨（注意节奏·未必见顶）", "edge"
+                hint_parts.append("全A处于低估区间，急涨多为估值修复，但不宜追高、等回踩")
+            else:
+                res_badge, res_tone = "⚠ 过热防追高红牌（5日踩雷率15%+）", "risk"
+                hint_parts.append("短期乖离过大且非全A底部低估区，严禁追阳线")
+        elif rc == "RIGHT_SWEET":
+            if mkt_code == "BEAR" and vol_mkt is not None and float(vol_mkt) <= 0.25:
+                res_badge, res_tone = "⚠ 地量空头右侧降权（历史胜率45.6%）", "edge"
+                hint_parts.append("大盘处于空头极度地量，右侧突破延续性弱，宜控仓等放量")
+            elif mkt_code == "RANGE":
+                res_badge, res_tone = "★ 震荡市右侧甜蜜期（T+20胜率59.4%）", "right"
+                hint_parts.append("震荡过渡市温和右侧胜率高且回撤可控，适合逢阴线低吸")
+            else:
+                res_badge, res_tone = "右侧温和运行", "right"
+                hint_parts.append("自身筹码未过热，可按均线趋势持有或回踩低吸")
+        else:
+            res_badge = str(mr.get("capitulation_grade") or "结合大盘观察")
+            res_tone = str(mr.get("strategy_tone") or "normal")
+            if mr.get("strategy_hint"):
+                hint_parts.append(str(mr["strategy_hint"]))
+    else:
+        title = "所属板块自身水温"
+        bname = str(loc.get("board_name") or "")
+        brc = str(loc.get("board_rhythm_code") or "")
+        brm = RHYTHM_META.get(brc, {})
+        blabel = str(brm.get("label") or loc.get("board_rhythm_label") or "未知")
+        btone = str(brm.get("tone") or "normal")
+        bma20 = loc.get("board_above_ma20_ratio")
+        scope_label = bname
+        temp_label = blabel
+        temp_tone = btone
+        if bname:
+            metrics.append({"label": "所属板块", "value": bname})
+        if blabel and blabel != "未知":
+            metrics.append({"label": "板块当日节奏", "value": blabel})
+        if bma20 is not None:
+            metrics.append({"label": "板块MA20广度", "value": f"{float(bma20)*100:.1f}%"})
+
+        if is_cap:
+            if panic is not None and float(panic) < 0.30 and brc in ("RIGHT_SWEET", "SHORT_OVERHEAT"):
+                res_badge, res_tone = "⚠ 强板块孤立暴跌·防个股雷（T+20胜率仅43.3%）", "risk"
+                hint_parts.append("大盘偏暖且所属板块强势，唯独该股跌至冰点，高概率为基本面/资金单边抛弃，切忌盲目抄底")
+            elif panic is not None and float(panic) < 0.30 and brc in ("BEAR_WEAK", "CAPITULATION", "GOLDEN_CAPITULATION"):
+                res_badge, res_tone = "★ 板块同冷·暖市高低切换（T+5胜率77.8%）", "left"
+                hint_parts.append("大盘偏暖而整个所属板块同步跌透，属于高胜率行业轮动补涨窗口")
+            elif panic is not None and float(panic) >= 0.65:
+                res_badge, res_tone = "★ 系统性恐慌共振冰点（T+20胜率61%+）", "left"
+                hint_parts.append("全市场系统性恐慌出清，个股冰点具备集体修复基础")
+            elif brc in ("RIGHT_SWEET", "SHORT_OVERHEAT"):
+                res_badge, res_tone = "⚠ 板块强于个股·谨防补跌/基本面掉队", "edge"
+                hint_parts.append("所属板块节奏强于该股，抄底前务必核查业绩与公告风险")
+            else:
+                res_badge, res_tone = "常态区板块同冷冰点（分批试错）", "trend"
+                hint_parts.append("所属板块同步回调，结合大盘常态震荡水位建议分 2 批轻仓试错")
+        elif rc == "SHORT_OVERHEAT":
+            res_badge, res_tone = "⚠ 个股急涨乖离·严禁追高", "risk"
+            hint_parts.append("短期乖离偏大，A股个股短期动量易反转，等回踩再看")
+        elif rc == "RIGHT_SWEET":
+            if mkt_code == "BEAR" and vol_mkt is not None and float(vol_mkt) <= 0.25:
+                res_badge, res_tone = "⚠ 地量空头右侧降权", "edge"
+                hint_parts.append("全市场处于极度地量空头环境，个股右侧突破易假突破，宜控仓")
+            else:
+                res_badge, res_tone = "右侧温和运行", "right"
+                hint_parts.append("趋势温和未过热，结合所属板块节奏与基本面跟踪")
+        else:
+            res_badge = f"大盘背景：{mkt_label}" if mkt_label else "常态观察"
+            res_tone = str(mr.get("strategy_tone") or "normal")
+            if mr.get("strategy_hint"):
+                hint_parts.append(str(mr["strategy_hint"]))
+
+    # 附上一句简短宏观背景锚，不占版面但透明呈现参与计算的宏观因子
+    macro_brief: list[str] = []
+    if mkt_label:
+        macro_brief.append(mkt_label)
+    if vol_mkt is not None:
+        macro_brief.append(f"成交额{float(vol_mkt)*100:.0f}%分位")
+    if pb_mkt is not None:
+        macro_brief.append(f"全A PB {float(pb_mkt)*100:.0f}%分位")
+    if panic is not None:
+        macro_brief.append(f"恐慌{float(panic)*100:.0f}%")
+    if overheat is not None and float(overheat) >= 0.25:
+        macro_brief.append(f"过热{float(overheat)*100:.0f}%")
+    ctx_str = f"（当日宏观锚：{' · '.join(macro_brief)}）" if macro_brief else ""
+
+    return {
+        "title": title,
+        "scope_label": scope_label,
+        "temp_label": temp_label,
+        "temp_tone": temp_tone,
+        "metrics": metrics,
+        "resonance_badge": res_badge,
+        "resonance_tone": res_tone,
+        "hint": "".join(hint_parts) + ctx_str,
+    }
+
+
 def _enrich_empirical_history(rows: list[dict[str, Any]], side: str) -> list[dict[str, Any]]:
     if not rows:
         return []
@@ -1374,6 +1635,83 @@ def company_detail(ts_code: str, days: int = Query(250, ge=30, le=600)) -> dict[
             [code, days],
         ).sort_values("trade_date")
         empirical_history = _enrich_empirical_history(views.records(eh_df), "stock")
+
+    # 查该股所属申万板块及其逐日节奏与内部广度，用于「所属板块自身水温 + 共振/防雷提示」（支持历史点击同步切换）
+    stock_board_id = ""
+    stock_board_name = str(profile.get("industry") or "")
+    if views.table_exists("v_stock_rank"):
+        bm_df = views.query(
+            "SELECT board_id FROM v_stock_rank WHERE ts_code = ? "
+            "AND board_id LIKE 'sw:%' "
+            "AND trade_date = (SELECT max(trade_date) FROM v_stock_rank) "
+            "ORDER BY board_id DESC LIMIT 1",
+            [code],
+        )
+        if not bm_df.empty:
+            stock_board_id = str(bm_df["board_id"].iloc[0] or "")
+            if stock_board_id and views.table_exists("v_board_rank"):
+                bn_df = views.query(
+                    "SELECT board_name FROM v_board_rank WHERE board_id = ? "
+                    "AND trade_date = (SELECT max(trade_date) FROM v_board_rank) LIMIT 1",
+                    [stock_board_id],
+                )
+                if not bn_df.empty:
+                    stock_board_name = str(bn_df["board_name"].iloc[0] or stock_board_name)
+
+    board_rhythm_by_date: dict[str, str] = {}
+    board_breadth_by_date: dict[str, float] = {}
+    if stock_board_id:
+        all_dates = sorted({
+            str(x.get("trade_date") or "")
+            for x in ([empirical_row] if empirical_row else []) + empirical_history
+            if x.get("trade_date")
+        })
+        if all_dates:
+            dph = ",".join("?" for _ in all_dates)
+            if views.table_exists("v_empirical_board_hist"):
+                br_df = views.query(
+                    f"SELECT trade_date, rhythm_code FROM v_empirical_board_hist "
+                    f"WHERE board_id = ? AND trade_date IN ({dph})",
+                    [stock_board_id, *all_dates],
+                )
+                board_rhythm_by_date = {
+                    str(r["trade_date"]): str(r.get("rhythm_code") or "")
+                    for r in views.records(br_df)
+                }
+            if views.table_exists("v_board_breadth"):
+                bb_df = views.query(
+                    f"SELECT trade_date, above_ma20_ratio FROM v_board_breadth "
+                    f"WHERE board_id = ? AND trade_date IN ({dph})",
+                    [stock_board_id, *all_dates],
+                )
+                board_breadth_by_date = {
+                    str(r["trade_date"]): float(r["above_ma20_ratio"])
+                    for r in views.records(bb_df)
+                    if r.get("above_ma20_ratio") is not None
+                }
+
+    if empirical_row:
+        td = str(empirical_row.get("trade_date") or "")
+        empirical_row["local_temp"] = _build_local_temp(
+            empirical_row,
+            side="stock",
+            local_row={
+                "board_name": stock_board_name,
+                "board_rhythm_code": board_rhythm_by_date.get(td, ""),
+                "board_above_ma20_ratio": board_breadth_by_date.get(td),
+            },
+        )
+    for row in empirical_history:
+        td = str(row.get("trade_date") or "")
+        row["local_temp"] = _build_local_temp(
+            row,
+            side="stock",
+            local_row={
+                "board_name": stock_board_name,
+                "board_rhythm_code": board_rhythm_by_date.get(td, ""),
+                "board_above_ma20_ratio": board_breadth_by_date.get(td),
+            },
+        )
 
     anchor = str(profile.get("trade_date") or "")
     return _envelope({

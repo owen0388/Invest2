@@ -2,7 +2,6 @@
 import { computed, defineComponent } from "vue";
 import type { PropType } from "vue";
 import type { EmpiricalCardData } from "../api";
-import MarketRegimeBar from "./MarketRegimeBar";
 
 const GATE_META: Record<string, { label: string; cls: string }> = {
   PASS: { label: "风险闸门：放行 (PASS)", cls: "zone-left" },
@@ -33,7 +32,6 @@ const DIM_LABELS_CHAIN: [keyof EmpiricalCardData, string, string][] = [
 
 export default defineComponent({
   name: "EmpiricalCard",
-  components: { MarketRegimeBar },
   props: {
     empirical: { type: Object as PropType<EmpiricalCardData>, required: true },
     mode: { type: String as PropType<"board" | "stock" | "chain">, required: true },
@@ -177,12 +175,30 @@ export default defineComponent({
         </div>
       </div>
 
-      <MarketRegimeBar
-        v-if="empirical.market_regime"
-        :regime="empirical.market_regime"
-        :compact="true"
-        :is-historical="isHistorical"
-      />
+      <div v-if="empirical.local_temp"
+           class="callout"
+           :class="empirical.local_temp.resonance_tone === 'risk' ? 'danger' : empirical.local_temp.resonance_tone === 'edge' ? 'warn' : ''"
+           style="margin:10px 0 0;padding:9px 12px;display:flex;flex-direction:column;gap:5px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:12.5px;">{{ empirical.local_temp.title }}</strong>
+            <span class="zone-pill" :class="'zone-' + (empirical.local_temp.temp_tone || 'normal')">
+              {{ empirical.local_temp.temp_label }}
+            </span>
+            <span v-for="(m, idx) in empirical.local_temp.metrics" :key="idx" class="tag">
+              {{ m.label }} {{ m.value }}
+            </span>
+          </div>
+          <span v-if="empirical.local_temp.resonance_badge"
+                class="zone-pill"
+                :class="'zone-' + (empirical.local_temp.resonance_tone || 'normal')">
+            {{ empirical.local_temp.resonance_badge }}
+          </span>
+        </div>
+        <div style="font-size:12px;line-height:1.5;">
+          {{ empirical.local_temp.hint }}
+        </div>
+      </div>
     </div>
   `,
 });

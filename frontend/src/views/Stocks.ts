@@ -120,9 +120,17 @@ export default defineComponent({
         tone: (r) => (roleList(r.role_tags as string).includes("leader") ? "danger-cell" : ""),
       },
       {
-        key: "rhythm_label", label: "入场节奏", width: "112px", ellipsis: true,
-        format: (r) => (r.rhythm_code === "GOLDEN_CAPITULATION" ? "★ 黄金冰点" : String(r.rhythm_label || "–")),
-        tone: (r) => (r.rhythm_code === "GOLDEN_CAPITULATION" || r.rhythm_code === "CAPITULATION" || r.rhythm_code === "LEFT_TRIAL" || r.rhythm_code === "RIGHT_SWEET" ? "ok" : r.rhythm_code === "SHORT_OVERHEAT" ? "warn-cell" : ""),
+        key: "rhythm_label", label: "入场节奏", width: "168px", ellipsis: true,
+        format: (r) => {
+          const base = r.rhythm_code === "GOLDEN_CAPITULATION" ? "★ 黄金冰点" : String(r.rhythm_label || "–");
+          return r.board_sync_tag ? `${base} · ${r.board_sync_tag}` : base;
+        },
+        tone: (r) => {
+          if (r.board_sync_tone === "risk") return "danger-cell";
+          if (r.rhythm_code === "SHORT_OVERHEAT" || r.board_sync_tone === "edge") return "warn-cell";
+          if (r.rhythm_code === "GOLDEN_CAPITULATION" || r.rhythm_code === "CAPITULATION" || r.rhythm_code === "LEFT_TRIAL" || r.rhythm_code === "RIGHT_SWEET") return "ok";
+          return "";
+        },
       },
       {
         key: "risk_tags", label: "排雷", width: "120px", ellipsis: true,

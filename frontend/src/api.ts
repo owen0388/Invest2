@@ -102,6 +102,10 @@ export interface StockRow extends Envelope {
   roe_yearly: number | null;
   price: number | null;
   v_close_fwd: number | null;
+  rhythm_code?: string | null;
+  rhythm_label?: string | null;
+  board_sync_tag?: string | null;
+  board_sync_tone?: string | null;
 }
 
 export interface ListResponse<T> extends Envelope {
@@ -391,6 +395,17 @@ export interface RhythmStats {
   rr_60d?: number | null;
 }
 
+export interface LocalTemp {
+  title: string;
+  scope_label: string;
+  temp_label: string;
+  temp_tone: string;
+  metrics: { label: string; value: string }[];
+  resonance_badge: string;
+  resonance_tone: string;
+  hint: string;
+}
+
 export interface EmpiricalCardData {
   trade_date: string;
   valuation_odds: number | null;
@@ -410,6 +425,7 @@ export interface EmpiricalCardData {
   rhythm_hint?: string;
   rhythm_stats?: RhythmStats | null;
   market_regime?: MarketRegime | null;
+  local_temp?: LocalTemp | null;
   weights: Record<string, number>;
   date_range: string[];
   sample_count: number | null;
