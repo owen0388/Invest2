@@ -73,6 +73,14 @@ def _market_state() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- meta
+@router.get("/meta/trade_dates")
+def meta_trade_dates() -> dict[str, Any]:
+    """返回近 5 年可用交易日列表与经典历史复盘节点，供顶部全局历史回放选择器使用。"""
+    from . import replay
+
+    return _envelope(replay.available_trade_dates())
+
+
 @router.get("/meta/status")
 def meta_status() -> dict[str, Any]:
     anchor = ""
@@ -207,8 +215,11 @@ def cockpit(
     style: str | None = None,
     executable_only: bool = False,
     zone: str | None = None,
+    asof: str | None = Query(None, description="历史回放日期 YYYY-MM-DD"),
+    show_future: bool = Query(False, description="回放模式下是否附带 T+5/T+20 真实后续涨跌"),
 ) -> dict[str, Any]:
-    """按 5 大状态区分组的板块卡片（透明 5+4 规则，非黑盒评分）。"""
+    """按 5 大状态区分组的板块卡片（透明 5+4 规则，非黑盒评分），支持近 5 年历史回放。"""
+    from . import replay
     from .cockpit import ZONE_ORDER, ZONE_SUBTITLE
 
     if not views.table_exists("v_cockpit_snapshot"):
@@ -229,11 +240,13 @@ def cockpit(
     )
     if meta_df.empty or meta_df["d"].iloc[0] is None:
         raise HTTPException(status_code=503, detail="驾驶舱快照为空")
-    anchor = str(meta_df["d"].iloc[0])
+    latest_anchor = str(meta_df["d"].iloc[0])
     total_all = int(meta_df["n"].iloc[0])
+    eff_date, _, is_replay = replay.resolve_asof(asof)
+    anchor = eff_date if (is_replay and eff_date) else latest_anchor
 
     where = ["trade_date = ?"]
-    params: list[Any] = [anchor]
+    params: list[Any] = [latest_anchor]
     if caliber:
         where.append("caliber = ?")
         params.append(caliber)
@@ -245,7 +258,7 @@ def cockpit(
         params.append(style)
     if executable_only:
         where.append("executable = true")
-    if zone:
+    if zone and not is_replay:
         where.append("zone_label = ?")
         params.append(zone)
 
@@ -262,7 +275,25 @@ def cockpit(
         "left_trial_boards": [],
         "overheat_boards": [],
     }
-    if views.table_exists("v_empirical_board"):
+    if is_replay:
+        recs = replay.build_replay_cockpit_rows(anchor, recs)
+        if zone:
+            recs = [r for r in recs if r.get("zone_label") == zone]
+        if show_future:
+            replay.attach_board_future_returns(recs, anchor)
+        rhythm_radar["capitulation_boards"] = sorted(
+            [r for r in recs if r.get("rhythm_code") in ("GOLDEN_CAPITULATION", "CAPITULATION")],
+            key=lambda x: (0 if x.get("rhythm_code") == "GOLDEN_CAPITULATION" else 1, -(x.get("empirical_score") or 0)),
+        )
+        rhythm_radar["left_trial_boards"] = sorted(
+            [r for r in recs if r.get("rhythm_code") == "LEFT_TRIAL"],
+            key=lambda x: -(x.get("empirical_score") or 0),
+        )
+        rhythm_radar["overheat_boards"] = sorted(
+            [r for r in recs if r.get("rhythm_code") == "SHORT_OVERHEAT"],
+            key=lambda x: -(x.get("risk_level") or 0),
+        )
+    elif views.table_exists("v_empirical_board"):
         eb = views.records(views.query(
             "SELECT board_id, valuation_odds, composite_score, quintile, risk_gate, "
             "rhythm_code, rhythm_label, win_rate_60d, p10_tail_60d, empirical_rr_60d "
@@ -306,11 +337,14 @@ def cockpit(
         })
 
     counts = {z: len([r for r in recs if r["zone_label"] == z]) for z in ZONE_ORDER}
+    mr_cur = _market_regime_map([anchor]).get(anchor) if is_replay else _latest_market_regime()
     return _envelope({
         "anchor_date": anchor,
+        "is_replay": is_replay,
+        "show_future": bool(is_replay and show_future),
         "oos_label": dc.oos_label(anchor),
         "market_state": _market_state(),
-        "market_regime": _latest_market_regime(),
+        "market_regime": mr_cur,
         "filters": {"caliber": caliber, "level": level, "style": style,
                     "executable_only": bool(executable_only), "zone": zone},
         "counts": counts,
@@ -466,9 +500,17 @@ def rankings_stocks(
     order: str = Query("desc"),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    asof: str | None = Query(None, description="历史回放日期 YYYY-MM-DD"),
+    show_future: bool = Query(False, description="回放模式下是否附带 T+5/T+20 真实后续涨跌"),
 ) -> dict[str, Any]:
+    from . import replay
+    from ..research.empirical import RHYTHM_META
+
     sort = _order(sort, STOCK_SORT, "ret20_pct")
     order = "asc" if order.lower() == "asc" else "desc"
+    eff_date, _, is_replay = replay.resolve_asof(asof)
+    cur_mr = _market_regime_map([eff_date]).get(eff_date) if (is_replay and eff_date) else _latest_market_regime()
+
     view = "v_stock_rank"
     where: list[str] = []
     params: list[Any] = []
@@ -484,12 +526,19 @@ def rankings_stocks(
     if role:
         where.append("role_tags LIKE ?")
         params.append(f"%{role}%")
-    if rhythm and views.table_exists("v_empirical_stock"):
-        where.append(
-            "ts_code IN (SELECT ts_code FROM v_empirical_stock "
-            "WHERE rhythm_code = ? AND trade_date = (SELECT max(trade_date) FROM v_empirical_stock))"
-        )
-        params.append(rhythm)
+    if rhythm:
+        if is_replay and eff_date and views.table_exists("v_empirical_stock_hist"):
+            where.append(
+                "ts_code IN (SELECT ts_code FROM v_empirical_stock_hist "
+                "WHERE rhythm_code = ? AND trade_date = ?)"
+            )
+            params.extend([rhythm, eff_date])
+        elif views.table_exists("v_empirical_stock"):
+            where.append(
+                "ts_code IN (SELECT ts_code FROM v_empirical_stock "
+                "WHERE rhythm_code = ? AND trade_date = (SELECT max(trade_date) FROM v_empirical_stock))"
+            )
+            params.append(rhythm)
     if risk:
         where.append("coalesce(risk_tags, '') <> ''")
     if keyword:
@@ -497,30 +546,60 @@ def rankings_stocks(
         params.extend([f"%{keyword}%", f"%{keyword}%"])
     rows, total = _rank_query(view, where=where, params=params, sort=sort,
                               order=order, limit=limit, offset=offset)
-    latest_mr = _latest_market_regime()
-    if rows and views.table_exists("v_empirical_stock"):
+    if rows:
         scodes = sorted({str(r["ts_code"]) for r in rows if r.get("ts_code")})
+        emap: dict[str, dict[str, Any]] = {}
         if scodes:
             ph = ",".join("?" for _ in scodes)
-            edf = views.query(
-                f"SELECT ts_code, rhythm_code, rhythm_label, quintile, risk_gate "
-                f"FROM v_empirical_stock WHERE ts_code IN ({ph}) "
-                f"AND trade_date = (SELECT max(trade_date) FROM v_empirical_stock)",
-                scodes,
-            )
-            emap = {str(r["ts_code"]): r for r in views.records(edf)}
-            # 批量取所属板块当日节奏，用于区分「板块同冷高低切」与「强板块孤立暴跌」
+            if is_replay and eff_date and views.table_exists("v_empirical_stock_hist"):
+                edf = views.query(
+                    f"SELECT ts_code, rhythm_code, quintile, risk_gate "
+                    f"FROM v_empirical_stock_hist WHERE ts_code IN ({ph}) AND trade_date = ?",
+                    [*scodes, eff_date],
+                )
+                for rec in views.records(edf):
+                    rc = str(rec.get("rhythm_code") or "NEUTRAL")
+                    rec["rhythm_label"] = RHYTHM_META.get(rc, RHYTHM_META["NEUTRAL"])["label"]
+                    emap[str(rec["ts_code"])] = rec
+                if views.table_exists("v_company_trend"):
+                    pdf = views.query(
+                        f"SELECT ts_code, close_fwd FROM v_company_trend WHERE ts_code IN ({ph}) AND trade_date = ?",
+                        [*scodes, eff_date],
+                    )
+                    pmap = {str(x["ts_code"]): x.get("close_fwd") for x in views.records(pdf)}
+                    for r in rows:
+                        r["trade_date"] = eff_date
+                        if str(r.get("ts_code") or "") in pmap:
+                            r["v_close_fwd"] = pmap[str(r["ts_code"])]
+            elif views.table_exists("v_empirical_stock"):
+                edf = views.query(
+                    f"SELECT ts_code, rhythm_code, rhythm_label, quintile, risk_gate "
+                    f"FROM v_empirical_stock WHERE ts_code IN ({ph}) "
+                    f"AND trade_date = (SELECT max(trade_date) FROM v_empirical_stock)",
+                    scodes,
+                )
+                emap = {str(r["ts_code"]): r for r in views.records(edf)}
+
             bmap: dict[str, str] = {}
             bids = sorted({str(r["board_id"]) for r in rows if r.get("board_id")})
-            if bids and views.table_exists("v_empirical_board"):
+            if bids:
                 bph = ",".join("?" for _ in bids)
-                bdf = views.query(
-                    f"SELECT board_id, rhythm_code FROM v_empirical_board "
-                    f"WHERE board_id IN ({bph}) AND trade_date = (SELECT max(trade_date) FROM v_empirical_board)",
-                    bids,
-                )
-                bmap = {str(x["board_id"]): str(x.get("rhythm_code") or "") for x in views.records(bdf)}
-            panic = float(latest_mr.get("panic_ratio") or 0.5) if latest_mr else 0.5
+                if is_replay and eff_date and views.table_exists("v_empirical_board_hist"):
+                    bdf = views.query(
+                        f"SELECT board_id, rhythm_code FROM v_empirical_board_hist "
+                        f"WHERE board_id IN ({bph}) AND trade_date = ?",
+                        [*bids, eff_date],
+                    )
+                    bmap = {str(x["board_id"]): str(x.get("rhythm_code") or "") for x in views.records(bdf)}
+                elif views.table_exists("v_empirical_board"):
+                    bdf = views.query(
+                        f"SELECT board_id, rhythm_code FROM v_empirical_board "
+                        f"WHERE board_id IN ({bph}) AND trade_date = (SELECT max(trade_date) FROM v_empirical_board)",
+                        bids,
+                    )
+                    bmap = {str(x["board_id"]): str(x.get("rhythm_code") or "") for x in views.records(bdf)}
+
+            panic = float(cur_mr.get("panic_ratio") or 0.5) if cur_mr else 0.5
             for r in rows:
                 er = emap.get(str(r.get("ts_code") or ""))
                 if er:
@@ -546,9 +625,14 @@ def rankings_stocks(
                         elif brc in ("RIGHT_SWEET", "SHORT_OVERHEAT"):
                             r["board_sync_tag"] = "⚠板块偏强"
                             r["board_sync_tone"] = "edge"
+        if is_replay and eff_date and show_future:
+            replay.attach_stock_future_returns(rows, eff_date)
     return _envelope({
         "total": total, "rows": rows, "sort": sort, "order": order,
-        "market_regime": latest_mr,
+        "anchor_date": eff_date,
+        "is_replay": is_replay,
+        "show_future": bool(is_replay and show_future),
+        "market_regime": cur_mr,
         "role_note": dc.ROLE_NOTE,
         "note": "同一只股票可能属于多个板块，未指定 board_id 时会重复出现，属预期。",
     })
@@ -556,7 +640,14 @@ def rankings_stocks(
 
 # ---------------------------------------------------------------- 板块详情
 @router.get("/boards/{board_id}")
-def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[str, Any]:
+def board_detail(
+    board_id: str,
+    days: int = Query(250, ge=30, le=3000),
+    asof: str | None = Query(None, description="历史回放日期 YYYY-MM-DD"),
+    show_future: bool = Query(False, description="回放模式下是否显示后续 60 日真实走势"),
+) -> dict[str, Any]:
+    from . import replay
+
     if not views.table_exists("v_board_rank"):
         raise HTTPException(status_code=503, detail="板块榜尚未生成")
     head = views.query(
@@ -568,21 +659,38 @@ def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[
     if head.empty:
         raise HTTPException(status_code=404, detail=f"板块 {board_id} 不在当前榜单内")
     info = views.records(head)[0]
-    anchor = str(info["trade_date"])
+    latest_anchor = str(info["trade_date"])
+    eff_date, _, is_replay = replay.resolve_asof(asof)
+    anchor = eff_date if (is_replay and eff_date) else latest_anchor
+    end_date = replay.future_end_date(anchor, 60) if (is_replay and show_future) else (anchor if is_replay else None)
 
-    trend = views.query(
-        "SELECT trade_date, close, ma20, ma60, ret20, ret60, drawdown60, amount_pct20 "
-        "FROM v_board_trend WHERE board_id = ? ORDER BY trade_date DESC LIMIT ?",
-        [board_id, days],
-    ).sort_values("trade_date")
+    if end_date:
+        trend = views.query(
+            "SELECT trade_date, close, ma20, ma60, ret20, ret60, drawdown60, amount_pct20 "
+            "FROM v_board_trend WHERE board_id = ? AND trade_date <= ? ORDER BY trade_date DESC LIMIT ?",
+            [board_id, end_date, days],
+        ).sort_values("trade_date")
+    else:
+        trend = views.query(
+            "SELECT trade_date, close, ma20, ma60, ret20, ret60, drawdown60, amount_pct20 "
+            "FROM v_board_trend WHERE board_id = ? ORDER BY trade_date DESC LIMIT ?",
+            [board_id, days],
+        ).sort_values("trade_date")
 
     breadth = pd.DataFrame()
     if views.table_exists("v_board_breadth"):
-        breadth = views.query(
-            "SELECT trade_date, up_ratio, above_ma20_ratio, new_high_20_ratio, valid_member_count "
-            "FROM v_board_breadth WHERE board_id = ? ORDER BY trade_date DESC LIMIT ?",
-            [board_id, days],
-        ).sort_values("trade_date")
+        if end_date:
+            breadth = views.query(
+                "SELECT trade_date, up_ratio, above_ma20_ratio, new_high_20_ratio, valid_member_count "
+                "FROM v_board_breadth WHERE board_id = ? AND trade_date <= ? ORDER BY trade_date DESC LIMIT ?",
+                [board_id, end_date, days],
+            ).sort_values("trade_date")
+        else:
+            breadth = views.query(
+                "SELECT trade_date, up_ratio, above_ma20_ratio, new_high_20_ratio, valid_member_count "
+                "FROM v_board_breadth WHERE board_id = ? ORDER BY trade_date DESC LIMIT ?",
+                [board_id, days],
+            ).sort_values("trade_date")
 
     etfs: list[dict[str, Any]] = []
     if views.table_exists("v_etf_rank"):
@@ -662,12 +770,20 @@ def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[
 
     empirical_history: list[dict[str, Any]] = []
     if views.table_exists("v_empirical_board_hist"):
-        eh_df = views.query(
-            "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, flow_resonance, "
-            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
-            "FROM v_empirical_board_hist WHERE board_id = ? ORDER BY trade_date DESC LIMIT ?",
-            [board_id, days],
-        ).sort_values("trade_date")
+        if end_date:
+            eh_df = views.query(
+                "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, flow_resonance, "
+                "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
+                "FROM v_empirical_board_hist WHERE board_id = ? AND trade_date <= ? ORDER BY trade_date DESC LIMIT ?",
+                [board_id, end_date, days],
+            ).sort_values("trade_date")
+        else:
+            eh_df = views.query(
+                "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, flow_resonance, "
+                "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
+                "FROM v_empirical_board_hist WHERE board_id = ? ORDER BY trade_date DESC LIMIT ?",
+                [board_id, days],
+            ).sort_values("trade_date")
         empirical_history = _enrich_empirical_history(views.records(eh_df), "board")
 
     breadth_recs = views.records(breadth)
@@ -678,8 +794,20 @@ def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[
             "above_ma20_ratio": br.get("above_ma20_ratio"),
             "up_ratio": br.get("up_ratio"),
         }
-    if empirical_row:
-        td = str(empirical_row.get("trade_date") or anchor)
+    for row in empirical_history:
+        td = str(row.get("trade_date") or "")
+        loc = dict(board_local_map.get(td) or {})
+        if td == latest_anchor:
+            loc["crowding_pct"] = info.get("crowding_pct")
+            loc["pb_pct"] = info.get("valuation_pct")
+        row["local_temp"] = _build_local_temp(row, side="board", local_row=loc)
+
+    if is_replay:
+        matched = next((r for r in empirical_history if str(r.get("trade_date")) == anchor), None)
+        if matched:
+            empirical_row = matched
+    elif empirical_row:
+        td = str(empirical_row.get("trade_date") or latest_anchor)
         loc = {
             **(board_local_map.get(td) or {}),
             "crowding_pct": info.get("crowding_pct"),
@@ -690,17 +818,13 @@ def board_detail(board_id: str, days: int = Query(250, ge=30, le=3000)) -> dict[
         if loc.get("up_ratio") is None:
             loc["up_ratio"] = info.get("up_ratio")
         empirical_row["local_temp"] = _build_local_temp(empirical_row, side="board", local_row=loc)
-    for row in empirical_history:
-        td = str(row.get("trade_date") or "")
-        loc = dict(board_local_map.get(td) or {})
-        if td == anchor:
-            loc["crowding_pct"] = info.get("crowding_pct")
-            loc["pb_pct"] = info.get("valuation_pct")
-        row["local_temp"] = _build_local_temp(row, side="board", local_row=loc)
 
     return _envelope({
         "board_id": board_id,
         "anchor_date": anchor,
+        "replay_asof": anchor if is_replay else None,
+        "is_replay": is_replay,
+        "show_future": bool(is_replay and show_future),
         "oos_label": dc.oos_label(anchor),
         "info": info,
         "cockpit": cockpit_row,
@@ -755,8 +879,15 @@ def _parse_upstream(raw: Any) -> list[str]:
 
 
 @router.get("/chains/overview")
-def chains_overview(style: str | None = None) -> dict[str, Any]:
-    """全市场产业链机会总览：走强方向 / 刚启动细分 / 极低估环节 / 拥挤预警 / 上下游传导差。"""
+def chains_overview(
+    style: str | None = None,
+    asof: str | None = Query(None, description="历史回放日期 YYYY-MM-DD"),
+    show_future: bool = Query(False, description="回放模式下是否附带 T+5/T+20 真实后续涨跌"),
+) -> dict[str, Any]:
+    """全市场产业链机会总览：走强方向 / 刚启动细分 / 极低估环节 / 拥挤预警 / 上下游传导差，支持近 5 年历史回放。"""
+    from . import replay
+    from ..research.empirical import RHYTHM_META
+
     if not views.table_exists("v_chain_snapshot"):
         raise HTTPException(status_code=503, detail="产业链快照尚未生成，请先运行 build_chain_snapshots")
     df = views.query(
@@ -765,17 +896,35 @@ def chains_overview(style: str | None = None) -> dict[str, Any]:
     )
     if df.empty:
         raise HTTPException(status_code=503, detail="产业链快照为空")
-    anchor = str(df["trade_date"].max())
+    latest_anchor = str(df["trade_date"].max())
+    eff_date, _, is_replay = replay.resolve_asof(asof)
+    anchor = eff_date if (is_replay and eff_date) else latest_anchor
     if style:
         df = df[df["style"] == style]
     recs = views.records(df)
     for r in recs:
         r["upstream_ids"] = _parse_upstream(r.get("upstream_ids"))
 
+    if is_replay and views.table_exists("v_chain_trend"):
+        tdf = views.query(
+            "SELECT chain_id, node_id, close, ret20, above_ma20_ratio, q_pb, q_amt_share "
+            "FROM v_chain_trend WHERE trade_date = ?",
+            [anchor],
+        )
+        tmap = {(str(x["chain_id"]), str(x["node_id"])): x for x in views.records(tdf)}
+        for r in recs:
+            r["trade_date"] = anchor
+            tr = tmap.get((str(r["chain_id"]), str(r["node_id"])))
+            if tr:
+                r["close"] = tr.get("close")
+                r["ret20"] = tr.get("ret20")
+                r["above_ma20_ratio"] = tr.get("above_ma20_ratio")
+                r["q_pb"] = tr.get("q_pb")
+                r["q_amt_share"] = tr.get("q_amt_share")
+
     chains = [r for r in recs if r.get("is_chain")]
     nodes = [r for r in recs if not r.get("is_chain")]
 
-    # 为每条产业链挂载节点统计
     by_chain: dict[str, list[dict[str, Any]]] = {}
     for nd in nodes:
         by_chain.setdefault(str(nd["chain_id"]), []).append(nd)
@@ -795,7 +944,7 @@ def chains_overview(style: str | None = None) -> dict[str, Any]:
     chains.sort(key=lambda r: -(r.get("ret20") if r.get("ret20") is not None else -999))
 
     strengthening = sorted(
-        [n for n in nodes if n.get("cond_trend_turn") and (n.get("ret20") or 0) > 0],
+        [n for n in nodes if (n.get("ret20") or 0) > 0 and (is_replay or n.get("cond_trend_turn"))],
         key=lambda r: -(r.get("ret20") or -999),
     )[:8]
     starting = sorted(
@@ -807,31 +956,43 @@ def chains_overview(style: str | None = None) -> dict[str, Any]:
         key=lambda r: (-(r.get("opportunity_readiness") or 0), -(r.get("ret5") or -999)),
     )[:8]
     deep_value = sorted(
-        [n for n in nodes if n.get("cond_val_low") or (n.get("q_pb") is not None and n["q_pb"] <= 0.25)],
+        [n for n in nodes if (n.get("q_pb") is not None and n["q_pb"] <= 0.25) or (not is_replay and n.get("cond_val_low"))],
         key=lambda r: (r.get("q_pb") if r.get("q_pb") is not None else 999),
     )[:8]
     crowded = sorted(
-        [n for n in nodes if n.get("flag_crowd_high") or (n.get("risk_level") or 0) >= 50],
-        key=lambda r: (-(r.get("risk_level") or 0), -(r.get("q_amt_share") or -999)),
+        [n for n in nodes if (n.get("q_amt_share") is not None and n["q_amt_share"] >= 0.75) or (not is_replay and (n.get("flag_crowd_high") or (n.get("risk_level") or 0) >= 50))],
+        key=lambda r: (-(r.get("q_amt_share") or -999), -(r.get("risk_level") or 0)),
     )[:8]
     transmission = sorted(
         [n for n in nodes if n.get("spread_vs_upstream") is not None and n["spread_vs_upstream"] <= -0.04],
         key=lambda r: r["spread_vs_upstream"],
     )[:8]
 
-    # 产业链总览保持「纯产业链与细分环节」口径（按当前 style 筛选过滤）
     rhythm_radar: dict[str, list[dict[str, Any]]] = {
         "capitulation_nodes": [],
         "left_trial_nodes": [],
         "overheat_nodes": [],
     }
-    if views.table_exists("v_empirical_chain"):
+    ec_map: dict[tuple[str, str], dict[str, Any]] = {}
+    if is_replay and views.table_exists("v_empirical_chain_hist"):
+        ec = views.records(views.query(
+            "SELECT chain_id, node_id, composite_score, quintile, risk_gate, rhythm_code "
+            "FROM v_empirical_chain_hist WHERE trade_date = ?",
+            [anchor],
+        ))
+        for rec in ec:
+            rc = str(rec.get("rhythm_code") or "NEUTRAL")
+            rec["rhythm_label"] = RHYTHM_META.get(rc, RHYTHM_META["NEUTRAL"])["label"]
+            ec_map[(str(rec["chain_id"]), str(rec["node_id"]))] = rec
+    elif views.table_exists("v_empirical_chain"):
         ec = views.records(views.query(
             "SELECT chain_id, node_id, chain_name, node_name, is_chain, composite_score, quintile, "
             "risk_gate, rhythm_code, rhythm_label, empirical_rr_60d "
             "FROM v_empirical_chain WHERE trade_date = (SELECT max(trade_date) FROM v_empirical_chain)"
         ))
         ec_map = {(str(r["chain_id"]), str(r["node_id"])): r for r in ec}
+
+    if ec_map:
         for n in nodes:
             er = ec_map.get((str(n["chain_id"]), str(n["node_id"])))
             if er:
@@ -849,14 +1010,20 @@ def chains_overview(style: str | None = None) -> dict[str, Any]:
         )[:10]
         rhythm_radar["overheat_nodes"] = sorted(
             [n for n in nodes if n.get("rhythm_code") == "SHORT_OVERHEAT"],
-            key=lambda x: -(x.get("ret5") or 0),
+            key=lambda x: -(x.get("ret20") or 0),
         )[:10]
 
+    if is_replay and show_future:
+        replay.attach_chain_future_returns(chains + nodes, anchor)
+
+    mr_cur = _market_regime_map([anchor]).get(anchor) if is_replay else _latest_market_regime()
     return _envelope({
         "anchor_date": anchor,
+        "is_replay": is_replay,
+        "show_future": bool(is_replay and show_future),
         "oos_label": dc.oos_label(anchor),
         "market_state": _market_state(),
-        "market_regime": _latest_market_regime(),
+        "market_regime": mr_cur,
         "total_chains": len(chains),
         "total_nodes": len(nodes),
         "chains": chains,
@@ -872,8 +1039,15 @@ def chains_overview(style: str | None = None) -> dict[str, Any]:
 
 
 @router.get("/chains/{chain_id}")
-def chain_detail(chain_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[str, Any]:
+def chain_detail(
+    chain_id: str,
+    days: int = Query(250, ge=30, le=1500),
+    asof: str | None = Query(None, description="历史回放日期 YYYY-MM-DD"),
+    show_future: bool = Query(False, description="回放模式下是否显示后续 60 日真实走势"),
+) -> dict[str, Any]:
     """单条产业链地图：上游 → 中游 → 下游拓扑关系、各环节表现与传导差。"""
+    from . import replay
+
     if not views.table_exists("v_chain_snapshot"):
         raise HTTPException(status_code=503, detail="产业链快照尚未生成")
     df = views.query(
@@ -888,6 +1062,10 @@ def chain_detail(chain_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[
         r["upstream_ids"] = _parse_upstream(r.get("upstream_ids"))
 
     chain_row = next((r for r in recs if r.get("is_chain")), recs[0])
+    latest_anchor = str(chain_row["trade_date"])
+    eff_date, _, is_replay = replay.resolve_asof(asof)
+    anchor = eff_date if (is_replay and eff_date) else latest_anchor
+    end_date = replay.future_end_date(anchor, 60) if (is_replay and show_future) else (anchor if is_replay else None)
     nodes = [r for r in recs if not r.get("is_chain")]
     node_name_map = {str(n["node_id"]): str(n["node_name"]) for n in nodes}
     edges: list[dict[str, str]] = []
@@ -907,12 +1085,20 @@ def chain_detail(chain_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[
 
     trend: list[dict[str, Any]] = []
     if views.table_exists("v_chain_trend"):
-        tdf = views.query(
-            "SELECT trade_date, close, ma20, ma60, ret20, above_ma20_ratio, amt_share, q_pb, q_amt_share "
-            "FROM v_chain_trend WHERE chain_id = ? AND node_id = '__chain__' "
-            "ORDER BY trade_date DESC LIMIT ?",
-            [chain_id, days],
-        ).sort_values("trade_date")
+        if end_date:
+            tdf = views.query(
+                "SELECT trade_date, close, ma20, ma60, ret20, above_ma20_ratio, amt_share, q_pb, q_amt_share "
+                "FROM v_chain_trend WHERE chain_id = ? AND node_id = '__chain__' AND trade_date <= ? "
+                "ORDER BY trade_date DESC LIMIT ?",
+                [chain_id, end_date, days],
+            ).sort_values("trade_date")
+        else:
+            tdf = views.query(
+                "SELECT trade_date, close, ma20, ma60, ret20, above_ma20_ratio, amt_share, q_pb, q_amt_share "
+                "FROM v_chain_trend WHERE chain_id = ? AND node_id = '__chain__' "
+                "ORDER BY trade_date DESC LIMIT ?",
+                [chain_id, days],
+            ).sort_values("trade_date")
         trend = views.records(tdf)
 
     empirical_chain: dict[str, Any] | None = None
@@ -936,13 +1122,22 @@ def chain_detail(chain_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[
 
     empirical_history: list[dict[str, Any]] = []
     if views.table_exists("v_empirical_chain_hist"):
-        eh_df = views.query(
-            "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
-            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
-            "FROM v_empirical_chain_hist WHERE chain_id = ? AND node_id = '__chain__' "
-            "ORDER BY trade_date DESC LIMIT ?",
-            [chain_id, days],
-        ).sort_values("trade_date")
+        if end_date:
+            eh_df = views.query(
+                "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
+                "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
+                "FROM v_empirical_chain_hist WHERE chain_id = ? AND node_id = '__chain__' AND trade_date <= ? "
+                "ORDER BY trade_date DESC LIMIT ?",
+                [chain_id, end_date, days],
+            ).sort_values("trade_date")
+        else:
+            eh_df = views.query(
+                "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
+                "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
+                "FROM v_empirical_chain_hist WHERE chain_id = ? AND node_id = '__chain__' "
+                "ORDER BY trade_date DESC LIMIT ?",
+                [chain_id, days],
+            ).sort_values("trade_date")
         empirical_history = _enrich_empirical_history(views.records(eh_df), "chain")
 
     chain_local_map = {
@@ -953,21 +1148,28 @@ def chain_detail(chain_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[
         }
         for t in trend
     }
-    if empirical_chain:
-        td = str(empirical_chain.get("trade_date") or chain_row["trade_date"])
+    for row in empirical_history:
+        td = str(row.get("trade_date") or "")
+        row["local_temp"] = _build_local_temp(row, side="chain", local_row=chain_local_map.get(td) or {})
+
+    if is_replay:
+        matched = next((r for r in empirical_history if str(r.get("trade_date")) == anchor), None)
+        if matched:
+            empirical_chain = matched
+    elif empirical_chain:
+        td = str(empirical_chain.get("trade_date") or latest_anchor)
         loc = chain_local_map.get(td) or {
             "above_ma20_ratio": chain_row.get("above_ma20_ratio"),
             "pb_pct": (float(chain_row["q_pb"]) * 100.0) if chain_row.get("q_pb") is not None else None,
             "crowding_pct": (float(chain_row["q_amt_share"]) * 100.0) if chain_row.get("q_amt_share") is not None else None,
         }
         empirical_chain["local_temp"] = _build_local_temp(empirical_chain, side="chain", local_row=loc)
-    for row in empirical_history:
-        td = str(row.get("trade_date") or "")
-        row["local_temp"] = _build_local_temp(row, side="chain", local_row=chain_local_map.get(td) or {})
 
-    anchor = str(chain_row["trade_date"])
     return _envelope({
         "anchor_date": anchor,
+        "replay_asof": anchor if is_replay else None,
+        "is_replay": is_replay,
+        "show_future": bool(is_replay and show_future),
         "oos_label": dc.oos_label(anchor),
         "chain": chain_row,
         "empirical": empirical_chain,
@@ -979,8 +1181,16 @@ def chain_detail(chain_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[
 
 
 @router.get("/chains/{chain_id}/nodes/{node_id}")
-def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30, le=1000)) -> dict[str, Any]:
+def chain_node_detail(
+    chain_id: str,
+    node_id: str,
+    days: int = Query(250, ge=30, le=1500),
+    asof: str | None = Query(None, description="历史回放日期 YYYY-MM-DD"),
+    show_future: bool = Query(False, description="回放模式下是否显示后续 60 日真实走势"),
+) -> dict[str, Any]:
     """细分环节详情：供需逻辑、5+4 机会风险灯牌、净值与广度趋势、核心受益股明细与上下游导航。"""
+    from . import replay
+
     if not views.table_exists("v_chain_snapshot"):
         raise HTTPException(status_code=503, detail="产业链快照尚未生成")
     df = views.query(
@@ -997,6 +1207,10 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
     node = next((r for r in recs if str(r.get("node_id")) == node_id), None)
     if node is None:
         raise HTTPException(status_code=404, detail=f"细分环节 {node_id} 不存在")
+    latest_anchor = str(node["trade_date"])
+    eff_date, _, is_replay = replay.resolve_asof(asof)
+    anchor = eff_date if (is_replay and eff_date) else latest_anchor
+    end_date = replay.future_end_date(anchor, 60) if (is_replay and show_future) else (anchor if is_replay else None)
 
     all_nodes = [r for r in recs if not r.get("is_chain")]
     up_set = set(node["upstream_ids"])
@@ -1011,12 +1225,20 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
 
     trend: list[dict[str, Any]] = []
     if views.table_exists("v_chain_trend"):
-        tdf = views.query(
-            "SELECT trade_date, close, ma20, ma60, ret20, above_ma20_ratio, amt_share, q_pb, q_amt_share "
-            "FROM v_chain_trend WHERE chain_id = ? AND node_id = ? "
-            "ORDER BY trade_date DESC LIMIT ?",
-            [chain_id, node_id, days],
-        ).sort_values("trade_date")
+        if end_date:
+            tdf = views.query(
+                "SELECT trade_date, close, ma20, ma60, ret20, above_ma20_ratio, amt_share, q_pb, q_amt_share "
+                "FROM v_chain_trend WHERE chain_id = ? AND node_id = ? AND trade_date <= ? "
+                "ORDER BY trade_date DESC LIMIT ?",
+                [chain_id, node_id, end_date, days],
+            ).sort_values("trade_date")
+        else:
+            tdf = views.query(
+                "SELECT trade_date, close, ma20, ma60, ret20, above_ma20_ratio, amt_share, q_pb, q_amt_share "
+                "FROM v_chain_trend WHERE chain_id = ? AND node_id = ? "
+                "ORDER BY trade_date DESC LIMIT ?",
+                [chain_id, node_id, days],
+            ).sort_values("trade_date")
         trend = views.records(tdf)
 
     stocks: list[dict[str, Any]] = []
@@ -1078,13 +1300,22 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
 
     empirical_history: list[dict[str, Any]] = []
     if views.table_exists("v_empirical_chain_hist"):
-        eh_df = views.query(
-            "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
-            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
-            "FROM v_empirical_chain_hist WHERE chain_id = ? AND node_id = ? "
-            "ORDER BY trade_date DESC LIMIT ?",
-            [chain_id, node_id, days],
-        ).sort_values("trade_date")
+        if end_date:
+            eh_df = views.query(
+                "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
+                "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
+                "FROM v_empirical_chain_hist WHERE chain_id = ? AND node_id = ? AND trade_date <= ? "
+                "ORDER BY trade_date DESC LIMIT ?",
+                [chain_id, node_id, end_date, days],
+            ).sort_values("trade_date")
+        else:
+            eh_df = views.query(
+                "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
+                "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
+                "FROM v_empirical_chain_hist WHERE chain_id = ? AND node_id = ? "
+                "ORDER BY trade_date DESC LIMIT ?",
+                [chain_id, node_id, days],
+            ).sort_values("trade_date")
         empirical_history = _enrich_empirical_history(views.records(eh_df), "chain")
 
     node_local_map = {
@@ -1095,24 +1326,31 @@ def chain_node_detail(chain_id: str, node_id: str, days: int = Query(250, ge=30,
         }
         for t in trend
     }
-    if empirical_node:
-        td = str(empirical_node.get("trade_date") or node["trade_date"])
+    for row in empirical_history:
+        td = str(row.get("trade_date") or "")
+        row["local_temp"] = _build_local_temp(row, side="chain", local_row=node_local_map.get(td) or {})
+
+    if is_replay:
+        matched = next((r for r in empirical_history if str(r.get("trade_date")) == anchor), None)
+        if matched:
+            empirical_node = matched
+    elif empirical_node:
+        td = str(empirical_node.get("trade_date") or latest_anchor)
         loc = node_local_map.get(td) or {
             "above_ma20_ratio": node.get("above_ma20_ratio"),
             "pb_pct": (float(node["q_pb"]) * 100.0) if node.get("q_pb") is not None else None,
             "crowding_pct": (float(node["q_amt_share"]) * 100.0) if node.get("q_amt_share") is not None else None,
         }
         empirical_node["local_temp"] = _build_local_temp(empirical_node, side="chain", local_row=loc)
-    for row in empirical_history:
-        td = str(row.get("trade_date") or "")
-        row["local_temp"] = _build_local_temp(row, side="chain", local_row=node_local_map.get(td) or {})
 
     # 基于环节日频趋势实时还原历史 5+4 机会与风险判定，实现点击历史任意日期同步回看
     cockpit_history = _build_chain_node_cockpit_history(trend, latest_node=node)
 
-    anchor = str(node["trade_date"])
     return _envelope({
         "anchor_date": anchor,
+        "replay_asof": anchor if is_replay else None,
+        "is_replay": is_replay,
+        "show_future": bool(is_replay and show_future),
         "oos_label": dc.oos_label(anchor),
         "node": node,
         "empirical": empirical_node,
@@ -1540,9 +1778,18 @@ def _parse_json_list(raw: Any) -> list[Any]:
 
 
 @router.get("/companies/{ts_code}")
-def company_detail(ts_code: str, days: int = Query(250, ge=30, le=600)) -> dict[str, Any]:
-    """公司深度研究页：产业链位置、主营营收构成、近 8 期财务、技术走势、反方证据与巨潮公告。"""
+def company_detail(
+    ts_code: str,
+    days: int = Query(250, ge=30, le=1500),
+    asof: str | None = Query(None, description="历史回放日期 YYYY-MM-DD"),
+    show_future: bool = Query(False, description="回放模式下是否显示后续 60 日真实走势"),
+) -> dict[str, Any]:
+    """公司深度研究页：产业链位置、主营营收构成、近 8 期财务、技术走势、反方证据与巨潮公告，支持近 5 年历史回放。"""
+    from . import replay
+
     code = ts_code.strip().upper()
+    eff_date, _, is_replay = replay.resolve_asof(asof)
+    end_date = replay.future_end_date(eff_date, 60) if (is_replay and eff_date and show_future) else (eff_date if is_replay else None)
     profile: dict[str, Any] | None = None
     in_chain_pool = False
 
@@ -1600,11 +1847,18 @@ def company_detail(ts_code: str, days: int = Query(250, ge=30, le=600)) -> dict[
 
     trend: list[dict[str, Any]] = []
     if views.table_exists("v_company_trend"):
-        tdf = views.query(
-            "SELECT trade_date, close_fwd AS close, ma20, ma60, amount "
-            "FROM v_company_trend WHERE ts_code = ? ORDER BY trade_date DESC LIMIT ?",
-            [code, days],
-        ).sort_values("trade_date")
+        if end_date:
+            tdf = views.query(
+                "SELECT trade_date, close_fwd AS close, ma20, ma60, amount "
+                "FROM v_company_trend WHERE ts_code = ? AND trade_date <= ? ORDER BY trade_date DESC LIMIT ?",
+                [code, end_date, days],
+            ).sort_values("trade_date")
+        else:
+            tdf = views.query(
+                "SELECT trade_date, close_fwd AS close, ma20, ma60, amount "
+                "FROM v_company_trend WHERE ts_code = ? ORDER BY trade_date DESC LIMIT ?",
+                [code, days],
+            ).sort_values("trade_date")
         trend = views.records(tdf)
 
     announcements: list[dict[str, Any]] = []
@@ -1628,12 +1882,20 @@ def company_detail(ts_code: str, days: int = Query(250, ge=30, le=600)) -> dict[
 
     empirical_history: list[dict[str, Any]] = []
     if views.table_exists("v_empirical_stock_hist"):
-        eh_df = views.query(
-            "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
-            "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
-            "FROM v_empirical_stock_hist WHERE ts_code = ? ORDER BY trade_date DESC LIMIT ?",
-            [code, days],
-        ).sort_values("trade_date")
+        if end_date:
+            eh_df = views.query(
+                "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
+                "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
+                "FROM v_empirical_stock_hist WHERE ts_code = ? AND trade_date <= ? ORDER BY trade_date DESC LIMIT ?",
+                [code, end_date, days],
+            ).sort_values("trade_date")
+        else:
+            eh_df = views.query(
+                "SELECT trade_date, valuation_odds, fundamental_accel, trend_structure, chain_resonance, "
+                "composite_score, quintile, risk_gate, risk_flag_count, risk_mask, rhythm_code "
+                "FROM v_empirical_stock_hist WHERE ts_code = ? ORDER BY trade_date DESC LIMIT ?",
+                [code, days],
+            ).sort_values("trade_date")
         empirical_history = _enrich_empirical_history(views.records(eh_df), "stock")
 
     # 查该股所属申万板块及其逐日节奏与内部广度，用于「所属板块自身水温 + 共振/防雷提示」（支持历史点击同步切换）
@@ -1713,9 +1975,16 @@ def company_detail(ts_code: str, days: int = Query(250, ge=30, le=600)) -> dict[
             },
         )
 
-    anchor = str(profile.get("trade_date") or "")
+    anchor = eff_date if (is_replay and eff_date) else str(profile.get("trade_date") or "")
+    if is_replay and eff_date:
+        matched = next((r for r in empirical_history if str(r.get("trade_date")) == eff_date), None)
+        if matched:
+            empirical_row = matched
     return _envelope({
         "anchor_date": anchor,
+        "replay_asof": anchor if is_replay else None,
+        "is_replay": is_replay,
+        "show_future": bool(is_replay and show_future),
         "oos_label": dc.oos_label(anchor) if anchor else "",
         "in_chain_pool": in_chain_pool,
         "profile": {

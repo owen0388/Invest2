@@ -119,6 +119,12 @@ export default defineComponent({
                 </div>
                 <div class="bl-metrics">
                   <span class="pill ok">{{ n.rhythm_code === 'GOLDEN_CAPITULATION' ? '★ 黄金冰点' : n.rhythm_label }}</span>
+                  <span v-if="n.fwd5_ret !== undefined && n.fwd5_ret !== null" class="pill" :class="retCls(n.fwd5_ret)">
+                    后5日 {{ pct(n.fwd5_ret) }}
+                  </span>
+                  <span v-if="n.fwd20_ret !== undefined && n.fwd20_ret !== null" class="pill" :class="retCls(n.fwd20_ret)">
+                    后20日 {{ pct(n.fwd20_ret) }}
+                  </span>
                   <span class="pill" :class="retCls(n.ret20)">20日 {{ pct(n.ret20) }}</span>
                   <span class="pill">PB分位 {{ pct0(n.q_pb) }}</span>
                 </div>
@@ -139,6 +145,12 @@ export default defineComponent({
                 </div>
                 <div class="bl-metrics">
                   <span class="pill warn-cell">急涨乖离·等回踩</span>
+                  <span v-if="n.fwd5_ret !== undefined && n.fwd5_ret !== null" class="pill" :class="retCls(n.fwd5_ret)">
+                    后5日 {{ pct(n.fwd5_ret) }}
+                  </span>
+                  <span v-if="n.fwd20_ret !== undefined && n.fwd20_ret !== null" class="pill" :class="retCls(n.fwd20_ret)">
+                    后20日 {{ pct(n.fwd20_ret) }}
+                  </span>
                   <span class="pill" :class="retCls(n.ret5)">5日 {{ pct(n.ret5) }}</span>
                   <span class="pill" :class="retCls(n.ret20)">20日 {{ pct(n.ret20) }}</span>
                 </div>

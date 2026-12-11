@@ -7,6 +7,7 @@
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { PropType } from "vue";
 import type { ECharts } from "echarts/core";
+import { replayDate, showFuture } from "../lib/replay";
 
 let echartsReady: Promise<typeof import("echarts/core")> | null = null;
 function loadEcharts(): Promise<typeof import("echarts/core")> {
@@ -24,6 +25,7 @@ function loadEcharts(): Promise<typeof import("echarts/core")> {
         comps.TooltipComponent,
         comps.DataZoomComponent,
         comps.MarkLineComponent,
+        comps.MarkAreaComponent,
         renderers.CanvasRenderer,
       ]);
       return core;
@@ -162,24 +164,45 @@ export default defineComponent({
               },
             ]
           : [],
-        series: props.series.map((s, idx) => ({
-          name: s.name,
-          type: "line",
-          showSymbol: false,
-          lineStyle: { width: 1.6, color: s.color },
-          itemStyle: { color: s.color },
-          data: s.points,
-          markLine:
-            idx === 0 && props.selectedDate && props.labels.includes(props.selectedDate)
+        series: props.series.map((s, idx) => {
+          const rAnchor = replayDate.value;
+          const hasReplayAnchor = Boolean(idx === 0 && rAnchor && props.labels.includes(rAnchor));
+          const hasFutureZone = Boolean(hasReplayAnchor && showFuture.value && props.labels[props.labels.length - 1] > rAnchor);
+          const markLines: Record<string, unknown>[] = [];
+          if (idx === 0 && props.selectedDate && props.labels.includes(props.selectedDate)) {
+            markLines.push({
+              xAxis: props.selectedDate,
+              lineStyle: { color: "#1f6feb", type: "dashed", width: 1.4 },
+              label: { show: true, formatter: props.selectedDate, fontSize: 10 },
+            });
+          }
+          if (hasReplayAnchor && rAnchor !== props.selectedDate) {
+            markLines.push({
+              xAxis: rAnchor,
+              lineStyle: { color: "#d97706", type: "dashed", width: 1.6 },
+              label: { show: true, formatter: `回放锚点 ${rAnchor}`, fontSize: 10, color: "#b45309" },
+            });
+          }
+          return {
+            name: s.name,
+            type: "line",
+            showSymbol: false,
+            lineStyle: { width: 1.6, color: s.color },
+            itemStyle: { color: s.color },
+            data: s.points,
+            markLine: markLines.length
+              ? { symbol: ["none", "none"], silent: true, data: markLines }
+              : undefined,
+            markArea: hasFutureZone
               ? {
-                  symbol: ["none", "none"],
                   silent: true,
-                  lineStyle: { color: "#1f6feb", type: "dashed", width: 1.4 },
-                  label: { show: true, formatter: props.selectedDate, fontSize: 10 },
-                  data: [{ xAxis: props.selectedDate }],
+                  itemStyle: { color: "rgba(217, 119, 6, 0.08)" },
+                  label: { show: true, position: "insideTop", formatter: "后续走势验证区", fontSize: 10, color: "#b45309" },
+                  data: [[{ xAxis: rAnchor }, { xAxis: props.labels[props.labels.length - 1] }]],
                 }
               : undefined,
-        })),
+          };
+        }),
       }, true);
     }
 
@@ -194,7 +217,7 @@ export default defineComponent({
     });
 
     watch(
-      () => [props.labels, props.series, props.selectedDate],
+      () => [props.labels, props.series, props.selectedDate, replayDate.value, showFuture.value],
       () => draw(),
       { deep: true },
     );

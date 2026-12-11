@@ -46,7 +46,7 @@ STAGE_LABEL = {
     "chain": "整条产业链",
 }
 
-HISTORY_DAYS = 750
+HISTORY_DAYS = 1250
 
 
 def load_chains_config(path: Path | None = None) -> dict[str, Any]:
@@ -185,8 +185,8 @@ def build_chain_snapshots(
     if not codes:
         return {"status": "no_codes", "chains": 0, "nodes": 0}
 
-    # 取最近约 4 年行情（保证 750 天展示窗前还有 250 天暖机期）
-    bwd = read_dataset("stock_daily_bwd", "normalized", start="2022-01-01", end=day, date_col="trade_date")
+    # 取最近约 6 年行情（保证 1250 天/5年展示窗前还有 250 天暖机期）
+    bwd = read_dataset("stock_daily_bwd", "normalized", start="2020-01-01", end=day, date_col="trade_date")
     if bwd.empty:
         bwd = read_dataset("stock_daily_bwd", "normalized", date_col="trade_date")
     if bwd.empty:

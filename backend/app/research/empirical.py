@@ -1176,9 +1176,9 @@ def _score_extra_market_stocks(
     weights: dict[str, float],
     lookup: dict[tuple[int, str], dict[str, Any]],
     *,
-    hist_days: int = 250,
+    hist_days: int = 1250,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """用 7 年实证标定好的权重与条件赔率表，为全市场 p8_stock_rank 其余个股计算最新截面 + 近 250 日实证历史序列。"""
+    """用 7 年实证标定好的权重与条件赔率表，为全市场 p8_stock_rank 其余个股计算最新截面 + 近 5 年(1250日)实证历史序列。"""
     try:
         sr = read_dataset("p8_stock_rank", "research", date_col="trade_date")
     except Exception:  # noqa: BLE001
@@ -1191,8 +1191,8 @@ def _score_extra_market_stocks(
         return pd.DataFrame(), pd.DataFrame()
     code_set = set(all_codes)
 
-    # 读取近 2 年日线（确保 250 天窗口 + 60 天均线预热）与近 3 年 basic
-    start_2y = f"{max(2019, int(anchor[:4]) - 2)}-01-01"
+    # 读取近 6 年日线与 basic（确保 1250 天/5年窗口 + 250 天分位预热）
+    start_2y = f"{max(2019, int(anchor[:4]) - 6)}-01-01"
     bwd = read_dataset("stock_daily_bwd", "normalized", start=start_2y, end=anchor, date_col="trade_date")
     basic = read_dataset("stock_daily_basic", "normalized", start=start_2y, end=anchor, date_col="trade_date")
     if bwd.empty or basic.empty:
@@ -1452,7 +1452,7 @@ def build_empirical_snapshots(
             "trend_structure", "chain_resonance", "composite_score",
             "quintile", "risk_gate", "risk_flag_count", "risk_mask", "rhythm_code",
         ]
-        keep_d = set(sorted(stock_panel["trade_date"].dropna().unique())[-500:])
+        keep_d = set(sorted(stock_panel["trade_date"].dropna().unique())[-1250:])
         core_hist = stock_panel[stock_panel["trade_date"].isin(keep_d)][sh_cols].copy()
         for c in ("valuation_odds", "fundamental_accel", "trend_structure", "chain_resonance", "composite_score"):
             core_hist[c] = core_hist[c].round(1).astype("float32")

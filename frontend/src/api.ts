@@ -1,4 +1,5 @@
 /** 只读 API 客户端。所有响应都带着口径声明，前端只负责原样展示，不改写文案。 */
+import { replayDate, showFuture } from "./lib/replay";
 
 export interface Envelope {
   benchmark_disclaimer?: string;
@@ -106,6 +107,8 @@ export interface StockRow extends Envelope {
   rhythm_label?: string | null;
   board_sync_tag?: string | null;
   board_sync_tone?: string | null;
+  fwd5_ret?: number | null;
+  fwd20_ret?: number | null;
 }
 
 export interface ListResponse<T> extends Envelope {
@@ -212,6 +215,8 @@ export interface CockpitBoard {
   rhythm_code?: string | null;
   rhythm_label?: string | null;
   empirical_quintile?: number | null;
+  fwd5_ret?: number | null;
+  fwd20_ret?: number | null;
 }
 
 export interface CockpitGroup {
@@ -375,6 +380,8 @@ export interface CockpitHistoryPoint {
   rhythm_code?: string | null;
   rhythm_label?: string | null;
   empirical_quintile?: number | null;
+  fwd5_ret?: number | null;
+  fwd20_ret?: number | null;
 }
 
 export interface EmpiricalRiskFlag {
@@ -567,6 +574,8 @@ export interface ChainNodeRow {
   win_rate_60d?: number | null;
   rhythm_code?: string | null;
   rhythm_label?: string | null;
+  fwd5_ret?: number | null;
+  fwd20_ret?: number | null;
 }
 
 export interface ChainsOverview extends Envelope {
@@ -627,6 +636,8 @@ export interface ChainStockRow {
   win_rate_60d?: number | null;
   rhythm_code?: string | null;
   rhythm_label?: string | null;
+  fwd5_ret?: number | null;
+  fwd20_ret?: number | null;
 }
 
 export interface CompanyAnn {
@@ -709,33 +720,42 @@ export interface CompanyDetailResp extends Envelope {
   announcements: CompanyAnn[];
 }
 
+function withReplay(params?: Record<string, unknown>): Record<string, unknown> | undefined {
+  if (!replayDate.value) return params;
+  return {
+    ...(params || {}),
+    asof: replayDate.value,
+    show_future: showFuture.value ? "true" : "false",
+  };
+}
+
 export const api = {
   status: (signal?: AbortSignal) => get<MetaStatus>("/api/meta/status", undefined, signal),
   radar: (p?: Record<string, unknown>, signal?: AbortSignal) => get<Radar>("/api/radar", p, signal),
   boards: (p: Record<string, unknown>, signal?: AbortSignal) => get<ListResponse<BoardRow>>("/api/rankings/boards", p, signal),
   etfs: (p: Record<string, unknown>, signal?: AbortSignal) => get<ListResponse<EtfRow>>("/api/rankings/etfs", p, signal),
-  stocks: (p: Record<string, unknown>, signal?: AbortSignal) => get<ListResponse<StockRow>>("/api/rankings/stocks", p, signal),
+  stocks: (p: Record<string, unknown>, signal?: AbortSignal) => get<ListResponse<StockRow>>("/api/rankings/stocks", withReplay(p), signal),
   board: (id: string, days?: number, signal?: AbortSignal) =>
-    get<BoardDetail>(`/api/boards/${encodeURIComponent(id)}`, days ? { days } : undefined, signal),
+    get<BoardDetail>(`/api/boards/${encodeURIComponent(id)}`, withReplay(days ? { days } : undefined), signal),
   shadow: (signal?: AbortSignal) =>
     get<{ rows: Record<string, unknown>[]; total: number; label?: string; note?: string }>("/api/shadow/ledger", undefined, signal),
   methodology: (signal?: AbortSignal) => get<Methodology>("/api/methodology", undefined, signal),
-  cockpit: (p?: Record<string, unknown>, signal?: AbortSignal) => get<Cockpit>("/api/cockpit", p, signal),
+  cockpit: (p?: Record<string, unknown>, signal?: AbortSignal) => get<Cockpit>("/api/cockpit", withReplay(p), signal),
   cockpitStats: (signal?: AbortSignal) => get<CockpitStats>("/api/cockpit/stats", undefined, signal),
   chainsOverview: (p?: Record<string, unknown>, signal?: AbortSignal) =>
-    get<ChainsOverview>("/api/chains/overview", p, signal),
+    get<ChainsOverview>("/api/chains/overview", withReplay(p), signal),
   chainDetail: (chainId: string, days?: number, signal?: AbortSignal) =>
-    get<ChainDetailResp>(`/api/chains/${encodeURIComponent(chainId)}`, days ? { days } : undefined, signal),
+    get<ChainDetailResp>(`/api/chains/${encodeURIComponent(chainId)}`, withReplay(days ? { days } : undefined), signal),
   chainNodeDetail: (chainId: string, nodeId: string, days?: number, signal?: AbortSignal) =>
     get<ChainNodeDetailResp>(
       `/api/chains/${encodeURIComponent(chainId)}/nodes/${encodeURIComponent(nodeId)}`,
-      days ? { days } : undefined,
+      withReplay(days ? { days } : undefined),
       signal,
     ),
   companyDetail: (tsCode: string, days?: number, signal?: AbortSignal) =>
     get<CompanyDetailResp>(
       `/api/companies/${encodeURIComponent(tsCode)}`,
-      days ? { days } : undefined,
+      withReplay(days ? { days } : undefined),
       signal,
     ),
 };

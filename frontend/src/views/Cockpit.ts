@@ -284,6 +284,18 @@ export default defineComponent({
                 <span class="badge-pool ghost" v-else-if="b.weeks_in_pool > 0">在池 {{ b.weeks_in_pool }} 周</span>
               </header>
 
+              <div v-if="b.fwd5_ret !== undefined && b.fwd5_ret !== null"
+                   style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 6px;font-size:11.5px;">
+                <span class="tag tag-shadow">后续实测</span>
+                <span :class="(b.fwd5_ret ?? 0) >= 0 ? 'up' : 'down'" style="font-weight:600;">
+                  T+5 {{ ((b.fwd5_ret ?? 0) * 100 >= 0 ? '+' : '') + ((b.fwd5_ret ?? 0) * 100).toFixed(1) }}%
+                </span>
+                <span v-if="b.fwd20_ret !== undefined && b.fwd20_ret !== null"
+                      :class="(b.fwd20_ret ?? 0) >= 0 ? 'up' : 'down'" style="font-weight:600;">
+                  · T+20 {{ ((b.fwd20_ret ?? 0) * 100 >= 0 ? '+' : '') + ((b.fwd20_ret ?? 0) * 100).toFixed(1) }}%
+                </span>
+              </div>
+
               <div class="bar-row">
                 <span class="bar-label">机会度</span>
                 <div class="bar"><div class="bar-fill opp" :style="{ width: b.opportunity_readiness + '%' }"></div></div>

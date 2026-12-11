@@ -4,6 +4,18 @@ import { api } from "./api";
 import type { MetaStatus } from "./api";
 import StatusBar from "./components/StatusBar";
 import { NAV, useRoute } from "./lib/router";
+import {
+  ensureTradeDates,
+  isReplayMode,
+  maxReplayDate,
+  minReplayDate,
+  replayDate,
+  replayPresets,
+  resetReplay,
+  setReplayDate,
+  showFuture,
+  stepReplay,
+} from "./lib/replay";
 import Cockpit from "./views/Cockpit";
 import Chains from "./views/Chains";
 import ChainDetail from "./views/ChainDetail";
@@ -52,6 +64,7 @@ export default defineComponent({
 
     onMounted(() => {
       refresh();
+      void ensureTradeDates();
       timer = window.setInterval(refresh, 60_000);
     });
     onUnmounted(() => {
@@ -68,7 +81,17 @@ export default defineComponent({
       return {};
     });
 
-    return { route, navigate, status, error, current, viewProps, NAV };
+    const replayKey = computed(() => `${replayDate.value || "live"}:${showFuture.value ? 1 : 0}`);
+    function onDateInput(ev: Event) {
+      const val = (ev.target as HTMLInputElement)?.value || "";
+      setReplayDate(val);
+    }
+
+    return {
+      route, navigate, status, error, current, viewProps, NAV,
+      replayDate, showFuture, isReplayMode, minReplayDate, maxReplayDate,
+      replayPresets, replayKey, onDateInput, setReplayDate, stepReplay, resetReplay,
+    };
   },
   template: `
     <div class="app">
@@ -90,10 +113,42 @@ export default defineComponent({
              }"
              @click="navigate(item.name)">{{ item.label }}</a>
         </nav>
+        <div style="display:flex;align-items:center;gap:6px;margin-left:auto;font-size:12px;">
+          <span class="muted">历史回放</span>
+          <input type="date"
+                 :value="replayDate || maxReplayDate"
+                 :min="minReplayDate"
+                 :max="maxReplayDate"
+                 @change="onDateInput"
+                 style="padding:3px 6px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--card);color:var(--text);" />
+          <button v-if="isReplayMode" type="button" class="btn ghost" style="padding:3px 8px;font-size:11.5px;" @click="resetReplay">最新</button>
+        </div>
       </header>
 
+      <div v-if="isReplayMode"
+           class="callout warn"
+           style="margin:0;border-radius:0;border-left:0;border-right:0;padding:8px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12.5px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong>⏱ 历史回放模式：锚定 {{ replayDate }}</strong>
+          <button type="button" class="btn ghost" style="padding:2px 8px;font-size:11.5px;" @click="stepReplay(-1)">◀ 上一交易日</button>
+          <button type="button" class="btn ghost" style="padding:2px 8px;font-size:11.5px;" @click="stepReplay(1)">下一交易日 ▶</button>
+          <select style="padding:2px 6px;border:1px solid var(--border);border-radius:6px;font-size:11.5px;background:var(--card);"
+                  @change="onDateInput">
+            <option value="">经典复盘节点…</option>
+            <option v-for="p in replayPresets" :key="p.date" :value="p.date" :selected="p.date === replayDate">{{ p.label }}</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:600;">
+            <input type="checkbox" v-model="showFuture" />
+            显示后续真实走势（T+5 / T+20 复盘验证）
+          </label>
+          <button type="button" class="btn" style="padding:3px 10px;font-size:11.5px;" @click="resetReplay">退出回放 · 回到最新</button>
+        </div>
+      </div>
+
       <main class="content">
-        <component :is="current" v-bind="viewProps" />
+        <component :is="current" v-bind="viewProps" :key="replayKey" />
       </main>
 
       <footer class="footer">

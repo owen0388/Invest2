@@ -7,6 +7,7 @@ import type { Column } from "../components/DataTable";
 import MarketRegimeBar from "../components/MarketRegimeBar";
 import { moneyFromQian, moneyFromWan, num, pct, roleList, roleNames, riskList, score, valueTone } from "../lib/format";
 import { navigate } from "../lib/router";
+import { isReplayMode, showFuture } from "../lib/replay";
 
 export default defineComponent({
   name: "StocksView",
@@ -107,7 +108,7 @@ export default defineComponent({
       return "tone-mid";
     };
 
-    const columns: Column[] = [
+    const baseColumns: Column[] = [
       { key: "ts_code", label: "代码", width: "84px" },
       { key: "name", label: "名称", width: "80px", ellipsis: true },
       {
@@ -159,6 +160,23 @@ export default defineComponent({
         format: (r) => num(r.v_close_fwd as number),
       },
     ];
+
+    const columns = computed<Column[]>(() => {
+      if (!isReplayMode.value || !showFuture.value) return baseColumns;
+      return [
+        ...baseColumns,
+        {
+          key: "fwd5_ret", label: "后5日实测", align: "right",
+          format: (r) => pct(r.fwd5_ret as number),
+          tone: (r) => (r.fwd5_ret === null || r.fwd5_ret === undefined ? "" : (r.fwd5_ret as number) >= 0 ? "up" : "down"),
+        },
+        {
+          key: "fwd20_ret", label: "后20日实测", align: "right",
+          format: (r) => pct(r.fwd20_ret as number),
+          tone: (r) => (r.fwd20_ret === null || r.fwd20_ret === undefined ? "" : (r.fwd20_ret as number) >= 0 ? "up" : "down"),
+        },
+      ];
+    });
 
     const leaderWarn = computed(() =>
       rows.value.filter((r) => roleList(r.role_tags).includes("leader")).length,
