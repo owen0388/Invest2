@@ -31,7 +31,7 @@ PROFILE_DATASET = "p8_company_profile"
 TREND_DATASET = "p8_company_trend"
 ANN_DATASET = "p8_company_ann"
 
-TREND_DAYS = 500
+TREND_DAYS = 1260
 
 
 def _num(s: pd.Series) -> pd.Series:
@@ -337,7 +337,7 @@ def build_company_snapshots(
         return {"status": "no_codes", "companies": 0}
     code_set = set(codes)
 
-    bwd = read_dataset("stock_daily_bwd", "normalized", start="2023-01-01", end=day, date_col="trade_date")
+    bwd = read_dataset("stock_daily_bwd", "normalized", start="2021-01-01", end=day, date_col="trade_date")
     if bwd.empty:
         return {"status": "no_stock_daily_bwd"}
     bwd["trade_date"] = bwd["trade_date"].astype(str)
@@ -347,7 +347,7 @@ def build_company_snapshots(
     ].copy()
     bwd["close_bwd"] = _num(bwd["close_bwd"])
 
-    daily = read_dataset("stock_daily", "normalized", start="2023-01-01", end=anchor, date_col="trade_date")
+    daily = read_dataset("stock_daily", "normalized", start="2021-01-01", end=anchor, date_col="trade_date")
     daily["trade_date"] = daily["trade_date"].astype(str)
     daily = daily[(daily["trade_date"] <= anchor) & (daily["ts_code"].isin(code_set))][
         ["trade_date", "ts_code", "close", "amount"]
@@ -355,7 +355,7 @@ def build_company_snapshots(
     daily["close"] = _num(daily["close"])
     daily["amount"] = _num(daily["amount"])
 
-    basic = read_dataset("stock_daily_basic", "normalized", start="2023-01-01", end=anchor, date_col="trade_date")
+    basic = read_dataset("stock_daily_basic", "normalized", start="2021-01-01", end=anchor, date_col="trade_date")
     basic["trade_date"] = basic["trade_date"].astype(str)
     bcols = [c for c in ["trade_date", "ts_code", "pb", "pe_ttm", "dv_ttm", "circ_mv"] if c in basic.columns]
     basic = basic[(basic["trade_date"] <= anchor) & (basic["ts_code"].isin(code_set))][bcols].copy()
@@ -412,7 +412,7 @@ def build_company_snapshots(
         ma60 = close_fwd.rolling(60, min_periods=20).mean()
         amt20 = g["amount"].rolling(20, min_periods=5).mean()
 
-        keep_days = TREND_DAYS if code in chain_set else 250
+        keep_days = TREND_DAYS
         sub_t = pd.DataFrame({
             "trade_date": g["trade_date"].iloc[-keep_days:].values,
             "ts_code": code,
