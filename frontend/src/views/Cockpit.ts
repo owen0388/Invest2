@@ -179,6 +179,20 @@ export default defineComponent({
       return m.state === "trend_bull" ? `大盘趋势偏多（000985 60日 ${t}）` : `大盘趋势偏空（000985 60日 ${t}）`;
     });
 
+    function openBoardId(boardId: string) {
+      navigate("board", boardId);
+    }
+
+    function openCompany(tsCode: string) {
+      navigate("company", tsCode);
+    }
+
+    function pct0(v: number | null | undefined): string {
+      if (v === null || v === undefined || !Number.isFinite(v)) return "–";
+      const val = Math.abs(v) < 0.0005 ? 0 : v * 100;
+      return `${val.toFixed(0)}%`;
+    }
+
     function jumpZone(zoneKey: string) {
       const el = document.getElementById("zone-" + zoneKey);
       if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -186,8 +200,8 @@ export default defineComponent({
 
     return {
       data, stats, error, caliber, level, style, execOnly,
-      load, toggle, expand, visible, hiddenCount, openBoard, jumpZone,
-      pct1, chips, allZones, marketText, STYLE_LABEL, ZONE_TONE, open, showAll,
+      load, toggle, expand, visible, hiddenCount, openBoard, openBoardId, openCompany, jumpZone,
+      pct1, pct0, chips, allZones, marketText, STYLE_LABEL, ZONE_TONE, open, showAll,
     };
   },
   template: `
@@ -215,6 +229,62 @@ export default defineComponent({
 
       <template v-if="data">
         <MarketRegimeBar v-if="data.market_regime" :regime="data.market_regime" />
+
+        <div v-if="data.action_brief" class="panel" style="padding:11px 15px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:14px;">今日 5 秒一键行动摘要</strong>
+              <span class="zone-pill" :class="'zone-' + (data.action_brief.position_tone || 'normal')">
+                建议总仓位 {{ data.action_brief.position_range }}
+              </span>
+              <span class="muted" style="font-size:12.5px;">{{ data.action_brief.position_label }}</span>
+            </div>
+            <span class="tag">{{ data.action_brief.anchor_date }}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;font-size:12.5px;">
+            <div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:4px;">优先关注 · 可执行 ETF 板块</div>
+              <div v-if="data.action_brief.top_etfs.length" style="display:flex;flex-wrap:wrap;gap:6px;">
+                <button v-for="e in data.action_brief.top_etfs" :key="e.board_id"
+                        type="button" class="btn ghost"
+                        style="padding:4px 8px;font-size:12px;display:inline-flex;align-items:center;gap:5px;"
+                        @click="openBoardId(e.board_id)">
+                  <strong>{{ e.board_name }}</strong>
+                  <span class="mono-note">{{ e.etf_code }}</span>
+                  <span class="pill ok" style="padding:1px 5px;font-size:11px;">{{ e.rhythm_label }}</span>
+                </button>
+              </div>
+              <span v-else class="muted">当前无高胜率可执行 ETF 候选</span>
+            </div>
+            <div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:4px;">优质「★黄金冰点」个股（已剔ST/排雷/孤立跌/低流动）</div>
+              <div v-if="data.action_brief.top_stocks.length" style="display:flex;flex-wrap:wrap;gap:6px;">
+                <button v-for="s in data.action_brief.top_stocks" :key="s.ts_code"
+                        type="button" class="btn ghost"
+                        style="padding:4px 8px;font-size:12px;display:inline-flex;align-items:center;gap:5px;"
+                        @click="openCompany(s.ts_code)">
+                  <strong>{{ s.name }}</strong>
+                  <span class="mono-note">Q{{ s.quintile }}</span>
+                  <span class="pill ok" style="padding:1px 5px;font-size:11px;">{{ s.board_sync_tag }}</span>
+                </button>
+              </div>
+              <span v-else class="muted">今日无满足流动性与共振条件的黄金冰点个股</span>
+            </div>
+            <div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:4px;">红牌禁追 / 逢高止盈区（急涨乖离）</div>
+              <div v-if="data.action_brief.avoid_boards.length" style="display:flex;flex-wrap:wrap;gap:6px;">
+                <button v-for="a in data.action_brief.avoid_boards" :key="a.board_id"
+                        type="button" class="btn ghost"
+                        style="padding:4px 8px;font-size:12px;border-color:rgba(192,57,43,0.35);color:#c0392b;"
+                        @click="openBoardId(a.board_id)">
+                  {{ a.board_name }}
+                </button>
+              </div>
+              <span v-else class="muted">当前无板块触发急涨禁追红牌</span>
+            </div>
+          </div>
+        </div>
+
         <div class="chip-row">
           <button v-for="c in chips" :key="c.key" type="button" class="zone-chip"
                   :class="ZONE_TONE[c.key]" @click="jumpZone(c.key)">
@@ -274,7 +344,8 @@ export default defineComponent({
                   <strong>{{ b.board_name }}</strong>
                   <span class="badge-style">{{ STYLE_LABEL[b.style] || b.style }}</span>
                   <span class="badge-lv">{{ b.level }}</span>
-                  <span v-if="b.rhythm_label" class="pill"
+                  <span v-if="b.is_prime_left" class="pill ok" style="background:rgba(21,128,61,0.14);color:#15803d;font-weight:700;">★ 优选左侧</span>
+                  <span v-else-if="b.rhythm_label" class="pill"
                         :class="b.rhythm_code === 'SHORT_OVERHEAT' ? 'warn-cell'
                           : (b.rhythm_code === 'GOLDEN_CAPITULATION' || b.rhythm_code === 'CAPITULATION' || b.rhythm_code === 'LEFT_TRIAL') ? 'ok' : ''">
                     {{ b.rhythm_code === 'GOLDEN_CAPITULATION' ? '★ 黄金冰点' : b.rhythm_label }}
@@ -283,6 +354,13 @@ export default defineComponent({
                 <span class="badge-pool" v-if="b.in_pool">W-buffer 持仓</span>
                 <span class="badge-pool ghost" v-else-if="b.weeks_in_pool > 0">在池 {{ b.weeks_in_pool }} 周</span>
               </header>
+
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 6px;font-size:11.5px;">
+                <span v-if="b.q_pb !== null && b.q_pb !== undefined" class="tag">PB分位 {{ pct0(b.q_pb) }}</span>
+                <span v-if="b.q_amt_share !== null && b.q_amt_share !== undefined" class="tag">拥挤 {{ pct0(b.q_amt_share) }}</span>
+                <span v-if="b.above_ma20_ratio !== null && b.above_ma20_ratio !== undefined" class="tag">广度 {{ pct0(b.above_ma20_ratio) }}</span>
+                <span v-if="b.q_mf !== null && b.q_mf !== undefined" class="tag">主力 {{ pct0(b.q_mf) }}</span>
+              </div>
 
               <div v-if="b.fwd5_ret !== undefined && b.fwd5_ret !== null"
                    style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 6px;font-size:11.5px;">
@@ -319,7 +397,7 @@ export default defineComponent({
               <p class="say wait"><span>等什么</span>{{ b.wait_for_trigger }}</p>
             </article>
           </div>
-          <div v-else class="empty-note">当前筛选条件下无板块落入该区。</div>
+          <div v-if="g.count === 0 && open[g.key]" class="empty-note">当前筛选条件下无板块落入该区。</div>
 
           <button v-if="hiddenCount(g.key, g.boards) > 0" type="button" class="btn-more"
                   @click="expand(g.key)">

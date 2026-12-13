@@ -281,13 +281,18 @@ def cockpit(
             recs = [r for r in recs if r.get("zone_label") == zone]
         if show_future:
             replay.attach_board_future_returns(recs, anchor)
+        for r in recs:
+            rc = str(r.get("rhythm_code") or "")
+            q = int(r.get("empirical_quintile") or 0)
+            vo = float(r.get("valuation_odds") or 0.0)
+            r["is_prime_left"] = bool(rc == "LEFT_TRIAL" and vo >= 70.0 and q >= 4)
         rhythm_radar["capitulation_boards"] = sorted(
             [r for r in recs if r.get("rhythm_code") in ("GOLDEN_CAPITULATION", "CAPITULATION")],
             key=lambda x: (0 if x.get("rhythm_code") == "GOLDEN_CAPITULATION" else 1, -(x.get("empirical_score") or 0)),
         )
         rhythm_radar["left_trial_boards"] = sorted(
             [r for r in recs if r.get("rhythm_code") == "LEFT_TRIAL"],
-            key=lambda x: -(x.get("empirical_score") or 0),
+            key=lambda x: (0 if x.get("is_prime_left") else 1, -(x.get("empirical_score") or 0)),
         )
         rhythm_radar["overheat_boards"] = sorted(
             [r for r in recs if r.get("rhythm_code") == "SHORT_OVERHEAT"],
@@ -309,13 +314,23 @@ def cockpit(
                 r["empirical_score"] = er.get("composite_score")
                 r["empirical_rr_60d"] = er.get("empirical_rr_60d")
                 r["win_rate_60d"] = er.get("win_rate_60d")
+                r["valuation_odds"] = er.get("valuation_odds")
+                q_pb = r.get("q_pb")
+                q_mf = r.get("q_mf")
+                vo = float(er.get("valuation_odds") or 0.0)
+                q = int(er.get("quintile") or 0)
+                r["is_prime_left"] = bool(
+                    r.get("rhythm_code") == "LEFT_TRIAL"
+                    and ((q_pb is not None and float(q_pb) <= 0.30) or vo >= 70.0)
+                    and ((q_mf is not None and float(q_mf) >= 0.60) or q >= 4)
+                )
         rhythm_radar["capitulation_boards"] = sorted(
             [r for r in recs if r.get("rhythm_code") in ("GOLDEN_CAPITULATION", "CAPITULATION")],
             key=lambda x: (0 if x.get("rhythm_code") == "GOLDEN_CAPITULATION" else 1, -(x.get("empirical_score") or 0)),
         )
         rhythm_radar["left_trial_boards"] = sorted(
             [r for r in recs if r.get("rhythm_code") == "LEFT_TRIAL"],
-            key=lambda x: -(x.get("empirical_score") or 0),
+            key=lambda x: (0 if x.get("is_prime_left") else 1, -(x.get("empirical_score") or 0)),
         )
         rhythm_radar["overheat_boards"] = sorted(
             [r for r in recs if r.get("rhythm_code") == "SHORT_OVERHEAT"],
@@ -338,13 +353,16 @@ def cockpit(
 
     counts = {z: len([r for r in recs if r["zone_label"] == z]) for z in ZONE_ORDER}
     mr_cur = _market_regime_map([anchor]).get(anchor) if is_replay else _latest_market_regime()
+    m_state = replay.market_state_asof(anchor) if is_replay else _market_state()
+    action_brief = replay.build_action_brief(anchor, is_replay, mr_cur)
     return _envelope({
         "anchor_date": anchor,
         "is_replay": is_replay,
         "show_future": bool(is_replay and show_future),
         "oos_label": dc.oos_label(anchor),
-        "market_state": _market_state(),
+        "market_state": m_state,
         "market_regime": mr_cur,
+        "action_brief": action_brief,
         "filters": {"caliber": caliber, "level": level, "style": style,
                     "executable_only": bool(executable_only), "zone": zone},
         "counts": counts,
@@ -500,6 +518,8 @@ def rankings_stocks(
     order: str = Query("desc"),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    dedup: bool = Query(True, description="未指定板块时按股票代码去重（优先保留申万二级归属）"),
+    quality_only: bool = Query(False, description="仅看非ST、无财务排雷、20日均额>=5000万的优质流动股"),
     asof: str | None = Query(None, description="历史回放日期 YYYY-MM-DD"),
     show_future: bool = Query(False, description="回放模式下是否附带 T+5/T+20 真实后续涨跌"),
 ) -> dict[str, Any]:
@@ -541,11 +561,35 @@ def rankings_stocks(
             params.append(rhythm)
     if risk:
         where.append("coalesce(risk_tags, '') <> ''")
+    if quality_only:
+        where.append("coalesce(name, '') NOT LIKE '%ST%'")
+        where.append("coalesce(risk_tags, '') = ''")
+        where.append("coalesce(amt20, 0) >= 50000")
     if keyword:
         where.append("(ts_code LIKE ? OR coalesce(name, '') LIKE ?)")
         params.extend([f"%{keyword}%", f"%{keyword}%"])
-    rows, total = _rank_query(view, where=where, params=params, sort=sort,
-                              order=order, limit=limit, offset=offset)
+
+    if dedup and not board_id and views.table_exists(view):
+        cond_sql = (" AND " + " AND ".join(where)) if where else ""
+        base_sql = (
+            f"SELECT * EXCLUDE (_rn) FROM ("
+            f"  SELECT *, row_number() OVER ("
+            f"    PARTITION BY ts_code ORDER BY "
+            f"      CASE WHEN board_id LIKE 'sw:801%' THEN 0 WHEN board_id LIKE 'sw:%' THEN 1 ELSE 2 END, "
+            f"      board_id DESC"
+            f"  ) AS _rn "
+            f"  FROM {view} WHERE trade_date = (SELECT max(trade_date) FROM {view}){cond_sql}"
+            f") t WHERE _rn = 1"
+        )
+        total = int(views.query(f"SELECT count(*) AS n FROM ({base_sql}) c", params)["n"].iloc[0])
+        df_res = views.query(
+            f"SELECT * FROM ({base_sql}) q ORDER BY {sort} {order} NULLS LAST LIMIT ? OFFSET ?",
+            [*params, limit, offset],
+        )
+        rows = views.records(df_res)
+    else:
+        rows, total = _rank_query(view, where=where, params=params, sort=sort,
+                                  order=order, limit=limit, offset=offset)
     if rows:
         scodes = sorted({str(r["ts_code"]) for r in rows if r.get("ts_code")})
         emap: dict[str, dict[str, Any]] = {}
@@ -1017,13 +1061,16 @@ def chains_overview(
         replay.attach_chain_future_returns(chains + nodes, anchor)
 
     mr_cur = _market_regime_map([anchor]).get(anchor) if is_replay else _latest_market_regime()
+    m_state = replay.market_state_asof(anchor) if is_replay else _market_state()
+    action_brief = replay.build_action_brief(anchor, is_replay, mr_cur)
     return _envelope({
         "anchor_date": anchor,
         "is_replay": is_replay,
         "show_future": bool(is_replay and show_future),
         "oos_label": dc.oos_label(anchor),
-        "market_state": _market_state(),
+        "market_state": m_state,
         "market_regime": mr_cur,
+        "action_brief": action_brief,
         "total_chains": len(chains),
         "total_nodes": len(nodes),
         "chains": chains,
@@ -1980,6 +2027,10 @@ def company_detail(
         matched = next((r for r in empirical_history if str(r.get("trade_date")) == eff_date), None)
         if matched:
             empirical_row = matched
+        matched_tr = next((t for t in trend if str(t.get("trade_date")) == eff_date), None)
+        if matched_tr and matched_tr.get("close") is not None:
+            profile["close"] = matched_tr["close"]
+            profile["trade_date"] = eff_date
     return _envelope({
         "anchor_date": anchor,
         "replay_asof": anchor if is_replay else None,

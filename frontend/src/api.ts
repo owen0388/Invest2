@@ -215,6 +215,7 @@ export interface CockpitBoard {
   rhythm_code?: string | null;
   rhythm_label?: string | null;
   empirical_quintile?: number | null;
+  is_prime_left?: boolean;
   fwd5_ret?: number | null;
   fwd20_ret?: number | null;
 }
@@ -295,11 +296,42 @@ export interface MarketRegime {
   strategy_hint: string;
 }
 
+export interface ActionBrief {
+  anchor_date: string;
+  position_range: string;
+  position_label: string;
+  position_tone: string;
+  top_etfs: {
+    board_id: string;
+    board_name: string;
+    etf_code: string;
+    rhythm_code: string;
+    rhythm_label: string;
+    quintile: number;
+    is_prime_left: boolean;
+    win_hint: string;
+  }[];
+  top_stocks: {
+    ts_code: string;
+    name: string;
+    score: number;
+    quintile: number;
+    board_sync_tag: string;
+  }[];
+  avoid_boards: {
+    board_id: string;
+    board_name: string;
+    level: string;
+    rhythm_label: string;
+  }[];
+}
+
 export interface Cockpit extends Envelope {
   anchor_date: string;
   oos_label: string;
   market_state: { state: string; trend60: number | null; as_of?: string };
   market_regime?: MarketRegime | null;
+  action_brief?: ActionBrief | null;
   filters: Record<string, unknown>;
   counts: Record<string, number>;
   total: number;
@@ -380,6 +412,7 @@ export interface CockpitHistoryPoint {
   rhythm_code?: string | null;
   rhythm_label?: string | null;
   empirical_quintile?: number | null;
+  is_prime_left?: boolean;
   fwd5_ret?: number | null;
   fwd20_ret?: number | null;
 }

@@ -105,7 +105,7 @@ export default defineComponent({
       <div v-if="error" class="panel danger">加载失败：{{ error }} <button class="btn" @click="load">重试</button></div>
 
       <template v-if="data">
-        <MarketRegimeBar v-if="data.market_regime" :regime="data.market_regime" />
+        <MarketRegimeBar v-if="data.market_regime" :regime="data.market_regime" :slim="true" />
         <div class="chain-hl-grid">
           <div class="panel">
             <h2>冰点抄底 & 左侧止跌试错环节（7年实证）</h2>

@@ -3,6 +3,7 @@ import { computed, defineComponent } from "vue";
 import type { PropType } from "vue";
 import type { MetaStatus } from "../api";
 import { pp, pct } from "../lib/format";
+import { isReplayMode, replayDate } from "../lib/replay";
 
 export default defineComponent({
   name: "StatusBar",
@@ -36,7 +37,7 @@ export default defineComponent({
       if (lbl.includes("LIVE") || lbl.includes("前瞻")) return "ok";
       return "";
     });
-    return { stale, market, caliber, caliberAlert, staleTables, sampleLabel, sampleClass, pp, pct };
+    return { stale, market, caliber, caliberAlert, staleTables, sampleLabel, sampleClass, pp, pct, isReplayMode, replayDate };
   },
   template: `
     <div class="statusbar">
@@ -45,9 +46,9 @@ export default defineComponent({
         <div class="status-chip">加载中…</div>
       </template>
       <template v-else>
-        <div class="status-chip" :class="stale ? 'danger' : 'ok'">
-          <strong>数据锚点</strong> {{ status.anchor_date || '—' }}
-          <span v-if="stale">· 已过期</span>
+        <div class="status-chip" :class="isReplayMode ? 'warn' : (stale ? 'danger' : 'ok')">
+          <strong>{{ isReplayMode ? '回放锚点' : '数据锚点' }}</strong> {{ isReplayMode ? replayDate : (status.anchor_date || '—') }}
+          <span v-if="!isReplayMode && stale">· 已过期</span>
         </div>
         <div class="status-chip" :class="market.cls"><strong>市场状态</strong> {{ market.text }}</div>
         <div class="status-chip" :class="caliberAlert ? 'warn' : ''">
@@ -55,9 +56,9 @@ export default defineComponent({
           {{ caliber.diff_pp === undefined ? '—' : pp(caliber.diff_pp / 100) }}
           <span v-if="caliber.alert">· 告警</span>
         </div>
-        <div class="status-chip" :class="sampleClass">
+        <div class="status-chip" :class="isReplayMode ? 'warn' : sampleClass">
           <strong>样本标签</strong>
-          {{ sampleLabel }}
+          {{ isReplayMode ? '历史回放' : sampleLabel }}
         </div>
       </template>
     </div>

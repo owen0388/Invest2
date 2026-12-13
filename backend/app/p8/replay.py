@@ -281,8 +281,217 @@ def build_replay_cockpit_rows(asof: str, base_rows: list[dict[str, Any]]) -> lis
             "rhythm_label": rm["label"],
             "empirical_quintile": er.get("quintile"),
             "empirical_score": er.get("composite_score"),
+            "valuation_odds": val_odds,
             "met_conditions": "；".join(met_parts),
             "missing_conditions": f"历史回放截面（{asof}）· 闸门 {gate}",
             "wait_for_trigger": rm["hint"],
         })
     return out
+
+
+def market_state_asof(asof: str) -> dict[str, Any]:
+    """计算指定历史日期 asof 当天的 000985.CSI 60日趋势状态（供回放模式对齐）。"""
+    if not views.table_exists("v_index_daily"):
+        return {"state": "unknown", "trend60": None, "as_of": asof}
+    idx = views.query(
+        "SELECT trade_date, close FROM v_index_daily "
+        "WHERE ts_code = '000985.CSI' AND trade_date <= ? ORDER BY trade_date DESC LIMIT 61",
+        [asof],
+    )
+    if len(idx) < 20:
+        return {"state": "unknown", "trend60": None, "as_of": asof}
+    idx = idx.sort_values("trade_date")
+    c0, c1 = float(idx["close"].iloc[0]), float(idx["close"].iloc[-1])
+    trend60 = (c1 / c0 - 1.0) if c0 > 0 else None
+    return {
+        "state": "trend_bull" if (trend60 or 0) > 0 else "trend_bear",
+        "trend60": trend60,
+        "as_of": str(idx["trade_date"].iloc[-1]),
+    }
+
+
+def build_action_brief(anchor: str, is_replay: bool, market_regime: dict[str, Any] | None) -> dict[str, Any]:
+    """生成驾驶舱顶部「5 秒一键行动摘要」（建议仓位 + TOP可执行ETF + TOP优质同冷黄金冰点股 + 红牌禁追）。"""
+    from ..research.empirical import RHYTHM_META
+
+    mr = market_regime or {}
+    mkt = str(mr.get("mkt_regime_code") or "RANGE")
+    vol = mr.get("amt_pct250")
+    pb = mr.get("pb_pct750")
+    panic = float(mr.get("panic_ratio") or 0.0)
+    overheat = float(mr.get("overheat_ratio") or 0.0)
+
+    # 1. 建议总仓位与节奏定性（严格基于 7.5 年宏观实证）
+    if pb is not None and float(pb) <= 0.25 and panic >= 0.65:
+        pos_range, pos_label, pos_tone = "75% ~ 85%", "全A低估 + 系统性恐慌共振 · 重手左侧布局", "left"
+    elif panic >= 0.65:
+        pos_range, pos_label, pos_tone = "65% ~ 75%", "系统性恐慌出清 · 分批重手抄底冰点", "left"
+    elif overheat >= 0.30:
+        pos_range, pos_label, pos_tone = "35% ~ 45%", "系统性短期过热 · 严禁追高、分批兑现", "risk"
+    elif mkt == "BEAR" and vol is not None and float(vol) <= 0.25:
+        pos_range, pos_label, pos_tone = "55% ~ 65%", "空头地量 · 买阴不买阳、优选左侧试错", "edge"
+    elif mkt == "BEAR":
+        pos_range, pos_label, pos_tone = "45% ~ 55%", "空头趋势 · 防守为主、只做冰点/左侧", "edge"
+    elif mkt == "RANGE":
+        pos_range, pos_label, pos_tone = "65% ~ 75%", "震荡甜蜜期 · 温和右侧 + 左侧试错并进", "right"
+    else:
+        pos_range, pos_label, pos_tone = "70% ~ 80%", "多头趋势 · 顺势持有右侧主线、忌追过热", "right"
+
+    # 2. TOP 4 可执行 ETF 板块 & TOP 6 红牌禁追板块
+    top_etfs: list[dict[str, Any]] = []
+    avoid_boards: list[dict[str, Any]] = []
+    if views.table_exists("v_cockpit_snapshot"):
+        base_df = views.query(
+            "SELECT board_id, board_name, caliber, level, style, executable, etf_code, etf_name, q_pb, q_mf "
+            "FROM v_cockpit_snapshot WHERE trade_date = (SELECT max(trade_date) FROM v_cockpit_snapshot) "
+            "AND caliber = 'sw_upper_bound'"
+        )
+        base_map = {str(r["board_id"]): r for r in views.records(base_df)}
+        if is_replay and views.table_exists("v_empirical_board_hist"):
+            edf = views.query(
+                "SELECT board_id, valuation_odds, composite_score, quintile, risk_gate, rhythm_code "
+                "FROM v_empirical_board_hist WHERE trade_date = ?",
+                [anchor],
+            )
+            erows = views.records(edf)
+        elif views.table_exists("v_empirical_board"):
+            edf = views.query(
+                "SELECT board_id, valuation_odds, composite_score, quintile, risk_gate, rhythm_code "
+                "FROM v_empirical_board WHERE trade_date = (SELECT max(trade_date) FROM v_empirical_board)"
+            )
+            erows = views.records(edf)
+        else:
+            erows = []
+
+        etf_cands: list[dict[str, Any]] = []
+        avoid_cands: list[dict[str, Any]] = []
+        for er in erows:
+            bid = str(er.get("board_id") or "")
+            bm = base_map.get(bid)
+            if not bm:
+                continue
+            rc = str(er.get("rhythm_code") or "NEUTRAL")
+            rm = RHYTHM_META.get(rc, RHYTHM_META["NEUTRAL"])
+            q = int(er.get("quintile") or 3)
+            sc = float(er.get("composite_score") or 50.0)
+            vo = float(er.get("valuation_odds") or 50.0)
+            q_pb = bm.get("q_pb") if not is_replay else None
+            q_mf = bm.get("q_mf") if not is_replay else None
+            is_prime_left = bool(
+                rc == "LEFT_TRIAL"
+                and ((q_pb is not None and float(q_pb) <= 0.30) or vo >= 70.0)
+                and ((q_mf is not None and float(q_mf) >= 0.60) or q >= 4)
+            )
+            if rc == "SHORT_OVERHEAT":
+                avoid_cands.append({
+                    "board_id": bid,
+                    "board_name": bm["board_name"],
+                    "level": bm["level"],
+                    "rhythm_label": rm["label"],
+                    "score": sc,
+                })
+            if bm.get("executable") and bm.get("etf_code") and rc in ("GOLDEN_CAPITULATION", "CAPITULATION", "LEFT_TRIAL", "RIGHT_SWEET"):
+                prio = (
+                    0 if rc == "GOLDEN_CAPITULATION"
+                    else 1 if rc == "CAPITULATION"
+                    else 2 if is_prime_left
+                    else 3 if rc == "LEFT_TRIAL"
+                    else 4
+                )
+                win_hint = (
+                    "20日胜率86.6%" if rc == "GOLDEN_CAPITULATION"
+                    else "20日胜率61.8%" if rc == "CAPITULATION"
+                    else "优选左侧·20日胜率63%" if is_prime_left
+                    else "左侧试错·踩雷仅5.6%" if rc == "LEFT_TRIAL"
+                    else "右侧温和·踩雷仅5.7%"
+                )
+                etf_cands.append({
+                    "prio": prio,
+                    "score": sc,
+                    "board_id": bid,
+                    "board_name": bm["board_name"],
+                    "etf_code": bm["etf_code"],
+                    "rhythm_code": rc,
+                    "rhythm_label": "★ 黄金冰点" if rc == "GOLDEN_CAPITULATION" else ("★ 优选左侧" if is_prime_left else rm["label"]),
+                    "quintile": q,
+                    "is_prime_left": is_prime_left,
+                    "win_hint": win_hint,
+                })
+        etf_cands.sort(key=lambda x: (x["prio"], -x["score"]))
+        top_etfs = [{k: v for k, v in x.items() if k not in ("prio", "score")} for x in etf_cands[:4]]
+        avoid_cands.sort(key=lambda x: (0 if x["level"] == "L1" else 1, x["score"]))
+        avoid_boards = avoid_cands[:6]
+
+    # 3. TOP 4 优质「黄金冰点 + 板块同冷/共振」个股（剔除 ST / 财务排雷 / 日均额<5000万 / 强板块孤立跌）
+    top_stocks: list[dict[str, Any]] = []
+    if views.table_exists("v_stock_rank"):
+        emp_tbl = "v_empirical_stock_hist" if is_replay else "v_empirical_stock"
+        b_tbl = "v_empirical_board_hist" if is_replay else "v_empirical_board"
+        if views.table_exists(emp_tbl) and views.table_exists(b_tbl):
+            date_clause = "trade_date = ?" if is_replay else f"trade_date = (SELECT max(trade_date) FROM {emp_tbl})"
+            b_date_clause = "trade_date = ?" if is_replay else f"trade_date = (SELECT max(trade_date) FROM {b_tbl})"
+            params_q: list[Any] = [anchor, anchor] if is_replay else []
+            sdf = views.query(
+                f"""
+                WITH st AS (
+                    SELECT ts_code, any_value(name) AS name, any_value(board_id) AS board_id,
+                           max(circ_mv) AS circ_mv, max(amt20) AS amt20, max(coalesce(risk_tags, '')) AS risk_tags
+                    FROM v_stock_rank
+                    WHERE trade_date = (SELECT max(trade_date) FROM v_stock_rank) AND board_id LIKE 'sw:%'
+                    GROUP BY 1
+                ),
+                e AS (
+                    SELECT ts_code, composite_score, quintile, risk_gate
+                    FROM {emp_tbl}
+                    WHERE {date_clause} AND rhythm_code = 'GOLDEN_CAPITULATION' AND risk_gate IN ('PASS', 'CAUTION')
+                ),
+                b AS (
+                    SELECT board_id, rhythm_code AS board_rhythm
+                    FROM {b_tbl} WHERE {b_date_clause}
+                )
+                SELECT e.ts_code, st.name, st.board_id, e.composite_score, e.quintile, b.board_rhythm
+                FROM e
+                JOIN st USING (ts_code)
+                LEFT JOIN b USING (board_id)
+                WHERE coalesce(st.name, '') NOT LIKE '%ST%'
+                  AND coalesce(st.risk_tags, '') = ''
+                  AND coalesce(st.circ_mv, 0) >= 3e5
+                  AND coalesce(st.amt20, 0) >= 5e4
+                ORDER BY
+                  CASE WHEN b.board_rhythm IN ('BEAR_WEAK', 'CAPITULATION', 'GOLDEN_CAPITULATION', 'LEFT_TRIAL') THEN 0 ELSE 1 END,
+                  e.composite_score DESC
+                LIMIT 10
+                """,
+                params_q,
+            )
+            for r in views.records(sdf):
+                brc = str(r.get("board_rhythm") or "")
+                # 暖市下直接排除「强板块孤立跌」个股雷
+                if panic < 0.30 and brc in ("RIGHT_SWEET", "SHORT_OVERHEAT"):
+                    continue
+                sync = (
+                    "★系统性共振" if panic >= 0.65
+                    else "★板块同冷高低切" if (panic < 0.30 and brc in ("BEAR_WEAK", "CAPITULATION", "GOLDEN_CAPITULATION"))
+                    else "板块左侧共振" if brc == "LEFT_TRIAL"
+                    else "板块同冷" if brc in ("BEAR_WEAK", "CAPITULATION", "GOLDEN_CAPITULATION")
+                    else "黄金冰点"
+                )
+                top_stocks.append({
+                    "ts_code": r["ts_code"],
+                    "name": r["name"],
+                    "score": round(float(r["composite_score"] or 0), 1),
+                    "quintile": int(r["quintile"] or 3),
+                    "board_sync_tag": sync,
+                })
+                if len(top_stocks) >= 4:
+                    break
+
+    return {
+        "anchor_date": anchor,
+        "position_range": pos_range,
+        "position_label": pos_label,
+        "position_tone": pos_tone,
+        "top_etfs": top_etfs,
+        "top_stocks": top_stocks,
+        "avoid_boards": avoid_boards,
+    }

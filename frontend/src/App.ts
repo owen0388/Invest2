@@ -109,7 +109,8 @@ export default defineComponent({
              :class="{
                active: route.name === item.name
                  || (item.name === 'boards' && route.name === 'board')
-                 || (item.name === 'chains' && (route.name === 'chain' || route.name === 'node' || route.name === 'company'))
+                 || (item.name === 'stocks' && route.name === 'company')
+                 || (item.name === 'chains' && (route.name === 'chain' || route.name === 'node'))
              }"
              @click="navigate(item.name)">{{ item.label }}</a>
         </nav>

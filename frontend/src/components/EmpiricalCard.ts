@@ -2,6 +2,7 @@
 import { computed, defineComponent } from "vue";
 import type { PropType } from "vue";
 import type { EmpiricalCardData } from "../api";
+import { isReplayMode } from "../lib/replay";
 
 const GATE_META: Record<string, { label: string; cls: string }> = {
   PASS: { label: "风险闸门：放行 (PASS)", cls: "zone-left" },
@@ -78,7 +79,7 @@ export default defineComponent({
       return "zone-risk";
     }
 
-    return { gateInfo, dims, fmtPct, fmtSignedPct, qCls, emit };
+    return { gateInfo, dims, fmtPct, fmtSignedPct, qCls, emit, isReplayMode };
   },
   template: `
     <div class="panel">
@@ -90,8 +91,8 @@ export default defineComponent({
           </small>
         </h2>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span v-if="activeDate" class="tag" :class="isHistorical ? 'tag-shadow' : 'tag-is'">
-            {{ isHistorical ? '历史回看：' + activeDate : '当前最新：' + activeDate }}
+          <span v-if="activeDate" class="tag" :class="(isHistorical || isReplayMode) ? 'tag-shadow' : 'tag-is'">
+            {{ isHistorical ? '历史回看：' + activeDate : isReplayMode ? '回放锚点：' + activeDate : '当前最新：' + activeDate }}
           </span>
           <button v-if="isHistorical" type="button" class="btn ghost" style="padding:3px 9px;font-size:11.5px;"
                   @click="emit('reset-date')">回到最新日</button>

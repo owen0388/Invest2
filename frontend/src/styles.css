@@ -408,3 +408,21 @@ body {
 @media (max-width: 1080px) {
   .chain-hl-grid, .chain-stages { grid-template-columns: 1fr; }
 }
+
+/* UI Polish: prevent awkward mid-word pill wrapping & sticky table headers */
+.pill, .zone-pill, .tag, .badge-style, .badge-lv {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.table-wrap {
+  max-height: 72vh;
+  overflow: auto;
+}
+.data-table thead th,
+table.data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--card, #ffffff);
+  box-shadow: 0 1px 0 var(--border, #e3e7ec);
+}

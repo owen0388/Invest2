@@ -22,6 +22,8 @@ export default defineComponent({
     const role = ref("");
     const rhythm = ref("");
     const riskOnly = ref(false);
+    const dedup = ref(true);
+    const qualityOnly = ref(false);
     const keyword = ref("");
     const sort = ref("ret20_pct");
     const order = ref("desc");
@@ -49,6 +51,8 @@ export default defineComponent({
           role: role.value || undefined,
           rhythm: rhythm.value || undefined,
           risk: riskOnly.value ? "1" : undefined,
+          dedup: dedup.value ? "true" : "false",
+          quality_only: qualityOnly.value ? "true" : "false",
           keyword: keyword.value.trim() || undefined,
           sort: sort.value, order: order.value, limit: pageSize,
           offset: (page.value - 1) * pageSize,
@@ -68,7 +72,7 @@ export default defineComponent({
       ac?.abort();
       if (kwTimer) clearTimeout(kwTimer);
     });
-    watch([boardId, role, rhythm, riskOnly, sort, order], () => {
+    watch([boardId, role, rhythm, riskOnly, dedup, qualityOnly, sort, order], () => {
       page.value = 1;
       void load();
     });
@@ -121,15 +125,21 @@ export default defineComponent({
         tone: (r) => (roleList(r.role_tags as string).includes("leader") ? "danger-cell" : ""),
       },
       {
-        key: "rhythm_label", label: "入场节奏", width: "168px", ellipsis: true,
-        format: (r) => {
-          const base = r.rhythm_code === "GOLDEN_CAPITULATION" ? "★ 黄金冰点" : String(r.rhythm_label || "–");
-          return r.board_sync_tag ? `${base} · ${r.board_sync_tag}` : base;
+        key: "rhythm_label", label: "入场节奏", width: "106px", ellipsis: true,
+        format: (r) => (r.rhythm_code === "GOLDEN_CAPITULATION" ? "★ 黄金冰点" : String(r.rhythm_label || "–")),
+        tone: (r) => {
+          if (r.rhythm_code === "SHORT_OVERHEAT") return "warn-cell";
+          if (r.rhythm_code === "GOLDEN_CAPITULATION" || r.rhythm_code === "CAPITULATION" || r.rhythm_code === "LEFT_TRIAL" || r.rhythm_code === "RIGHT_SWEET") return "ok";
+          return "";
         },
+      },
+      {
+        key: "board_sync_tag", label: "板块共振/排雷", width: "126px",
+        format: (r) => String(r.board_sync_tag || "—"),
         tone: (r) => {
           if (r.board_sync_tone === "risk") return "danger-cell";
-          if (r.rhythm_code === "SHORT_OVERHEAT" || r.board_sync_tone === "edge") return "warn-cell";
-          if (r.rhythm_code === "GOLDEN_CAPITULATION" || r.rhythm_code === "CAPITULATION" || r.rhythm_code === "LEFT_TRIAL" || r.rhythm_code === "RIGHT_SWEET") return "ok";
+          if (r.board_sync_tone === "edge") return "warn-cell";
+          if (r.board_sync_tone === "left" || r.board_sync_tone === "trend") return "ok";
           return "";
         },
       },
@@ -183,7 +193,7 @@ export default defineComponent({
     );
 
     return {
-      rows, total, marketRegime, error, boards, boardId, role, rhythm, riskOnly, keyword, sort, order,
+      rows, total, marketRegime, error, boards, boardId, role, rhythm, riskOnly, dedup, qualityOnly, keyword, sort, order,
       columns, load, leaderWarn, loadBoards, page, totalPages, goPage, stockRowKey, openCompany,
     };
   },
@@ -203,7 +213,7 @@ export default defineComponent({
         当前列表中带「领涨龙头」标签 {{ leaderWarn }} 条。
       </div>
 
-      <MarketRegimeBar v-if="marketRegime" :regime="marketRegime" />
+      <MarketRegimeBar v-if="marketRegime" :regime="marketRegime" :slim="true" />
 
       <div class="filters">
         <label>板块
@@ -250,6 +260,8 @@ export default defineComponent({
             <option value="asc">升序</option>
           </select>
         </label>
+        <label class="inline"><input type="checkbox" v-model="dedup" /> 按股票去重</label>
+        <label class="inline"><input type="checkbox" v-model="qualityOnly" /> 仅看优质流动股（剔ST/排雷/均额≥5000万）</label>
         <label class="inline"><input type="checkbox" v-model="riskOnly" /> 只看带排雷标签</label>
         <label>搜索
           <input v-model="keyword" placeholder="代码或名称" @keyup.enter="load" />
