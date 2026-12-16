@@ -126,6 +126,51 @@ export default defineComponent({
         </div>
       </div>
 
+      <div v-if="empirical.strategy_signals && empirical.strategy_signals.length"
+           style="margin:8px 0 10px;display:flex;flex-direction:column;gap:8px;">
+        <div v-for="sig in empirical.strategy_signals" :key="sig.code"
+             class="callout"
+             :class="sig.tone === 'risk' ? 'danger' : sig.tone === 'edge' ? 'warn' : ''"
+             style="margin:0;padding:10px 12px;border-left:4px solid #15803d;background:rgba(21,128,61,0.05);display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="zone-pill" :class="'zone-' + (sig.tone || 'right')" style="font-weight:700;">
+                {{ sig.label }}
+              </span>
+              <span style="font-size:12.5px;font-weight:600;">触发依据：{{ sig.reason }}</span>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;">
+            <span class="muted">实证胜率 &amp; 中位数涨幅：</span>
+            <span v-for="(hz, i) in sig.horizons" :key="i" class="tag"
+                  style="background:#fff;border-color:rgba(21,128,61,0.28);font-weight:600;">
+              {{ hz.h }} 胜率 {{ hz.win }} · 中位 {{ hz.med }}<template v-if="hz.crash"> · 踩雷 {{ hz.crash }}</template><template v-if="hz.p75"> · P75 {{ hz.p75 }}</template>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="empirical.tech_telemetry"
+           style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 8px;font-size:11.5px;">
+        <span class="muted">技术/量价遥测：</span>
+        <span v-if="empirical.tech_telemetry.bias20 !== null && empirical.tech_telemetry.bias20 !== undefined" class="tag">
+          距MA20 {{ fmtSignedPct(empirical.tech_telemetry.bias20, 1) }}
+        </span>
+        <span v-if="empirical.tech_telemetry.bias60 !== null && empirical.tech_telemetry.bias60 !== undefined" class="tag">
+          距MA60 {{ fmtSignedPct(empirical.tech_telemetry.bias60, 1) }}
+        </span>
+        <span v-if="empirical.tech_telemetry.vol_ratio !== null && empirical.tech_telemetry.vol_ratio !== undefined" class="tag">
+          量比(vs20日) {{ empirical.tech_telemetry.vol_ratio.toFixed(2) }}
+        </span>
+        <span class="tag">MA60 {{ empirical.tech_telemetry.ma60_up ? '向上 ↗' : '走平/向下' }}</span>
+        <span v-if="empirical.tech_telemetry.dv_ttm !== null && empirical.tech_telemetry.dv_ttm !== undefined" class="tag">
+          股息率 {{ empirical.tech_telemetry.dv_ttm.toFixed(2) }}%
+        </span>
+        <span v-if="empirical.tech_telemetry.roe !== null && empirical.tech_telemetry.roe !== undefined" class="tag">
+          ROE {{ empirical.tech_telemetry.roe.toFixed(1) }}%
+        </span>
+      </div>
+
       <div class="chain-hl-grid" style="margin-top:8px;">
         <div style="display:flex;flex-direction:column;gap:8px;">
           <div v-for="d in dims" :key="d.key">

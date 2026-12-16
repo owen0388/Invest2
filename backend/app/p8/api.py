@@ -219,7 +219,7 @@ def cockpit(
     show_future: bool = Query(False, description="回放模式下是否附带 T+5/T+20 真实后续涨跌"),
 ) -> dict[str, Any]:
     """按 5 大状态区分组的板块卡片（透明 5+4 规则，非黑盒评分），支持近 5 年历史回放。"""
-    from . import replay
+    from . import replay, strategies
     from .cockpit import ZONE_ORDER, ZONE_SUBTITLE
 
     if not views.table_exists("v_cockpit_snapshot"):
@@ -368,6 +368,16 @@ def cockpit(
             [r for r in recs if r.get("rhythm_code") == "SHORT_OVERHEAT"],
             key=lambda x: -(x.get("risk_level") or 0),
         )
+
+    # 附加板块级实证波段策略（黄金冰点 Pro / 板块广度冰点反转 / 优选右侧多周期）
+    b_sig_map = strategies.evaluate_board_strategies(
+        anchor, is_replay, mr_cur,
+        board_ids=[str(r.get("board_id") or "") for r in recs if r.get("board_id")],
+    )
+    for r in recs:
+        bsigs = b_sig_map.get(str(r.get("board_id") or ""), [])
+        if bsigs:
+            r["strategy_signals"] = bsigs
 
     groups: list[dict[str, Any]] = []
     for z in ZONE_ORDER:
@@ -556,7 +566,7 @@ def rankings_stocks(
     asof: str | None = Query(None, description="历史回放日期 YYYY-MM-DD"),
     show_future: bool = Query(False, description="回放模式下是否附带 T+5/T+20 真实后续涨跌"),
 ) -> dict[str, Any]:
-    from . import replay
+    from . import replay, strategies
     from ..research.empirical import RHYTHM_META
 
     sort = _order(sort, STOCK_SORT, "ret20_pct")
@@ -579,21 +589,25 @@ def rankings_stocks(
     if role:
         where.append("role_tags LIKE ?")
         params.append(f"%{role}%")
-    pr_stock_map: dict[str, dict[str, Any]] | None = None
-    if rhythm == "PRIME_RIGHT":
-        pr_stock_map = replay.compute_prime_right_stock_map(eff_date or "", is_replay, cur_mr)
-        if not pr_stock_map:
+
+    STRATEGY_FILTERS = {"GOLDEN_CAP_PRO", "PRIME_RIGHT", "PRIME_RIGHT_PRO", "DIVIDEND_DIP", "PANIC_PULLBACK", "PEAD_ACCEL"}
+    strat_sig_map: dict[str, list[dict[str, Any]]] | None = None
+    if rhythm in STRATEGY_FILTERS:
+        strat_sig_map, _ = strategies.evaluate_stock_strategies(
+            eff_date or "", is_replay, cur_mr, strategy_filter=rhythm,
+        )
+        if not strat_sig_map:
             return _envelope({
                 "total": 0, "rows": [], "sort": sort, "order": order,
                 "anchor_date": eff_date, "is_replay": is_replay,
                 "show_future": bool(is_replay and show_future),
                 "market_regime": cur_mr, "role_note": dc.ROLE_NOTE,
-                "note": "当日暂无符合缩量回踩/低位领涨/中线MA60的「★ 优选右侧」标的。",
+                "note": f"当日暂无命中该策略（{rhythm}）的标的。",
             })
-        pr_codes = sorted(pr_stock_map.keys())
-        ph_pr = ",".join("?" for _ in pr_codes)
-        where.append(f"ts_code IN ({ph_pr})")
-        params.extend(pr_codes)
+        hit_codes = sorted(strat_sig_map.keys())
+        ph_hit = ",".join("?" for _ in hit_codes)
+        where.append(f"ts_code IN ({ph_hit})")
+        params.extend(hit_codes)
     elif rhythm:
         if is_replay and eff_date and views.table_exists("v_empirical_stock_hist"):
             where.append(
@@ -692,9 +706,10 @@ def rankings_stocks(
                     bmap = {str(x["board_id"]): str(x.get("rhythm_code") or "") for x in views.records(bdf)}
 
             panic = float(cur_mr.get("panic_ratio") or 0.5) if cur_mr else 0.5
-            has_right_rows = any(str((emap.get(str(r.get("ts_code") or "")) or {}).get("rhythm_code") or "") == "RIGHT_SWEET" for r in rows)
-            if has_right_rows and pr_stock_map is None:
-                pr_stock_map = replay.compute_prime_right_stock_map(eff_date or "", is_replay, cur_mr)
+            if strat_sig_map is None and scodes:
+                strat_sig_map, _ = strategies.evaluate_stock_strategies(
+                    eff_date or "", is_replay, cur_mr, ts_codes=scodes,
+                )
             for r in rows:
                 code = str(r.get("ts_code") or "")
                 er = emap.get(code)
@@ -704,11 +719,16 @@ def rankings_stocks(
                     r["rhythm_label"] = er.get("rhythm_label")
                     r["empirical_quintile"] = er.get("quintile")
                     r["empirical_gate"] = er.get("risk_gate")
-                    if rc == "RIGHT_SWEET" and pr_stock_map and code in pr_stock_map:
-                        pr_info = pr_stock_map[code]
-                        r["is_prime_right"] = True
-                        r["prime_right_tag"] = pr_info["prime_right_tag"]
-                        r["prime_right_horizons"] = pr_info["prime_right_horizons"]
+                    sigs = (strat_sig_map or {}).get(code) or []
+                    if sigs:
+                        r["strategy_signals"] = sigs
+                        top_s = sigs[0]
+                        r["strategy_label"] = top_s["label"]
+                        r["strategy_summary"] = top_s["summary"]
+                        if top_s["group"] in ("PRIME_RIGHT", "PRIME_RIGHT_PRO"):
+                            r["is_prime_right"] = True
+                            r["prime_right_tag"] = top_s["label"]
+                            r["prime_right_horizons"] = top_s["summary"]
                     if rc in ("GOLDEN_CAPITULATION", "CAPITULATION"):
                         brc = bmap.get(str(r.get("board_id") or ""), "")
                         if panic < 0.30 and brc in ("RIGHT_SWEET", "SHORT_OVERHEAT"):
@@ -920,6 +940,14 @@ def board_detail(
             loc["up_ratio"] = info.get("up_ratio")
         empirical_row["local_temp"] = _build_local_temp(empirical_row, side="board", local_row=loc)
 
+    if empirical_row:
+        from . import strategies
+
+        b_sigs = strategies.evaluate_board_strategies(
+            anchor, is_replay, empirical_row.get("market_regime"), board_ids=[board_id],
+        ).get(board_id, [])
+        empirical_row["strategy_signals"] = b_sigs
+
     return _envelope({
         "board_id": board_id,
         "anchor_date": anchor,
@@ -1117,6 +1145,22 @@ def chains_overview(
     if is_replay and show_future:
         replay.attach_chain_future_returns(chains + nodes, anchor)
 
+    from . import strategies
+
+    ct_map = strategies.evaluate_chain_transmission(anchor, is_replay)
+    transmission_radar: list[dict[str, Any]] = []
+    for nd in nodes:
+        sigs = ct_map.get((str(nd.get("chain_id") or ""), str(nd.get("node_id") or "")), [])
+        if sigs:
+            nd["strategy_signals"] = sigs
+            transmission_radar.append({
+                "chain_id": nd.get("chain_id"),
+                "chain_name": nd.get("chain_name"),
+                "node_id": nd.get("node_id"),
+                "node_name": nd.get("node_name"),
+                "signal": sigs[0],
+            })
+
     mr_cur = _market_regime_map([anchor]).get(anchor) if is_replay else _latest_market_regime()
     m_state = replay.market_state_asof(anchor) if is_replay else _market_state()
     action_brief = replay.build_action_brief(anchor, is_replay, mr_cur)
@@ -1132,6 +1176,7 @@ def chains_overview(
         "total_nodes": len(nodes),
         "chains": chains,
         "rhythm_radar": rhythm_radar,
+        "transmission_radar": transmission_radar,
         "highlights": {
             "strengthening": strengthening,
             "starting": starting,
@@ -1446,6 +1491,13 @@ def chain_node_detail(
             "crowding_pct": (float(node["q_amt_share"]) * 100.0) if node.get("q_amt_share") is not None else None,
         }
         empirical_node["local_temp"] = _build_local_temp(empirical_node, side="chain", local_row=loc)
+
+    if empirical_node:
+        from . import strategies
+
+        empirical_node["strategy_signals"] = strategies.evaluate_chain_transmission(
+            anchor, is_replay,
+        ).get((chain_id, node_id), [])
 
     # 基于环节日频趋势实时还原历史 5+4 机会与风险判定，实现点击历史任意日期同步回看
     cockpit_history = _build_chain_node_cockpit_history(trend, latest_node=node)
@@ -2088,6 +2140,16 @@ def company_detail(
         if matched_tr and matched_tr.get("close") is not None:
             profile["close"] = matched_tr["close"]
             profile["trade_date"] = eff_date
+    if empirical_row and anchor:
+        from . import strategies
+
+        s_sigs_map, s_tel_map = strategies.evaluate_stock_strategies(
+            anchor, is_replay, empirical_row.get("market_regime"), ts_codes=[code],
+        )
+        empirical_row["strategy_signals"] = s_sigs_map.get(code, [])
+        if code in s_tel_map:
+            empirical_row["tech_telemetry"] = s_tel_map[code]
+
     return _envelope({
         "anchor_date": anchor,
         "replay_asof": anchor if is_replay else None,

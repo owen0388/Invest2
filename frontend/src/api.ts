@@ -108,6 +108,9 @@ export interface StockRow extends Envelope {
   is_prime_right?: boolean;
   prime_right_tag?: string | null;
   prime_right_horizons?: string | null;
+  strategy_label?: string | null;
+  strategy_summary?: string | null;
+  strategy_signals?: StrategySignal[];
   board_sync_tag?: string | null;
   board_sync_tone?: string | null;
   fwd5_ret?: number | null;
@@ -222,6 +225,7 @@ export interface CockpitBoard {
   is_prime_right?: boolean;
   prime_right_tag?: string | null;
   prime_right_horizons?: string | null;
+  strategy_signals?: StrategySignal[];
   fwd5_ret?: number | null;
   fwd20_ret?: number | null;
 }
@@ -333,6 +337,14 @@ export interface ActionBrief {
     prime_right_tag: string;
     prime_right_horizons: string;
   }[];
+  strategy_radar?: {
+    key: string;
+    title: string;
+    stats: string;
+    tone: string;
+    total: number;
+    items: { kind: "company" | "board" | "node"; id: string; name: string; sub: string }[];
+  }[];
   avoid_boards: {
     board_id: string;
     board_name: string;
@@ -431,6 +443,7 @@ export interface CockpitHistoryPoint {
   is_prime_right?: boolean;
   prime_right_tag?: string | null;
   prime_right_horizons?: string | null;
+  strategy_signals?: StrategySignal[];
   fwd5_ret?: number | null;
   fwd20_ret?: number | null;
 }
@@ -464,6 +477,38 @@ export interface LocalTemp {
   hint: string;
 }
 
+export interface StrategyHorizon {
+  h: string;
+  win: string;
+  med: string;
+  crash?: string;
+  p75?: string;
+}
+
+export interface StrategySignal {
+  code: string;
+  group: string;
+  label: string;
+  tone: string;
+  reason: string;
+  summary: string;
+  horizons: StrategyHorizon[];
+}
+
+export interface TechTelemetry {
+  close: number | null;
+  ma20: number | null;
+  ma60: number | null;
+  bias20: number | null;
+  bias60: number | null;
+  vol_ratio: number | null;
+  ma60_up: boolean;
+  dv_ttm: number | null;
+  roe: number | null;
+  mf5: number | null;
+  elg5: number | null;
+}
+
 export interface EmpiricalCardData {
   trade_date: string;
   valuation_odds: number | null;
@@ -484,6 +529,8 @@ export interface EmpiricalCardData {
   rhythm_stats?: RhythmStats | null;
   market_regime?: MarketRegime | null;
   local_temp?: LocalTemp | null;
+  strategy_signals?: StrategySignal[];
+  tech_telemetry?: TechTelemetry | null;
   weights: Record<string, number>;
   date_range: string[];
   sample_count: number | null;
@@ -642,6 +689,13 @@ export interface ChainsOverview extends Envelope {
     left_trial_nodes: ChainNodeRow[];
     overheat_nodes: ChainNodeRow[];
   };
+  transmission_radar?: {
+    chain_id: string;
+    chain_name: string;
+    node_id: string;
+    node_name: string;
+    signal: StrategySignal;
+  }[];
   highlights: {
     strengthening: ChainNodeRow[];
     starting: ChainNodeRow[];

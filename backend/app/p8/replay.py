@@ -706,29 +706,168 @@ def build_action_brief(anchor: str, is_replay: bool, market_regime: dict[str, An
                 if len(top_stocks) >= 4:
                     break
 
-    # 4. TOP 4 优质「★ 优选右侧」个股（缩量回踩低估 / 低位板块领涨 / 中线MA60 / 缩量非高位）
+    # 4. TOP 4 优质「★ 优选右侧」个股 + 全套 7 大实战策略雷达（含胜率与中位数涨幅）
+    from . import strategies
+
     top_prime_right_stocks: list[dict[str, Any]] = []
-    pr_map = compute_prime_right_stock_map(anchor, is_replay, mr)
-    if pr_map:
-        pr_cands = [
-            v for v in pr_map.values()
-            if "ST" not in str(v.get("name") or "")
-            and not str(v.get("risk_tags") or "")
-            and float(v.get("circ_mv") or 0.0) >= 3e5
-            and float(v.get("amt20") or 0.0) >= 5e4
-        ]
-        pr_cands.sort(key=lambda x: (x["prio"], -x["score"]))
-        top_prime_right_stocks = [
-            {
-                "ts_code": x["ts_code"],
-                "name": x["name"],
-                "score": x["score"],
-                "quintile": x["quintile"],
-                "prime_right_tag": x["prime_right_tag"],
-                "prime_right_horizons": x["prime_right_horizons"],
-            }
-            for x in pr_cands[:4]
-        ]
+    strategy_radar: list[dict[str, Any]] = []
+    s_sig_all, s_tel_all = strategies.evaluate_stock_strategies(anchor, is_replay, mr)
+
+    def _is_quality(code: str) -> bool:
+        t = s_tel_all.get(code) or {}
+        return (
+            "ST" not in str(t.get("name") or "")
+            and not str(t.get("risk_tags") or "")
+            and float(t.get("circ_mv") or 0.0) >= 3e5
+            and float(t.get("amt20") or 0.0) >= 5e4
+        )
+
+    pr_cands: list[dict[str, Any]] = []
+    gc_pro_cands: list[dict[str, Any]] = []
+    div_cands: list[dict[str, Any]] = []
+    panic_cands: list[dict[str, Any]] = []
+    pead_cands: list[dict[str, Any]] = []
+
+    for code, sigs in s_sig_all.items():
+        if not _is_quality(code):
+            continue
+        tel = s_tel_all.get(code) or {}
+        base_item = {
+            "ts_code": code,
+            "name": str(tel.get("name") or code),
+            "score": float(tel.get("score") or 0.0),
+            "quintile": int(tel.get("quintile") or 3),
+        }
+        for s in sigs:
+            grp = s["group"]
+            if grp in ("PRIME_RIGHT", "PRIME_RIGHT_PRO"):
+                prio = 0 if grp == "PRIME_RIGHT_PRO" else (1 if s["code"] == "PR_S5" else 2 if s["code"] == "PR_LEAD" else 3 if s["code"] == "PR_MA60" else 4)
+                pr_cands.append({**base_item, "prio": prio, "prime_right_tag": s["label"], "prime_right_horizons": s["summary"]})
+            elif grp == "GOLDEN_CAP_PRO":
+                gc_pro_cands.append({**base_item, "tag": s["label"], "summary": s["summary"]})
+            elif grp == "DIVIDEND_DIP":
+                div_cands.append({**base_item, "tag": s["label"], "summary": s["summary"]})
+            elif grp == "PANIC_PULLBACK":
+                panic_cands.append({**base_item, "tag": s["label"], "summary": s["summary"]})
+            elif grp == "PEAD_ACCEL":
+                pead_cands.append({**base_item, "tag": s["label"], "summary": s["summary"]})
+
+    # 去重同一只股票保留优先级最高的右侧形态
+    seen_pr: set[str] = set()
+    pr_cands.sort(key=lambda x: (x["prio"], -x["score"]))
+    for x in pr_cands:
+        if x["ts_code"] in seen_pr:
+            continue
+        seen_pr.add(x["ts_code"])
+        top_prime_right_stocks.append({
+            "ts_code": x["ts_code"],
+            "name": x["name"],
+            "score": x["score"],
+            "quintile": x["quintile"],
+            "prime_right_tag": x["prime_right_tag"],
+            "prime_right_horizons": x["prime_right_horizons"],
+        })
+        if len(top_prime_right_stocks) >= 4:
+            break
+
+    # 板块广度冰点反转 + 产业链上游传导补涨
+    b_sigs_all = strategies.evaluate_board_strategies(anchor, is_replay, mr)
+    breadth_rev_items: list[dict[str, Any]] = []
+    if b_sigs_all and views.table_exists("v_cockpit_snapshot"):
+        for bid, sigs in b_sigs_all.items():
+            bm = base_map.get(bid)
+            if not bm:
+                continue
+            for s in sigs:
+                if s["group"] == "BOARD_BREADTH_REV":
+                    breadth_rev_items.append({
+                        "kind": "board",
+                        "id": bid,
+                        "name": bm["board_name"],
+                        "sub": bm.get("etf_code") or bm.get("level") or "",
+                        "tag": s["label"],
+                        "summary": s["summary"],
+                    })
+
+    ct_all = strategies.evaluate_chain_transmission(anchor, is_replay)
+    chain_trans_items: list[dict[str, Any]] = []
+    if ct_all:
+        from ..research.chains import load_chains_config
+
+        n_lookup = {
+            (str(c["id"]), str(n["id"])): (str(c["name"]), str(n["name"]))
+            for c in (load_chains_config().get("chains") or [])
+            for n in (c.get("nodes") or [])
+        }
+        for (cid, nid), sigs in ct_all.items():
+            cname, nname = n_lookup.get((cid, nid), (cid, nid))
+            chain_trans_items.append({
+                "kind": "node",
+                "id": f"{cid}:{nid}",
+                "name": nname,
+                "sub": cname[:8],
+                "tag": sigs[0]["label"],
+                "summary": sigs[0]["summary"],
+            })
+
+    if gc_pro_cands:
+        gc_pro_cands.sort(key=lambda x: -x["score"])
+        strategy_radar.append({
+            "key": "GOLDEN_CAP_PRO",
+            "title": "★ 黄金冰点 Pro（股息超大单 / 全A低估质优）",
+            "stats": gc_pro_cands[0]["summary"],
+            "tone": "left",
+            "items": [{"kind": "company", "id": x["ts_code"], "name": x["name"], "sub": f"Q{x['quintile']}"} for x in gc_pro_cands[:4]],
+            "total": len(gc_pro_cands),
+        })
+    if breadth_rev_items:
+        strategy_radar.append({
+            "key": "BOARD_BREADTH_REV",
+            "title": "★ 板块广度冰点反转（60日大波段拐头）",
+            "stats": breadth_rev_items[0]["summary"],
+            "tone": "left",
+            "items": breadth_rev_items[:4],
+            "total": len(breadth_rev_items),
+        })
+    if chain_trans_items:
+        strategy_radar.append({
+            "key": "CHAIN_TRANSMISSION",
+            "title": "★ 产业链上游传导补涨（20日61.7% · +2.3%）",
+            "stats": chain_trans_items[0]["summary"],
+            "tone": "right",
+            "items": chain_trans_items[:4],
+            "total": len(chain_trans_items),
+        })
+    if div_cands:
+        div_cands.sort(key=lambda x: -x["score"])
+        strategy_radar.append({
+            "key": "DIVIDEND_DIP",
+            "title": "★ 高股息深度低估买阴（红利压舱石）",
+            "stats": div_cands[0]["summary"],
+            "tone": "trend",
+            "items": [{"kind": "company", "id": x["ts_code"], "name": x["name"], "sub": f"Q{x['quintile']}"} for x in div_cands[:4]],
+            "total": len(div_cands),
+        })
+    if panic_cands:
+        panic_cands.sort(key=lambda x: -x["score"])
+        strategy_radar.append({
+            "key": "PANIC_PULLBACK",
+            "title": "★ 强趋势大盘急跌倒车接人",
+            "stats": panic_cands[0]["summary"],
+            "tone": "left",
+            "items": [{"kind": "company", "id": x["ts_code"], "name": x["name"], "sub": f"Q{x['quintile']}"} for x in panic_cands[:4]],
+            "total": len(panic_cands),
+        })
+    if pead_cands:
+        pead_cands.sort(key=lambda x: -x["score"])
+        strategy_radar.append({
+            "key": "PEAD_ACCEL",
+            "title": "★ PEAD财报双加速波段",
+            "stats": pead_cands[0]["summary"],
+            "tone": "right",
+            "items": [{"kind": "company", "id": x["ts_code"], "name": x["name"], "sub": f"Q{x['quintile']}"} for x in pead_cands[:4]],
+            "total": len(pead_cands),
+        })
 
     return {
         "anchor_date": anchor,
@@ -738,5 +877,6 @@ def build_action_brief(anchor: str, is_replay: bool, market_regime: dict[str, An
         "top_etfs": top_etfs,
         "top_stocks": top_stocks,
         "top_prime_right_stocks": top_prime_right_stocks,
+        "strategy_radar": strategy_radar,
         "avoid_boards": avoid_boards,
     }

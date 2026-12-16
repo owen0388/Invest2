@@ -187,6 +187,12 @@ export default defineComponent({
       navigate("company", tsCode);
     }
 
+    function openRadarItem(item: { kind: string; id: string }) {
+      if (item.kind === "board") navigate("board", item.id);
+      else if (item.kind === "node") navigate("node", item.id);
+      else navigate("company", item.id);
+    }
+
     function pct0(v: number | null | undefined): string {
       if (v === null || v === undefined || !Number.isFinite(v)) return "–";
       const val = Math.abs(v) < 0.0005 ? 0 : v * 100;
@@ -200,7 +206,7 @@ export default defineComponent({
 
     return {
       data, stats, error, caliber, level, style, execOnly,
-      load, toggle, expand, visible, hiddenCount, openBoard, openBoardId, openCompany, jumpZone,
+      load, toggle, expand, visible, hiddenCount, openBoard, openBoardId, openCompany, openRadarItem, jumpZone,
       pct1, pct0, chips, allZones, marketText, STYLE_LABEL, ZONE_TONE, open, showAll,
     };
   },
@@ -304,6 +310,26 @@ export default defineComponent({
               <span v-else class="muted">当前无板块触发急涨禁追红牌</span>
             </div>
           </div>
+
+          <div v-if="data.action_brief.strategy_radar && data.action_brief.strategy_radar.length"
+               style="margin-top:10px;padding-top:9px;border-top:1px dashed var(--line);display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;font-size:12px;">
+            <div v-for="grp in data.action_brief.strategy_radar" :key="grp.key">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:3px;">
+                <strong style="font-size:12px;">{{ grp.title }}</strong>
+                <span class="muted" style="font-size:11px;">今日 {{ grp.total }} 只/个</span>
+              </div>
+              <div class="muted" style="font-size:11px;margin-bottom:4px;">{{ grp.stats }}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                <button v-for="it in grp.items" :key="grp.key + ':' + it.id"
+                        type="button" class="btn ghost"
+                        style="padding:3px 7px;font-size:11.5px;display:inline-flex;align-items:center;gap:4px;"
+                        @click="openRadarItem(it)">
+                  <strong>{{ it.name }}</strong>
+                  <span v-if="it.sub" class="mono-note">{{ it.sub }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="chip-row">
@@ -365,7 +391,10 @@ export default defineComponent({
                   <strong>{{ b.board_name }}</strong>
                   <span class="badge-style">{{ STYLE_LABEL[b.style] || b.style }}</span>
                   <span class="badge-lv">{{ b.level }}</span>
-                  <span v-if="b.is_prime_left" class="pill ok" style="background:rgba(21,128,61,0.14);color:#15803d;font-weight:700;">★ 优选左侧</span>
+                  <span v-if="b.strategy_signals && b.strategy_signals.length" class="pill ok"
+                        :title="b.strategy_signals[0].reason + ' | ' + b.strategy_signals[0].summary"
+                        style="background:rgba(21,128,61,0.14);color:#15803d;font-weight:700;">{{ b.strategy_signals[0].label }}</span>
+                  <span v-else-if="b.is_prime_left" class="pill ok" style="background:rgba(21,128,61,0.14);color:#15803d;font-weight:700;">★ 优选左侧</span>
                   <span v-else-if="b.is_prime_right" class="pill ok" :title="b.prime_right_horizons || ''"
                         style="background:rgba(37,99,235,0.12);color:#1d4ed8;font-weight:700;">{{ b.prime_right_tag || '★ 优选右侧' }}</span>
                   <span v-else-if="b.rhythm_label" class="pill"

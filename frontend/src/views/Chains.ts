@@ -106,6 +106,26 @@ export default defineComponent({
 
       <template v-if="data">
         <MarketRegimeBar v-if="data.market_regime" :regime="data.market_regime" :slim="true" />
+        <div v-if="data.transmission_radar && data.transmission_radar.length" class="panel" style="padding:11px 15px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <strong style="font-size:13.5px;">★ 产业链上游传导补涨雷达（5年实证：20日胜率 60.7%~61.7% · 中位 +2.3% · 60日 P75 +16.8%）</strong>
+            <span class="tag tag-is">今日命中 {{ data.transmission_radar.length }} 个滞涨环节</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:8px;">
+            <button v-for="tr in data.transmission_radar" :key="tr.chain_id + ':' + tr.node_id"
+                    type="button" class="btn ghost"
+                    style="text-align:left;padding:8px 10px;display:flex;flex-direction:column;gap:4px;"
+                    @click="openNode(tr.chain_id, tr.node_id)">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <strong>{{ tr.node_name }}</strong>
+                <span class="muted" style="font-size:11.5px;">{{ tr.chain_name }}</span>
+                <span class="pill ok" style="padding:1px 6px;font-size:11px;">{{ tr.signal.label }}</span>
+              </div>
+              <span style="font-size:11.5px;color:var(--ink-2);">{{ tr.signal.reason }}</span>
+              <span class="muted" style="font-size:11px;">{{ tr.signal.summary }}</span>
+            </button>
+          </div>
+        </div>
         <div class="chain-hl-grid">
           <div class="panel">
             <h2>冰点抄底 & 左侧止跌试错环节（7年实证）</h2>

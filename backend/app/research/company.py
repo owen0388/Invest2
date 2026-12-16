@@ -223,6 +223,7 @@ def _build_fin_lookup(codes: set[str], anchor: str) -> dict[str, list[dict[str, 
             np_yoy = r["dt_netprofit_yoy"] if pd.notna(r["dt_netprofit_yoy"]) else r["netprofit_yoy"]
             rows.append({
                 "end_date": ed,
+                "ann_date": str(r.get("ann_date") or ""),
                 "rev_yoy": None if pd.isna(r["or_yoy"]) else round(float(r["or_yoy"]), 1),
                 "np_yoy": None if pd.isna(np_yoy) else round(float(np_yoy), 1),
                 "roe": None if pd.isna(r["roe_yearly"]) else round(float(r["roe_yearly"]), 1),
@@ -411,6 +412,32 @@ def build_company_snapshots(
     # PIT 财务近 8 期（覆盖全市场）
     fin_lookup = _build_fin_lookup(code_set, anchor)
 
+    # 近 20 日资金流汇总（mf5 / mf20 / elg5，用于黄金冰点 Pro、高股息买阴、大盘倒车与优选右侧 Pro 实盘判定）
+    mf_lookup: dict[str, tuple[float | None, float | None, float | None]] = {}
+    try:
+        mf_start = (date.fromisoformat(anchor[:10]) - timedelta(days=50)).isoformat()
+        mf_df = read_dataset("moneyflow", "normalized", start=mf_start, end=anchor, date_col="trade_date")
+        if not mf_df.empty and "ts_code" in mf_df.columns:
+            mf_df = mf_df[mf_df["ts_code"].isin(code_set)].copy()
+            mf_df["trade_date"] = mf_df["trade_date"].astype(str)
+            mf_df = mf_df[mf_df["trade_date"] <= anchor].sort_values(["ts_code", "trade_date"]).drop_duplicates(
+                ["ts_code", "trade_date"], keep="last"
+            )
+            mf_df["net_mf"] = _num(mf_df["net_mf_amount"]) if "net_mf_amount" in mf_df.columns else np.nan
+            if "buy_elg_amount" in mf_df.columns and "sell_elg_amount" in mf_df.columns:
+                mf_df["elg_net"] = _num(mf_df["buy_elg_amount"]) - _num(mf_df["sell_elg_amount"])
+            else:
+                mf_df["elg_net"] = np.nan
+            for c, g_mf in mf_df.groupby("ts_code", observed=True):
+                t5 = g_mf.tail(5)
+                t20 = g_mf.tail(20)
+                m5 = None if t5["net_mf"].isna().all() else round(float(t5["net_mf"].sum()), 2)
+                m20 = None if t20["net_mf"].isna().all() else round(float(t20["net_mf"].sum()), 2)
+                e5 = None if t5["elg_net"].isna().all() else round(float(t5["elg_net"].sum()), 2)
+                mf_lookup[str(c)] = (m5, m20, e5)
+    except Exception:  # noqa: BLE001
+        pass
+
     fetched_at = now_utc_iso()
     profile_rows: list[dict[str, Any]] = []
     trend_frames: list[pd.DataFrame] = []
@@ -490,6 +517,12 @@ def build_company_snapshots(
             risk_anns=risk_anns,
         )
 
+        latest_ann = str(fin_rows[0].get("ann_date") or "") if fin_rows else ""
+        rev_accel = None
+        if len(fin_rows) >= 2 and fin_rows[0].get("rev_yoy") is not None and fin_rows[1].get("rev_yoy") is not None:
+            rev_accel = round(float(fin_rows[0]["rev_yoy"]) - float(fin_rows[1]["rev_yoy"]), 1)
+        m5_v, m20_v, e5_v = mf_lookup.get(code, (None, None, None))
+
         profile_rows.append({
             "trade_date": str(g["trade_date"].iloc[-1]),
             "ts_code": code,
@@ -509,6 +542,11 @@ def build_company_snapshots(
             "amt20": amt20_v,
             "pb_pct_3y": pb_pct_3y,
             "pe_pct_3y": pe_pct_3y,
+            "latest_ann_date": latest_ann,
+            "rev_accel": rev_accel,
+            "mf5": m5_v,
+            "mf20": m20_v,
+            "elg5": e5_v,
             "role_tags": rtags,
             "risk_tags": xtags,
             "mainbz_date": mbz_date,

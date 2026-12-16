@@ -125,25 +125,26 @@ export default defineComponent({
         tone: (r) => (roleList(r.role_tags as string).includes("leader") ? "danger-cell" : ""),
       },
       {
-        key: "rhythm_label", label: "入场节奏", width: "128px", ellipsis: true,
+        key: "rhythm_label", label: "入场节奏 / 策略", width: "162px", ellipsis: true,
         format: (r) => (
-          r.rhythm_code === "GOLDEN_CAPITULATION" ? "★ 黄金冰点"
+          r.strategy_label ? String(r.strategy_label)
+          : r.rhythm_code === "GOLDEN_CAPITULATION" ? "★ 黄金冰点"
           : r.is_prime_right ? String(r.prime_right_tag || "★ 优选右侧")
           : String(r.rhythm_label || "–")
         ),
         tone: (r) => {
           if (r.rhythm_code === "SHORT_OVERHEAT") return "warn-cell";
-          if (r.is_prime_right || r.rhythm_code === "GOLDEN_CAPITULATION" || r.rhythm_code === "CAPITULATION" || r.rhythm_code === "LEFT_TRIAL" || r.rhythm_code === "RIGHT_SWEET") return "ok";
+          if (r.strategy_label || r.is_prime_right || r.rhythm_code === "GOLDEN_CAPITULATION" || r.rhythm_code === "CAPITULATION" || r.rhythm_code === "LEFT_TRIAL" || r.rhythm_code === "RIGHT_SWEET") return "ok";
           return "";
         },
       },
       {
-        key: "board_sync_tag", label: "共振 / 多周期胜率", width: "180px", ellipsis: true,
-        format: (r) => String(r.board_sync_tag || r.prime_right_horizons || "—"),
+        key: "board_sync_tag", label: "共振 / 胜率与中位涨幅", width: "228px", ellipsis: true,
+        format: (r) => String(r.strategy_summary || r.board_sync_tag || r.prime_right_horizons || "—"),
         tone: (r) => {
-          if (r.board_sync_tone === "risk") return "danger-cell";
-          if (r.board_sync_tone === "edge") return "warn-cell";
-          if (r.board_sync_tone === "left" || r.board_sync_tone === "trend" || r.is_prime_right) return "ok";
+          if (r.board_sync_tone === "risk" && !r.strategy_summary) return "danger-cell";
+          if (r.board_sync_tone === "edge" && !r.strategy_summary) return "warn-cell";
+          if (r.strategy_summary || r.board_sync_tone === "left" || r.board_sync_tone === "trend" || r.is_prime_right) return "ok";
           return "";
         },
       },
@@ -240,9 +241,14 @@ export default defineComponent({
         </label>
         <label>入场节奏
           <select v-model="rhythm">
-            <option value="">全部节奏</option>
-            <option value="GOLDEN_CAPITULATION">★ 黄金冰点·资金吸筹</option>
-            <option value="PRIME_RIGHT">★ 优选右侧（缩量回踩/低位领涨/MA60）</option>
+            <option value="">全部节奏 / 策略</option>
+            <option value="GOLDEN_CAP_PRO">★ 黄金冰点 Pro（股息超大单/低估质优 · 20日74~77%）</option>
+            <option value="PRIME_RIGHT_PRO">★ 优选右侧 Pro（多头均线/业绩加速/高股息 · 雷1.3%）</option>
+            <option value="PRIME_RIGHT">★ 优选右侧（缩量回踩/低位领涨/中线MA60）</option>
+            <option value="DIVIDEND_DIP">★ 高股息深度低估买阴（红利压舱石 · 60日58.7%）</option>
+            <option value="PANIC_PULLBACK">★ 强趋势大盘急跌倒车接人（20日58.3%）</option>
+            <option value="PEAD_ACCEL">★ PEAD财报双加速波段（60日P75 +17%）</option>
+            <option value="GOLDEN_CAPITULATION">黄金冰点（全量）</option>
             <option value="CAPITULATION">极限冰点抄底</option>
             <option value="LEFT_TRIAL">左侧止跌试错</option>
             <option value="RIGHT_SWEET">普通右侧（全部温和启动）</option>

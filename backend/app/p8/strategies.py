@@ -1,0 +1,889 @@
+"""全站统一的 7 大实证波段与高胜率策略引擎（零未来函数，纯只读视图查询）。
+
+覆盖三个层级（个股 / 板块ETF / 19条产业链节点），同时服务于：
+- 列表筛选与驾驶舱 5 秒行动摘要（Cockpit / Stocks / Chains）
+- 详情页实证卡片（CompanyDetail / BoardDetail / ChainDetail / NodeDetail），
+  明确展示：命中的策略标签 + 该标的具体数值触发依据 + 5/20/60/120 日实证胜率与中位数涨幅。
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import date, timedelta
+from typing import Any
+
+from . import views
+
+# ------------------------------------------------------------------ 统一实证胜率与中位数涨幅字典
+# 所有统计值均来自本地 5 年（503 万条个股样本）与 7.5 年（32 万条板块样本 / 4.5 万条产业链样本）零未来函数实证
+STRATEGY_STATS: dict[str, dict[str, Any]] = {
+    # ---- 个股策略 ----
+    "GC_PRO_DIV_ELG": {
+        "group": "GOLDEN_CAP_PRO",
+        "label": "★ 黄金冰点 Pro·股息超大单",
+        "tone": "left",
+        "summary": "5日66.9%(+2.5%,雷9.2%) · 20日74.4%(+7.9%) · 60日74.7%(+11.6%)",
+        "horizons": [
+            {"h": "5日", "win": "66.9%", "med": "+2.48%", "crash": "9.2%"},
+            {"h": "20日", "win": "74.4%", "med": "+7.86%"},
+            {"h": "60日", "win": "74.7%", "med": "+11.56%", "p75": "+23.2%"},
+            {"h": "120日", "win": "57.9%", "med": "+3.93%"},
+        ],
+    },
+    "GC_PRO_LOWPB_ROE": {
+        "group": "GOLDEN_CAP_PRO",
+        "label": "★ 黄金冰点 Pro·全A低估质优",
+        "tone": "left",
+        "summary": "5日66.1%(+3.5%,雷14.6%) · 20日76.6%(+10.5%) · 60日69.0%(+10.0%)",
+        "horizons": [
+            {"h": "5日", "win": "66.1%", "med": "+3.48%", "crash": "14.6%"},
+            {"h": "20日", "win": "76.6%", "med": "+10.50%"},
+            {"h": "60日", "win": "69.0%", "med": "+9.98%", "p75": "+29.3%"},
+            {"h": "120日", "win": "57.4%", "med": "+4.50%"},
+        ],
+    },
+    "GC_PRO_DIV": {
+        "group": "GOLDEN_CAP_PRO",
+        "label": "★ 黄金冰点 Pro·高股息硬底",
+        "tone": "left",
+        "summary": "5日64.6%(+2.4%,雷9.6%) · 20日69.4%(+6.5%) · 60日68.8%(+7.9%)",
+        "horizons": [
+            {"h": "5日", "win": "64.6%", "med": "+2.40%", "crash": "9.6%"},
+            {"h": "20日", "win": "69.4%", "med": "+6.53%"},
+            {"h": "60日", "win": "68.8%", "med": "+7.94%", "p75": "+21.5%"},
+            {"h": "120日", "win": "55.3%", "med": "+3.34%"},
+        ],
+    },
+    "PR_PRO_MA60_UP": {
+        "group": "PRIME_RIGHT_PRO",
+        "label": "★ 优选右侧 Pro·多头均线缩量",
+        "tone": "right",
+        "summary": "5日52.9%(+0.2%,雷1.3%) · 20日53.9%(+0.5%) · 120日60.9%(+3.7%)",
+        "horizons": [
+            {"h": "5日", "win": "52.9%", "med": "+0.24%", "crash": "1.3%"},
+            {"h": "20日", "win": "53.9%", "med": "+0.54%"},
+            {"h": "60日", "win": "53.8%", "med": "+0.94%", "p75": "+7.4%"},
+            {"h": "120日", "win": "60.9%", "med": "+3.69%"},
+        ],
+    },
+    "PR_PRO_ACCEL": {
+        "group": "PRIME_RIGHT_PRO",
+        "label": "★ 优选右侧 Pro·业绩加速缩量",
+        "tone": "right",
+        "summary": "5日53.6%(+0.3%,雷1.8%) · 20日53.7%(+0.7%) · 60日55.4%(+1.3%)",
+        "horizons": [
+            {"h": "5日", "win": "53.6%", "med": "+0.26%", "crash": "1.8%"},
+            {"h": "20日", "win": "53.7%", "med": "+0.65%"},
+            {"h": "60日", "win": "55.4%", "med": "+1.31%", "p75": "+8.6%"},
+            {"h": "120日", "win": "54.7%", "med": "+1.79%"},
+        ],
+    },
+    "PR_PRO_DIV": {
+        "group": "PRIME_RIGHT_PRO",
+        "label": "★ 优选右侧 Pro·高股息缩量",
+        "tone": "right",
+        "summary": "5日52.7%(+0.2%,雷1.4%) · 60日54.9%(+1.2%) · 120日58.3%(+2.8%)",
+        "horizons": [
+            {"h": "5日", "win": "52.7%", "med": "+0.22%", "crash": "1.4%"},
+            {"h": "20日", "win": "53.5%", "med": "+0.52%"},
+            {"h": "60日", "win": "54.9%", "med": "+1.20%", "p75": "+7.6%"},
+            {"h": "120日", "win": "58.3%", "med": "+2.82%"},
+        ],
+    },
+    "PR_PRO_MF20": {
+        "group": "PRIME_RIGHT_PRO",
+        "label": "★ 优选右侧 Pro·主力持续吸筹",
+        "tone": "right",
+        "summary": "5日52.6%(+0.2%,雷1.1%) · 60日54.6%(+1.2%) · 120日57.8%(+2.4%)",
+        "horizons": [
+            {"h": "5日", "win": "52.6%", "med": "+0.22%", "crash": "1.1%"},
+            {"h": "20日", "win": "51.4%", "med": "+0.31%"},
+            {"h": "60日", "win": "54.6%", "med": "+1.18%", "p75": "+7.8%"},
+            {"h": "120日", "win": "57.8%", "med": "+2.36%"},
+        ],
+    },
+    "PR_S5": {
+        "group": "PRIME_RIGHT",
+        "label": "★ 优选右侧·缩量低估",
+        "tone": "right",
+        "summary": "5日66.6%(+1.0%,雷8.9%) · 20日62.5%(+2.4%) · 60日65.3%(+6.5%)",
+        "horizons": [
+            {"h": "5日", "win": "66.6%", "med": "+0.97%", "crash": "8.9%"},
+            {"h": "10日", "win": "66.9%", "med": "+1.61%"},
+            {"h": "20日", "win": "62.5%", "med": "+2.35%"},
+            {"h": "60日", "win": "65.3%", "med": "+6.47%"},
+        ],
+    },
+    "PR_LEAD": {
+        "group": "PRIME_RIGHT",
+        "label": "★ 优选右侧·低位板块领涨",
+        "tone": "right",
+        "summary": "5日64.6%(+1.6%) · 10日67.5%(+3.0%) · 20日61.7%(+3.6%)",
+        "horizons": [
+            {"h": "5日", "win": "64.6%", "med": "+1.58%"},
+            {"h": "10日", "win": "67.5%", "med": "+2.95%"},
+            {"h": "20日", "win": "61.7%", "med": "+3.60%"},
+            {"h": "60日", "win": "57.5%", "med": "+4.71%"},
+        ],
+    },
+    "PR_MA60": {
+        "group": "PRIME_RIGHT",
+        "label": "★ 优选右侧·中线回踩MA60",
+        "tone": "right",
+        "summary": "5日58.2%(+0.8%) · 20日58.9%(+2.4%) · 60日66.9%(+9.3%)",
+        "horizons": [
+            {"h": "5日", "win": "58.2%", "med": "+0.80%"},
+            {"h": "10日", "win": "59.2%", "med": "+1.35%"},
+            {"h": "20日", "win": "58.9%", "med": "+2.40%"},
+            {"h": "60日", "win": "66.9%", "med": "+9.26%"},
+        ],
+    },
+    "PR_PULLBACK": {
+        "group": "PRIME_RIGHT",
+        "label": "★ 优选右侧·缩量回踩非高位",
+        "tone": "right",
+        "summary": "5日64.6%(+1.2%) · 20日59.5%(+2.8%) · 60日63.2%(+7.8%)",
+        "horizons": [
+            {"h": "5日", "win": "64.6%", "med": "+1.20%"},
+            {"h": "10日", "win": "63.9%", "med": "+2.03%"},
+            {"h": "20日", "win": "59.5%", "med": "+2.83%"},
+            {"h": "60日", "win": "63.2%", "med": "+7.84%"},
+        ],
+    },
+    "DIVIDEND_DIP": {
+        "group": "DIVIDEND_DIP",
+        "label": "★ 高股息深度低估买阴",
+        "tone": "trend",
+        "summary": "5日53.1%(+0.3%,雷5.9%) · 20日57.1%(+1.6%) · 60日58.7%(+2.6%)",
+        "horizons": [
+            {"h": "5日", "win": "53.1%", "med": "+0.34%", "crash": "5.9%"},
+            {"h": "20日", "win": "57.1%", "med": "+1.63%"},
+            {"h": "60日", "win": "58.7%", "med": "+2.61%", "p75": "+12.2%"},
+            {"h": "120日", "win": "56.5%", "med": "+2.81%"},
+        ],
+    },
+    "PANIC_PULLBACK_PRO": {
+        "group": "PANIC_PULLBACK",
+        "label": "★ 强趋势大盘急跌倒车·强资",
+        "tone": "left",
+        "summary": "5日57.6%(+1.1%,雷10.4%) · 20日56.4%(+1.8%) · 60日P75 +12.6%",
+        "horizons": [
+            {"h": "5日", "win": "57.6%", "med": "+1.14%", "crash": "10.4%"},
+            {"h": "20日", "win": "56.4%", "med": "+1.77%"},
+            {"h": "60日", "win": "49.2%", "med": "-0.31%", "p75": "+12.6%"},
+        ],
+    },
+    "PANIC_PULLBACK": {
+        "group": "PANIC_PULLBACK",
+        "label": "★ 强趋势大盘急跌倒车接人",
+        "tone": "left",
+        "summary": "5日55.1%(+0.9%,雷13.1%) · 20日58.3%(+2.4%) · 60日P75 +10.7%",
+        "horizons": [
+            {"h": "5日", "win": "55.1%", "med": "+0.86%", "crash": "13.1%"},
+            {"h": "20日", "win": "58.3%", "med": "+2.43%"},
+            {"h": "60日", "win": "44.7%", "med": "-2.28%", "p75": "+10.7%"},
+        ],
+    },
+    "PEAD_ACCEL_PULLBACK": {
+        "group": "PEAD_ACCEL",
+        "label": "★ PEAD财报双加速·缩量回踩",
+        "tone": "right",
+        "summary": "60日胜率54.6%(+2.5%,P75 +16.7%) · 财报窗口波段",
+        "horizons": [
+            {"h": "5日", "win": "47.8%", "med": "-0.41%", "crash": "13.1%"},
+            {"h": "20日", "win": "45.4%", "med": "-0.78%"},
+            {"h": "60日", "win": "54.6%", "med": "+2.48%", "p75": "+16.7%"},
+        ],
+    },
+    "PEAD_ACCEL": {
+        "group": "PEAD_ACCEL",
+        "label": "★ PEAD财报双加速·低位波段",
+        "tone": "right",
+        "summary": "5日51.5%(+0.2%) · 20日51.4%(+0.4%) · 60日53.3%(+1.4%,P75 +17.8%)",
+        "horizons": [
+            {"h": "5日", "win": "51.5%", "med": "+0.24%", "crash": "12.4%"},
+            {"h": "20日", "win": "51.4%", "med": "+0.41%"},
+            {"h": "60日", "win": "53.3%", "med": "+1.44%", "p75": "+17.8%"},
+        ],
+    },
+    # ---- 板块 / ETF 策略 ----
+    "BOARD_GC_PRO": {
+        "group": "BOARD_GC_PRO",
+        "label": "★ 板块黄金冰点 Pro·全A低估",
+        "tone": "left",
+        "summary": "5日81.4%(雷7.1%) · 20日88.4%(+12.7%) · 60日86.6%(+15.5%)",
+        "horizons": [
+            {"h": "5日", "win": "81.4%", "med": "+4.10%", "crash": "7.1%"},
+            {"h": "20日", "win": "88.4%", "med": "+12.69%"},
+            {"h": "60日", "win": "86.6%", "med": "+15.51%", "p75": "+24.3%"},
+        ],
+    },
+    "BOARD_BREADTH_REV_LOWPB": {
+        "group": "BOARD_BREADTH_REV",
+        "label": "★ 板块广度冰点反转·低估大波段",
+        "tone": "left",
+        "summary": "20日53.8%(+0.7%) · 60日60.6%(+4.0%,P75 +18.0%)",
+        "horizons": [
+            {"h": "5日", "win": "49.7%", "med": "+0.05%", "crash": "6.4%"},
+            {"h": "20日", "win": "53.8%", "med": "+0.69%"},
+            {"h": "60日", "win": "60.6%", "med": "+4.01%", "p75": "+18.0%"},
+        ],
+    },
+    "BOARD_BREADTH_REV": {
+        "group": "BOARD_BREADTH_REV",
+        "label": "★ 板块广度冰点反转",
+        "tone": "trend",
+        "summary": "20日49.3%(-0.1%) · 60日53.9%(+1.3%,P75 +11.6%)",
+        "horizons": [
+            {"h": "5日", "win": "48.2%", "med": "-0.10%", "crash": "8.0%"},
+            {"h": "20日", "win": "49.3%", "med": "-0.11%"},
+            {"h": "60日", "win": "53.9%", "med": "+1.25%", "p75": "+11.6%"},
+        ],
+    },
+    "BOARD_PR_RANGE": {
+        "group": "BOARD_PRIME_RIGHT",
+        "label": "★ 优选右侧·震荡强资",
+        "tone": "right",
+        "summary": "5日53.9%(+0.3%,雷3.3%) · 10日57.8%(+0.7%) · 20日61.0%(+1.8%)",
+        "horizons": [
+            {"h": "5日", "win": "53.9%", "med": "+0.26%", "crash": "3.3%"},
+            {"h": "10日", "win": "57.8%", "med": "+0.74%"},
+            {"h": "20日", "win": "61.0%", "med": "+1.75%"},
+            {"h": "60日", "win": "54.9%", "med": "+1.22%"},
+        ],
+    },
+    "BOARD_PR_LOWPB": {
+        "group": "BOARD_PRIME_RIGHT",
+        "label": "★ 优选右侧·低估强资",
+        "tone": "right",
+        "summary": "5日57.4%(+0.6%,雷3.2%) · 10日56.8%(+0.8%) · 20日55.0%(+0.8%)",
+        "horizons": [
+            {"h": "5日", "win": "57.4%", "med": "+0.55%", "crash": "3.2%"},
+            {"h": "10日", "win": "56.8%", "med": "+0.81%"},
+            {"h": "20日", "win": "55.0%", "med": "+0.84%"},
+        ],
+    },
+    "BOARD_PR_FLOW": {
+        "group": "BOARD_PRIME_RIGHT",
+        "label": "★ 优选右侧·强资非高位",
+        "tone": "right",
+        "summary": "5日52.6%(雷4.2%) · 10日54.6% · 20日52.2%",
+        "horizons": [
+            {"h": "5日", "win": "52.6%", "med": "+0.18%", "crash": "4.2%"},
+            {"h": "10日", "win": "54.6%", "med": "+0.45%"},
+            {"h": "20日", "win": "52.2%", "med": "+0.40%"},
+        ],
+    },
+    # ---- 产业链策略 ----
+    "CHAIN_TRANS_MA20": {
+        "group": "CHAIN_TRANSMISSION",
+        "label": "★ 产业链上游传导补涨·站上MA20",
+        "tone": "right",
+        "summary": "20日胜率61.7%(+2.3%) · 60日54.4%(+2.0%,P75 +16.8%)",
+        "horizons": [
+            {"h": "20日", "win": "61.7%", "med": "+2.31%"},
+            {"h": "60日", "win": "54.4%", "med": "+2.01%", "p75": "+16.8%"},
+        ],
+    },
+    "CHAIN_TRANS_VAL": {
+        "group": "CHAIN_TRANSMISSION",
+        "label": "★ 产业链上游传导补涨·低估滞涨",
+        "tone": "trend",
+        "summary": "20日胜率60.7%(+2.3%) · 60日52.9%(+1.5%,P75 +14.0%)",
+        "horizons": [
+            {"h": "20日", "win": "60.7%", "med": "+2.33%"},
+            {"h": "60日", "win": "52.9%", "med": "+1.48%", "p75": "+14.0%"},
+        ],
+    },
+}
+
+
+def _make_signal(code: str, reason: str) -> dict[str, Any]:
+    spec = STRATEGY_STATS[code]
+    return {
+        "code": code,
+        "group": spec["group"],
+        "label": spec["label"],
+        "tone": spec["tone"],
+        "reason": reason,
+        "summary": spec["summary"],
+        "horizons": spec["horizons"],
+    }
+
+
+def _mkt_ret5_asof(anchor: str) -> float | None:
+    if not views.table_exists("v_index_daily"):
+        return None
+    df = views.query(
+        "SELECT trade_date, close FROM v_index_daily "
+        "WHERE ts_code = '000985.CSI' AND trade_date <= ? ORDER BY trade_date DESC LIMIT 6",
+        [anchor],
+    )
+    if len(df) < 6:
+        return None
+    df = df.sort_values("trade_date")
+    c0, c1 = float(df["close"].iloc[0]), float(df["close"].iloc[-1])
+    return (c1 / c0 - 1.0) if c0 > 0 else None
+
+
+def _parse_latest_fin(fin_json_raw: Any) -> tuple[float | None, float | None, float | None, float | None, str, float | None]:
+    """从 p8_company_profile.fin_json 解析最新一期 (rev_yoy, np_yoy, roe, debt_ratio, ann_date, rev_accel)。"""
+    if not fin_json_raw:
+        return None, None, None, None, "", None
+    try:
+        rows = json.loads(fin_json_raw) if isinstance(fin_json_raw, str) else fin_json_raw
+    except Exception:  # noqa: BLE001
+        return None, None, None, None, "", None
+    if not isinstance(rows, list) or not rows:
+        return None, None, None, None, "", None
+    r0 = rows[0] or {}
+    rev0 = r0.get("rev_yoy")
+    np0 = r0.get("np_yoy")
+    roe0 = r0.get("roe")
+    debt0 = r0.get("debt_ratio")
+    ann0 = str(r0.get("ann_date") or "")
+    rev_acc = None
+    if len(rows) >= 2 and rev0 is not None and (rows[1] or {}).get("rev_yoy") is not None:
+        rev_acc = float(rev0) - float(rows[1]["rev_yoy"])
+    return (
+        None if rev0 is None else float(rev0),
+        None if np0 is None else float(np0),
+        None if roe0 is None else float(roe0),
+        None if debt0 is None else float(debt0),
+        ann0,
+        rev_acc,
+    )
+
+
+def evaluate_stock_strategies(
+    anchor: str,
+    is_replay: bool,
+    market_regime: dict[str, Any] | None,
+    *,
+    ts_codes: list[str] | None = None,
+    strategy_filter: str | None = None,
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, Any]]]:
+    """评估全市场或指定个股在 anchor 日命中的所有实证策略信号与技术遥测。
+
+    返回 ``(signals_by_code, telemetry_by_code)``。
+    """
+    emp_tbl = "v_empirical_stock_hist" if is_replay else "v_empirical_stock"
+    b_tbl = "v_empirical_board_hist" if is_replay else "v_empirical_board"
+    if not (views.table_exists(emp_tbl) and views.table_exists("v_company_trend")):
+        return {}, {}
+
+    try:
+        t_dt = date.fromisoformat(str(anchor)[:10])
+        start_cut = (t_dt - timedelta(days=145)).isoformat()
+    except Exception:  # noqa: BLE001
+        return {}, {}
+
+    date_clause = "trade_date = ?" if is_replay else f"trade_date = (SELECT max(trade_date) FROM {emp_tbl})"
+    b_date_clause = "trade_date = ?" if is_replay else f"trade_date = (SELECT max(trade_date) FROM {b_tbl})"
+
+    e_where = [date_clause]
+    params: list[Any] = [anchor] if is_replay else []
+    if ts_codes:
+        ph = ",".join("?" for _ in ts_codes)
+        e_where.append(f"ts_code IN ({ph})")
+        params.extend(ts_codes)
+    elif strategy_filter == "GOLDEN_CAP_PRO":
+        e_where.append("rhythm_code = 'GOLDEN_CAPITULATION'")
+    elif strategy_filter in ("PRIME_RIGHT", "PRIME_RIGHT_PRO"):
+        e_where.append("rhythm_code = 'RIGHT_SWEET' AND risk_gate IN ('PASS', 'CAUTION')")
+
+    params.extend([start_cut, anchor])
+    has_sr = views.table_exists("v_stock_rank") and views.table_exists(b_tbl)
+    has_prof = views.table_exists("v_company_profile")
+    if has_sr and is_replay:
+        params.append(anchor)
+
+    # 动态检测 v_company_profile 是否有扩展列（向后兼容未重跑前的旧快照）
+    prof_extra_cols = ""
+    if has_prof:
+        pcols = set(views.query("SELECT * FROM v_company_profile LIMIT 0").columns)
+        sel_p = ["ts_code", "pb_pct_3y", "pe_ttm", "dv_ttm", "fin_json"]
+        for c in ("latest_ann_date", "rev_accel", "mf5", "mf20", "elg5"):
+            sel_p.append(c if c in pcols else f"NULL AS {c}")
+        prof_cte = (
+            f", prof AS (SELECT {', '.join(sel_p)} FROM v_company_profile "
+            f"WHERE trade_date = (SELECT max(trade_date) FROM v_company_profile))"
+        )
+        prof_join = "LEFT JOIN prof USING (ts_code)"
+        prof_extra_cols = ", prof.pb_pct_3y, prof.pe_ttm AS prof_pe, prof.dv_ttm, prof.fin_json, prof.latest_ann_date, prof.rev_accel, prof.mf5, prof.mf20, prof.elg5"
+    else:
+        prof_cte = ""
+        prof_join = ""
+        prof_extra_cols = ", NULL AS pb_pct_3y, NULL AS prof_pe, NULL AS dv_ttm, NULL AS fin_json, NULL AS latest_ann_date, NULL AS rev_accel, NULL AS mf5, NULL AS mf20, NULL AS elg5"
+
+    if has_sr:
+        st_cte = (
+            f", st AS (SELECT ts_code, any_value(name) AS name, any_value(board_id) AS board_id, "
+            f"max(circ_mv) AS circ_mv, max(amt20) AS amt20, max(coalesce(risk_tags, '')) AS risk_tags, "
+            f"max(roe_yearly) AS sr_roe, max(np_yoy) AS sr_np_yoy, max(pe_ttm) AS sr_pe, max(dv_ratio) AS sr_dv "
+            f"FROM v_stock_rank WHERE trade_date = (SELECT max(trade_date) FROM v_stock_rank) AND board_id LIKE 'sw:%' GROUP BY 1), "
+            f"b AS (SELECT board_id, rhythm_code AS board_rhythm FROM {b_tbl} WHERE {b_date_clause})"
+        )
+        st_join = "LEFT JOIN st USING (ts_code) LEFT JOIN b ON st.board_id = b.board_id"
+        st_cols = ", st.name, st.circ_mv, st.amt20, st.risk_tags, st.sr_roe, st.sr_np_yoy, st.sr_pe, st.sr_dv, b.board_rhythm"
+    else:
+        st_cte = ""
+        st_join = ""
+        st_cols = ", NULL AS name, NULL AS circ_mv, NULL AS amt20, '' AS risk_tags, NULL AS sr_roe, NULL AS sr_np_yoy, NULL AS sr_pe, NULL AS sr_dv, NULL AS board_rhythm"
+
+    sql = f"""
+    WITH e AS (
+        SELECT ts_code, valuation_odds, fundamental_accel, trend_structure, composite_score, quintile, risk_gate, rhythm_code
+        FROM {emp_tbl}
+        WHERE {' AND '.join(e_where)}
+    ),
+    tr_win AS (
+        SELECT t.ts_code, t.trade_date, t.close_fwd, t.ma20, t.ma60, t.amount,
+               AVG(t.amount) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS amt20_avg,
+               LAG(t.close_fwd, 5) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date) AS close_5,
+               LAG(t.close_fwd, 20) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date) AS close_20,
+               LAG(t.close_fwd, 60) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date) AS close_60,
+               LAG(t.ma60, 10) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date) AS ma60_10
+        FROM v_company_trend t
+        JOIN e USING (ts_code)
+        WHERE t.trade_date >= ? AND t.trade_date <= ?
+    ),
+    tr_day AS (
+        SELECT ts_code, close_fwd, ma20, ma60, amount, amt20_avg, close_5, close_20, close_60, ma60_10
+        FROM tr_win
+        WHERE trade_date = (SELECT max(trade_date) FROM tr_win)
+    )
+    {st_cte}
+    {prof_cte}
+    SELECT e.ts_code, e.valuation_odds, e.fundamental_accel, e.trend_structure, e.composite_score,
+           e.quintile, e.risk_gate, e.rhythm_code,
+           tr.close_fwd, tr.ma20, tr.ma60, tr.amount, tr.amt20_avg, tr.close_5, tr.close_20, tr.close_60, tr.ma60_10
+           {st_cols}
+           {prof_extra_cols}
+    FROM e
+    JOIN tr_day tr USING (ts_code)
+    {st_join}
+    {prof_join}
+    """
+
+    df = views.query(sql, params)
+    if df.empty:
+        return {}, {}
+
+    pb_mkt = (market_regime or {}).get("pb_pct750")
+    low_pb_mkt = pb_mkt is not None and float(pb_mkt) <= 0.35
+    mkt_ret5 = _mkt_ret5_asof(anchor)
+
+    signals_map: dict[str, list[dict[str, Any]]] = {}
+    telemetry_map: dict[str, dict[str, Any]] = {}
+
+    for r in views.records(df):
+        code = str(r["ts_code"])
+        c = r.get("close_fwd")
+        if c is None or float(c) <= 0:
+            continue
+        cf = float(c)
+        m20 = float(r["ma20"]) if r.get("ma20") is not None and float(r["ma20"]) > 0 else None
+        m60 = float(r["ma60"]) if r.get("ma60") is not None and float(r["ma60"]) > 0 else None
+        m60_10 = float(r["ma60_10"]) if r.get("ma60_10") is not None and float(r["ma60_10"]) > 0 else None
+        amt = float(r["amount"]) if r.get("amount") is not None else None
+        a20 = float(r["amt20_avg"]) if r.get("amt20_avg") is not None and float(r["amt20_avg"]) > 0 else None
+        c5 = float(r["close_5"]) if r.get("close_5") is not None and float(r["close_5"]) > 0 else None
+        c20 = float(r["close_20"]) if r.get("close_20") is not None and float(r["close_20"]) > 0 else None
+        c60 = float(r["close_60"]) if r.get("close_60") is not None and float(r["close_60"]) > 0 else None
+
+        bias20 = (cf / m20 - 1.0) if m20 else None
+        bias60 = (cf / m60 - 1.0) if m60 else None
+        vol_ratio = (amt / a20) if (amt is not None and a20) else None
+        ret5 = (cf / c5 - 1.0) if c5 else None
+        ret20 = (cf / c20 - 1.0) if c20 else None
+        ret60 = (cf / c60 - 1.0) if c60 else None
+        ma60_up = bool(m60 is not None and m60_10 is not None and m60 > m60_10)
+        ma_bull = bool(m20 is not None and m60 is not None and m20 > m60 and ma60_up)
+
+        rc = str(r.get("rhythm_code") or "")
+        gate = str(r.get("risk_gate") or "")
+        q = int(r.get("quintile") or 0)
+        vo = float(r.get("valuation_odds") or 0.0)
+        ts = float(r.get("trend_structure") or 0.0)
+        brc = str(r.get("board_rhythm") or "")
+
+        # 财报与股息/资金字段（仅实盘使用 profile；回放模式保持纯 PIT）
+        rev_yoy = np_yoy = roe = debt_ratio = rev_acc = dv = pe = pb_pct = mf5 = mf20 = elg5 = None
+        ann_date = ""
+        days_since_ann: int | None = None
+        if not is_replay:
+            rev_yoy, np_yoy, roe, debt_ratio, ann_from_json, rev_acc_json = _parse_latest_fin(r.get("fin_json"))
+            if roe is None and r.get("sr_roe") is not None:
+                roe = float(r["sr_roe"])
+            if np_yoy is None and r.get("sr_np_yoy") is not None:
+                np_yoy = float(r["sr_np_yoy"])
+            rev_acc = float(r["rev_accel"]) if r.get("rev_accel") is not None else rev_acc_json
+            ann_date = str(r.get("latest_ann_date") or ann_from_json or "")
+            if ann_date and len(ann_date) >= 10:
+                try:
+                    days_since_ann = (t_dt - date.fromisoformat(ann_date[:10])).days
+                except Exception:  # noqa: BLE001
+                    days_since_ann = None
+            dv_raw = r.get("dv_ttm") if r.get("dv_ttm") is not None else r.get("sr_dv")
+            dv = float(dv_raw) if dv_raw is not None else None
+            pe_raw = r.get("prof_pe") if r.get("prof_pe") is not None else r.get("sr_pe")
+            pe = float(pe_raw) if pe_raw is not None else None
+            pb_pct = float(r["pb_pct_3y"]) if r.get("pb_pct_3y") is not None else None
+            mf5 = float(r["mf5"]) if r.get("mf5") is not None else None
+            mf20 = float(r["mf20"]) if r.get("mf20") is not None else None
+            elg5 = float(r["elg5"]) if r.get("elg5") is not None else None
+
+        telemetry_map[code] = {
+            "close": round(cf, 2),
+            "ma20": round(m20, 2) if m20 else None,
+            "ma60": round(m60, 2) if m60 else None,
+            "bias20": round(bias20, 4) if bias20 is not None else None,
+            "bias60": round(bias60, 4) if bias60 is not None else None,
+            "vol_ratio": round(vol_ratio, 2) if vol_ratio is not None else None,
+            "ma60_up": ma60_up,
+            "dv_ttm": round(dv, 2) if dv is not None else None,
+            "roe": round(roe, 1) if roe is not None else None,
+            "mf5": mf5,
+            "elg5": elg5,
+            "name": str(r.get("name") or code),
+            "circ_mv": r.get("circ_mv"),
+            "amt20": r.get("amt20"),
+            "risk_tags": str(r.get("risk_tags") or ""),
+            "score": round(float(r.get("composite_score") or 0.0), 1),
+            "quintile": q,
+        }
+
+        sigs: list[dict[str, Any]] = []
+
+        # 1) 黄金冰点 Pro
+        if rc == "GOLDEN_CAPITULATION":
+            if (not is_replay) and dv is not None and dv >= 2.5 and elg5 is not None and elg5 > 0:
+                sigs.append(_make_signal(
+                    "GC_PRO_DIV_ELG",
+                    f"黄金冰点 + 股息率 {dv:.2f}% ≥ 2.5% + 近5日超大单净流入 +{elg5:.0f}万，安全垫与机构托底共振",
+                ))
+            elif low_pb_mkt and ((roe is not None and roe >= 8.0) or (is_replay and float(r.get("fundamental_accel") or 0) >= 60)):
+                roe_txt = f"ROE {roe:.1f}% ≥ 8%" if roe is not None else "基本面分位 ≥ 60"
+                sigs.append(_make_signal(
+                    "GC_PRO_LOWPB_ROE",
+                    f"黄金冰点 + 全A PB分位 {float(pb_mkt)*100:.1f}% ≤ 35% + {roe_txt}，大周期低估质优共振",
+                ))
+            elif (not is_replay) and dv is not None and dv >= 2.5:
+                sigs.append(_make_signal(
+                    "GC_PRO_DIV",
+                    f"黄金冰点 + 股息率 {dv:.2f}% ≥ 2.5%，现金分红构筑下跌硬底，5日踩雷率腰斩至 9.6%",
+                ))
+
+        # 2) 优选右侧 & 优选右侧 Pro
+        if rc == "RIGHT_SWEET" and gate in ("PASS", "CAUTION"):
+            pullback_shrink = (
+                bias20 is not None and 0.0 <= bias20 <= 0.03
+                and vol_ratio is not None and vol_ratio <= 0.85
+            )
+            if pullback_shrink and vo >= 70.0 and ts >= 70.0:
+                base_r = f"收盘 {cf:.2f} 紧贴 MA20({m20:.2f}) +{bias20*100:.1f}%（0~3%），量比 {vol_ratio:.2f} ≤ 0.85 缩量，估值分位 {vo:.0f} / 结构分位 {ts:.0f}"
+                if ma_bull:
+                    sigs.append(_make_signal("PR_PRO_MA60_UP", f"{base_r}，且 MA20({m20:.2f}) > MA60({m60:.2f})、MA60 向上多头排列"))
+                elif (not is_replay) and np_yoy is not None and np_yoy >= 15.0 and rev_acc is not None and rev_acc > 0:
+                    sigs.append(_make_signal("PR_PRO_ACCEL", f"{base_r}，且扣非同比 +{np_yoy:.1f}%、营收加速 +{rev_acc:.1f}pp"))
+                elif (not is_replay) and dv is not None and dv >= 2.5:
+                    sigs.append(_make_signal("PR_PRO_DIV", f"{base_r}，且股息率 {dv:.2f}% ≥ 2.5% 提供中长线复利安全垫"))
+                elif (not is_replay) and mf20 is not None and mf20 > 0 and mf5 is not None and mf5 > 0:
+                    sigs.append(_make_signal("PR_PRO_MF20", f"{base_r}，且近5日/20日主力资金持续净流入"))
+                else:
+                    sigs.append(_make_signal("PR_S5", base_r))
+            elif pullback_shrink and brc in ("LEFT_TRIAL", "CAPITULATION", "GOLDEN_CAPITULATION", "BEAR_WEAK"):
+                sigs.append(_make_signal(
+                    "PR_LEAD",
+                    f"收盘距 MA20 +{bias20*100:.1f}%、量比 {vol_ratio:.2f} 缩量，且所属板块仍处低位（{brc}）率先走强",
+                ))
+            if low_pb_mkt and q >= 4 and gate == "PASS" and bias60 is not None and 0.0 <= bias60 <= 0.06:
+                sigs.append(_make_signal(
+                    "PR_MA60",
+                    f"收盘 {cf:.2f} 紧贴 MA60({m60:.2f}) +{bias60*100:.1f}%（0~6% 回踩支撑），全A PB分位 {float(pb_mkt)*100:.1f}% ≤ 35%，综合 Q{q} 且风控 PASS",
+                ))
+            elif not sigs and pullback_shrink and gate == "PASS" and (ret60 is None or ret60 < 0.20):
+                r60_txt = f"{ret60*100:+.1f}%" if ret60 is not None else "—"
+                sigs.append(_make_signal(
+                    "PR_PULLBACK",
+                    f"收盘距 MA20 +{bias20*100:.1f}%、量比 {vol_ratio:.2f} 缩量，60日涨幅 {r60_txt} < 20% 非高位且风控 PASS",
+                ))
+
+        # 3) 高股息深度低估买阴（红利全天候压舱石）
+        if (
+            not is_replay
+            and dv is not None and dv >= 4.0
+            and pe is not None and 1.0 <= pe <= 18.0
+            and roe is not None and roe >= 8.0
+            and (debt_ratio is None or debt_ratio < 75.0)
+            and pb_pct is not None and pb_pct <= 0.30
+            and ret20 is not None and ret20 <= -0.03
+            and (mf5 is None or mf5 > 0)
+        ):
+            mf_txt = f"近5日主力净流入 +{mf5:.0f}万" if mf5 is not None else "筹码稳定"
+            sigs.append(_make_signal(
+                "DIVIDEND_DIP",
+                f"股息率 {dv:.2f}% ≥ 4%、PE {pe:.1f}、ROE {roe:.1f}%、PB 3年分位 {pb_pct*100:.0f}% ≤ 30%，近20日阴跌 {ret20*100:+.1f}% 且{mf_txt}",
+            ))
+
+        # 4) 强趋势大盘急跌倒车接人
+        if (
+            mkt_ret5 is not None and mkt_ret5 <= -0.035
+            and bias60 is not None and bias60 > 0 and ma60_up
+            and ret5 is not None and -0.10 <= ret5 <= -0.03
+            and ((roe is not None and roe >= 10.0 and pe is not None and pe > 0) or (is_replay and float(r.get("fundamental_accel") or 0) >= 65))
+        ):
+            if (not is_replay) and mf5 is not None and mf5 > 0 and pb_pct is not None and pb_pct <= 0.60:
+                sigs.append(_make_signal(
+                    "PANIC_PULLBACK_PRO",
+                    f"全A(000985)近5日急跌 {mkt_ret5*100:+.1f}% ≤ -3.5%，该股稳站向上 MA60({m60:.2f}) 之上、ROE {roe:.1f}%，错杀 {ret5*100:+.1f}% 但近5日主力逆势净流入",
+                ))
+            else:
+                roe_txt = f"ROE {roe:.1f}%" if roe is not None else "基本面强"
+                sigs.append(_make_signal(
+                    "PANIC_PULLBACK",
+                    f"全A(000985)近5日急跌 {mkt_ret5*100:+.1f}% ≤ -3.5%，该股稳站向上 MA60({m60:.2f}) 之上（{roe_txt}），随大盘错杀回撤 {ret5*100:+.1f}%",
+                ))
+
+        # 5) PEAD 财报双加速波段（财报发布后 1~15 天内窗口）
+        if (
+            not is_replay
+            and days_since_ann is not None and 0 <= days_since_ann <= 15
+            and np_yoy is not None and np_yoy >= 30.0
+            and rev_yoy is not None and rev_yoy >= 15.0
+            and rev_acc is not None and rev_acc >= 5.0
+            and roe is not None and roe >= 10.0
+            and pe is not None and pe > 0
+            and ret20 is not None and ret20 < 0.12
+            and pb_pct is not None and pb_pct <= 0.60
+        ):
+            pead_base = f"财报({ann_date})落地 {days_since_ann} 日内，扣非 +{np_yoy:.1f}% / 营收 +{rev_yoy:.1f}%（加速 +{rev_acc:.1f}pp），ROE {roe:.1f}%，PB分位 {pb_pct*100:.0f}%"
+            if bias20 is not None and -0.02 <= bias20 <= 0.04 and vol_ratio is not None and vol_ratio <= 0.90:
+                sigs.append(_make_signal("PEAD_ACCEL_PULLBACK", f"{pead_base}，且缩量回踩 MA20({bias20*100:+.1f}%，量比 {vol_ratio:.2f})"))
+            else:
+                sigs.append(_make_signal("PEAD_ACCEL", f"{pead_base}，近20日涨幅仅 {ret20*100:+.1f}% 未过热"))
+
+        if strategy_filter:
+            if strategy_filter == "PRIME_RIGHT":
+                sigs = [s for s in sigs if s["group"] in ("PRIME_RIGHT", "PRIME_RIGHT_PRO")]
+            else:
+                sigs = [s for s in sigs if s["group"] == strategy_filter]
+
+        if sigs:
+            signals_map[code] = sigs
+
+    return signals_map, telemetry_map
+
+
+def evaluate_board_strategies(
+    anchor: str,
+    is_replay: bool,
+    market_regime: dict[str, Any] | None,
+    *,
+    board_ids: list[str] | None = None,
+) -> dict[str, list[dict[str, Any]]]:
+    """评估板块 / ETF 在 anchor 日命中的实证波段与高胜率策略。"""
+    emp_tbl = "v_empirical_board_hist" if is_replay else "v_empirical_board"
+    if not views.table_exists(emp_tbl):
+        return {}
+
+    date_clause = "trade_date = ?" if is_replay else f"trade_date = (SELECT max(trade_date) FROM {emp_tbl})"
+    where = [date_clause]
+    params: list[Any] = [anchor] if is_replay else []
+    if board_ids:
+        ph = ",".join("?" for _ in board_ids)
+        where.append(f"board_id IN ({ph})")
+        params.extend(board_ids)
+
+    edf = views.query(
+        f"SELECT board_id, valuation_odds, flow_resonance, composite_score, quintile, risk_gate, rhythm_code "
+        f"FROM {emp_tbl} WHERE {' AND '.join(where)}",
+        params,
+    )
+    if edf.empty:
+        return {}
+
+    erows = views.records(edf)
+    bids = [str(x["board_id"]) for x in erows]
+    bph = ",".join("?" for _ in bids)
+
+    # 20日广度最小值 + 当日广度（用于「板块广度冰点反转」）
+    br_map: dict[str, dict[str, Any]] = {}
+    if views.table_exists("v_board_breadth"):
+        try:
+            start_b = (date.fromisoformat(str(anchor)[:10]) - timedelta(days=45)).isoformat()
+            bdf = views.query(
+                f"""
+                WITH bw AS (
+                    SELECT board_id, trade_date, above_ma20_ratio,
+                           MIN(above_ma20_ratio) OVER (PARTITION BY board_id ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS min20_abv
+                    FROM v_board_breadth
+                    WHERE board_id IN ({bph}) AND trade_date >= ? AND trade_date <= ?
+                )
+                SELECT board_id, above_ma20_ratio, min20_abv
+                FROM bw WHERE trade_date = (SELECT max(trade_date) FROM bw)
+                """,
+                [*bids, start_b, anchor],
+            )
+            br_map = {str(x["board_id"]): x for x in views.records(bdf)}
+        except Exception:  # noqa: BLE001
+            pass
+
+    # 趋势 ret5 / ret60
+    tr_map: dict[str, dict[str, Any]] = {}
+    if views.table_exists("v_board_trend"):
+        try:
+            start_t = (date.fromisoformat(str(anchor)[:10]) - timedelta(days=20)).isoformat()
+            tdf = views.query(
+                f"""
+                WITH tw AS (
+                    SELECT board_id, trade_date, close, ret60,
+                           LAG(close, 5) OVER (PARTITION BY board_id ORDER BY trade_date) AS c5
+                    FROM v_board_trend
+                    WHERE board_id IN ({bph}) AND trade_date >= ? AND trade_date <= ?
+                )
+                SELECT board_id, close, ret60, c5 FROM tw WHERE trade_date = (SELECT max(trade_date) FROM tw)
+                """,
+                [*bids, start_t, anchor],
+            )
+            tr_map = {str(x["board_id"]): x for x in views.records(tdf)}
+        except Exception:  # noqa: BLE001
+            pass
+
+    mr = market_regime or {}
+    mkt = str(mr.get("mkt_regime_code") or "")
+    pb_mkt = mr.get("pb_pct750")
+    low_pb_mkt = pb_mkt is not None and float(pb_mkt) <= 0.35
+
+    out: dict[str, list[dict[str, Any]]] = {}
+    for er in erows:
+        bid = str(er["board_id"])
+        rc = str(er.get("rhythm_code") or "")
+        vo = float(er.get("valuation_odds") or 0.0)
+        flow = float(er.get("flow_resonance") or 0.0)
+        q = int(er.get("quintile") or 0)
+        gate = str(er.get("risk_gate") or "")
+        tr = tr_map.get(bid) or {}
+        br = br_map.get(bid) or {}
+
+        ret60 = float(tr["ret60"]) if tr.get("ret60") is not None else None
+        c_now = float(tr["close"]) if tr.get("close") is not None else None
+        c5 = float(tr["c5"]) if tr.get("c5") is not None and float(tr["c5"]) > 0 else None
+        ret5 = (c_now / c5 - 1.0) if (c_now is not None and c5) else None
+        abv = float(br["above_ma20_ratio"]) if br.get("above_ma20_ratio") is not None else None
+        min20_abv = float(br["min20_abv"]) if br.get("min20_abv") is not None else None
+
+        sigs: list[dict[str, Any]] = []
+        # 1) 板块黄金冰点 Pro
+        if rc == "GOLDEN_CAPITULATION" and low_pb_mkt:
+            sigs.append(_make_signal(
+                "BOARD_GC_PRO",
+                f"板块黄金冰点 + 全A PB分位 {float(pb_mkt)*100:.1f}% ≤ 35%，7.5年实证 20日胜率 88.4%（中位 +12.7%）",
+            ))
+
+        # 2) 板块广度冰点反转
+        if (
+            min20_abv is not None and min20_abv <= 0.18
+            and abv is not None and 0.35 <= abv <= 0.65
+            and vo >= 65.0
+            and (ret5 is None or ret5 < 0.06)
+            and rc != "SHORT_OVERHEAT"
+        ):
+            base_r = f"近20日内站上MA20广度曾跌破 {min20_abv*100:.1f}%（≤18%），现回升至 {abv*100:.1f}%（35%~65%拐头确认），估值赔率 {vo:.0f} ≥ 65"
+            if low_pb_mkt:
+                sigs.append(_make_signal("BOARD_BREADTH_REV_LOWPB", f"{base_r}，叠加全A PB {float(pb_mkt)*100:.1f}% ≤ 35% 低估窗口"))
+            else:
+                sigs.append(_make_signal("BOARD_BREADTH_REV", base_r))
+
+        # 3) 板块优选右侧
+        if rc == "RIGHT_SWEET":
+            if mkt == "RANGE" and flow >= 65.0 and gate == "PASS":
+                sigs.append(_make_signal("BOARD_PR_RANGE", f"震荡甜蜜期 + 资金共振 {flow:.0f} ≥ 65 + 风控 PASS"))
+            elif low_pb_mkt and flow >= 65.0 and q >= 4:
+                sigs.append(_make_signal("BOARD_PR_LOWPB", f"全A PB分位 {float(pb_mkt)*100:.1f}% ≤ 35% + 资金共振 {flow:.0f} ≥ 65 + 综合 Q{q}"))
+            elif flow >= 70.0 and ret60 is not None and ret60 < 0.20 and gate == "PASS":
+                sigs.append(_make_signal("BOARD_PR_FLOW", f"资金共振 {flow:.0f} ≥ 70 + 近60日涨幅 {ret60*100:+.1f}% < 20% 非高位 + 风控 PASS"))
+
+        if sigs:
+            out[bid] = sigs
+    return out
+
+
+def evaluate_chain_transmission(
+    anchor: str,
+    is_replay: bool,
+) -> dict[tuple[str, str], list[dict[str, Any]]]:
+    """评估 19 条产业链中命中「上游先涨 ≥8% → 中下游滞涨补涨」传导信号的细分环节。"""
+    from ..research.chains import load_chains_config
+
+    emp_tbl = "v_empirical_chain_hist" if is_replay else "v_empirical_chain"
+    if not (views.table_exists("v_chain_trend") and views.table_exists(emp_tbl)):
+        return {}
+
+    date_clause = "trade_date = ?" if is_replay else f"trade_date = (SELECT max(trade_date) FROM {emp_tbl})"
+    tr_clause = "trade_date = ?" if is_replay else "trade_date = (SELECT max(trade_date) FROM v_chain_trend)"
+    params_e = [anchor] if is_replay else []
+    params_t = [anchor] if is_replay else []
+
+    tdf = views.query(
+        f"SELECT chain_id, node_id, close, ma20, ret20 FROM v_chain_trend WHERE {tr_clause}",
+        params_t,
+    )
+    edf = views.query(
+        f"SELECT chain_id, node_id, valuation_odds, risk_gate, rhythm_code FROM {emp_tbl} WHERE {date_clause}",
+        params_e,
+    )
+    if tdf.empty or edf.empty:
+        return {}
+
+    tmap = {(str(x["chain_id"]), str(x["node_id"])): x for x in views.records(tdf)}
+    emap = {(str(x["chain_id"]), str(x["node_id"])): x for x in views.records(edf)}
+
+    cfg = load_chains_config()
+    out: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for ch in cfg.get("chains") or []:
+        cid = str(ch["id"])
+        cname = str(ch["name"])
+        node_names = {str(n["id"]): str(n["name"]) for n in (ch.get("nodes") or [])}
+        for nd in ch.get("nodes") or []:
+            nid = str(nd["id"])
+            ups = nd.get("upstream_ids") or []
+            if not ups:
+                continue
+            cur_t = tmap.get((cid, nid))
+            cur_e = emap.get((cid, nid))
+            if not cur_t or not cur_e:
+                continue
+            if str(cur_e.get("risk_gate") or "") == "VETO":
+                continue
+            cur_r20 = cur_t.get("ret20")
+            cur_c = cur_t.get("close")
+            cur_m20 = cur_t.get("ma20")
+            vo = float(cur_e.get("valuation_odds") or 0.0)
+            if cur_r20 is None or float(cur_r20) >= 0.05:
+                continue
+            for up_id in ups:
+                up_t = tmap.get((cid, str(up_id)))
+                if not up_t:
+                    continue
+                up_r20 = up_t.get("ret20")
+                up_c = up_t.get("close")
+                up_m20 = up_t.get("ma20")
+                if up_r20 is None or up_c is None or up_m20 is None:
+                    continue
+                if float(up_r20) >= 0.08 and float(up_c) > float(up_m20) and float(cur_r20) <= float(up_r20) - 0.06:
+                    gap_pp = (float(up_r20) - float(cur_r20)) * 100.0
+                    up_name = node_names.get(str(up_id), str(up_id))
+                    above_m20 = cur_c is not None and cur_m20 is not None and float(cur_c) > float(cur_m20)
+                    reason = (
+                        f"上游「{up_name}」近20日领涨 {float(up_r20)*100:+.1f}% 且站上MA20；"
+                        f"本环节({cname})仅 {float(cur_r20)*100:+.1f}%（滞涨 {gap_pp:.1f}pp），估值赔率 {vo:.0f}"
+                    )
+                    if above_m20 and vo >= 55.0:
+                        out.setdefault((cid, nid), []).append(_make_signal("CHAIN_TRANS_MA20", f"{reason}，且刚站上 MA20 启动补涨"))
+                        break
+                    elif vo >= 60.0:
+                        out.setdefault((cid, nid), []).append(_make_signal("CHAIN_TRANS_VAL", f"{reason}，具备高低切传导补涨空间"))
+                        break
+    return out
