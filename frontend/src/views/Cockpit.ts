@@ -241,12 +241,13 @@ export default defineComponent({
             </div>
             <span class="tag">{{ data.action_brief.anchor_date }}</span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;font-size:12.5px;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;font-size:12.5px;">
             <div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:4px;">优先关注 · 可执行 ETF 板块</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:4px;">优先关注 · 可执行 ETF 板块（含多周期实证胜率）</div>
               <div v-if="data.action_brief.top_etfs.length" style="display:flex;flex-wrap:wrap;gap:6px;">
                 <button v-for="e in data.action_brief.top_etfs" :key="e.board_id"
                         type="button" class="btn ghost"
+                        :title="e.win_hint"
                         style="padding:4px 8px;font-size:12px;display:inline-flex;align-items:center;gap:5px;"
                         @click="openBoardId(e.board_id)">
                   <strong>{{ e.board_name }}</strong>
@@ -254,10 +255,13 @@ export default defineComponent({
                   <span class="pill ok" style="padding:1px 5px;font-size:11px;">{{ e.rhythm_label }}</span>
                 </button>
               </div>
+              <div v-if="data.action_brief.top_etfs.length" class="muted" style="font-size:11px;margin-top:4px;">
+                {{ data.action_brief.top_etfs[0].board_name }}：{{ data.action_brief.top_etfs[0].win_hint }}
+              </div>
               <span v-else class="muted">当前无高胜率可执行 ETF 候选</span>
             </div>
             <div>
-              <div class="muted" style="font-size:11.5px;margin-bottom:4px;">优质「★黄金冰点」个股（已剔ST/排雷/孤立跌/低流动）</div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:4px;">抄底型 · 「★黄金冰点」个股（剔ST/排雷/孤立跌）</div>
               <div v-if="data.action_brief.top_stocks.length" style="display:flex;flex-wrap:wrap;gap:6px;">
                 <button v-for="s in data.action_brief.top_stocks" :key="s.ts_code"
                         type="button" class="btn ghost"
@@ -269,6 +273,23 @@ export default defineComponent({
                 </button>
               </div>
               <span v-else class="muted">今日无满足流动性与共振条件的黄金冰点个股</span>
+            </div>
+            <div>
+              <div class="muted" style="font-size:11.5px;margin-bottom:4px;">趋势型 · 「★优选右侧」个股（缩量回踩/低位领涨/MA60）</div>
+              <div v-if="data.action_brief.top_prime_right_stocks && data.action_brief.top_prime_right_stocks.length" style="display:flex;flex-wrap:wrap;gap:6px;">
+                <button v-for="p in data.action_brief.top_prime_right_stocks" :key="p.ts_code"
+                        type="button" class="btn ghost"
+                        :title="p.prime_right_horizons"
+                        style="padding:4px 8px;font-size:12px;display:inline-flex;align-items:center;gap:5px;"
+                        @click="openCompany(p.ts_code)">
+                  <strong>{{ p.name }}</strong>
+                  <span class="pill ok" style="padding:1px 5px;font-size:11px;background:rgba(37,99,235,0.12);color:#1d4ed8;">{{ p.prime_right_tag }}</span>
+                </button>
+              </div>
+              <div v-if="data.action_brief.top_prime_right_stocks && data.action_brief.top_prime_right_stocks.length" class="muted" style="font-size:11px;margin-top:4px;">
+                多周期参考：{{ data.action_brief.top_prime_right_stocks[0].prime_right_horizons }}
+              </div>
+              <span v-else class="muted">今日无缩量回踩/中线MA60优选右侧个股</span>
             </div>
             <div>
               <div class="muted" style="font-size:11.5px;margin-bottom:4px;">红牌禁追 / 逢高止盈区（急涨乖离）</div>
@@ -345,6 +366,8 @@ export default defineComponent({
                   <span class="badge-style">{{ STYLE_LABEL[b.style] || b.style }}</span>
                   <span class="badge-lv">{{ b.level }}</span>
                   <span v-if="b.is_prime_left" class="pill ok" style="background:rgba(21,128,61,0.14);color:#15803d;font-weight:700;">★ 优选左侧</span>
+                  <span v-else-if="b.is_prime_right" class="pill ok" :title="b.prime_right_horizons || ''"
+                        style="background:rgba(37,99,235,0.12);color:#1d4ed8;font-weight:700;">{{ b.prime_right_tag || '★ 优选右侧' }}</span>
                   <span v-else-if="b.rhythm_label" class="pill"
                         :class="b.rhythm_code === 'SHORT_OVERHEAT' ? 'warn-cell'
                           : (b.rhythm_code === 'GOLDEN_CAPITULATION' || b.rhythm_code === 'CAPITULATION' || b.rhythm_code === 'LEFT_TRIAL') ? 'ok' : ''">

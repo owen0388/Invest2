@@ -3,7 +3,8 @@ import { computed, defineComponent, onMounted, onUnmounted, ref } from "vue";
 import { api } from "./api";
 import type { MetaStatus } from "./api";
 import StatusBar from "./components/StatusBar";
-import { NAV, useRoute } from "./lib/router";
+import { MORE_NAV, PRIMARY_NAV, useRoute } from "./lib/router";
+import type { RouteName } from "./lib/router";
 import {
   ensureTradeDates,
   isReplayMode,
@@ -51,7 +52,12 @@ export default defineComponent({
     const { route, navigate } = useRoute();
     const status = ref<MetaStatus | null>(null);
     const error = ref("");
+    const moreOpen = ref(false);
     let timer: number | undefined;
+
+    function onDocClick() {
+      if (moreOpen.value) moreOpen.value = false;
+    }
 
     async function refresh() {
       try {
@@ -66,10 +72,34 @@ export default defineComponent({
       refresh();
       void ensureTradeDates();
       timer = window.setInterval(refresh, 60_000);
+      document.addEventListener("click", onDocClick);
     });
     onUnmounted(() => {
       if (timer) window.clearInterval(timer);
+      document.removeEventListener("click", onDocClick);
     });
+
+    const isMoreActive = computed(() => {
+      const n = route.value.name;
+      return MORE_NAV.some((m) => m.name === n) || n === "board";
+    });
+
+    const activeMoreLabel = computed(() => {
+      const n = route.value.name;
+      if (n === "board") return "板块详情";
+      const found = MORE_NAV.find((m) => m.name === n);
+      return found ? found.label : "";
+    });
+
+    function toggleMore(ev: Event) {
+      ev.stopPropagation();
+      moreOpen.value = !moreOpen.value;
+    }
+
+    function goMore(name: RouteName) {
+      moreOpen.value = false;
+      navigate(name);
+    }
 
     const current = computed(() => VIEWS[route.value.name] ?? Cockpit);
     const viewProps = computed(() => {
@@ -88,7 +118,8 @@ export default defineComponent({
     }
 
     return {
-      route, navigate, status, error, current, viewProps, NAV,
+      route, navigate, status, error, current, viewProps, PRIMARY_NAV, MORE_NAV,
+      moreOpen, isMoreActive, activeMoreLabel, toggleMore, goMore,
       replayDate, showFuture, isReplayMode, minReplayDate, maxReplayDate,
       replayPresets, replayKey, onDateInput, setReplayDate, stepReplay, resetReplay,
     };
@@ -105,14 +136,23 @@ export default defineComponent({
           <span class="brand-text">Invest 2.0 <em>研究观察台</em></span>
         </div>
         <nav class="nav">
-          <a v-for="item in NAV" :key="item.name"
+          <a v-for="item in PRIMARY_NAV" :key="item.name"
              :class="{
                active: route.name === item.name
-                 || (item.name === 'boards' && route.name === 'board')
                  || (item.name === 'stocks' && route.name === 'company')
                  || (item.name === 'chains' && (route.name === 'chain' || route.name === 'node'))
              }"
              @click="navigate(item.name)">{{ item.label }}</a>
+          <div class="nav-more">
+            <a :class="{ active: isMoreActive || moreOpen }" @click="toggleMore">
+              更多工具<span v-if="activeMoreLabel" class="muted" style="font-size:11px;margin-left:3px;">· {{ activeMoreLabel }}</span> ▾
+            </a>
+            <div v-if="moreOpen" class="nav-dropdown" @click.stop>
+              <a v-for="item in MORE_NAV" :key="item.name"
+                 :class="{ active: route.name === item.name || (item.name === 'boards' && route.name === 'board') }"
+                 @click="goMore(item.name)">{{ item.label }}</a>
+            </div>
+          </div>
         </nav>
         <div style="display:flex;align-items:center;gap:6px;margin-left:auto;font-size:12px;">
           <span class="muted">历史回放</span>

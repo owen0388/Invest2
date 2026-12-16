@@ -270,6 +270,7 @@ def cockpit(
     recs = views.records(df)
 
     # 驾驶舱首页保持「纯板块」口径：仅对当前筛选结果 recs 附加 7 年实证节奏，并切分出 3 个并列节奏分区
+    mr_cur = _market_regime_map([anchor]).get(anchor) if is_replay else _latest_market_regime()
     rhythm_radar: dict[str, list[dict[str, Any]]] = {
         "capitulation_boards": [],
         "left_trial_boards": [],
@@ -286,6 +287,18 @@ def cockpit(
             q = int(r.get("empirical_quintile") or 0)
             vo = float(r.get("valuation_odds") or 0.0)
             r["is_prime_left"] = bool(rc == "LEFT_TRIAL" and vo >= 70.0 and q >= 4)
+            is_pr, pr_tag, pr_h = replay.classify_board_prime_right(
+                rhythm_code=rc,
+                flow_resonance=r.get("flow_resonance"),
+                risk_gate=r.get("risk_gate"),
+                quintile=q,
+                ret60=r.get("ret60"),
+                market_regime=mr_cur,
+            )
+            r["is_prime_right"] = is_pr
+            if is_pr:
+                r["prime_right_tag"] = pr_tag
+                r["prime_right_horizons"] = pr_h
         rhythm_radar["capitulation_boards"] = sorted(
             [r for r in recs if r.get("rhythm_code") in ("GOLDEN_CAPITULATION", "CAPITULATION")],
             key=lambda x: (0 if x.get("rhythm_code") == "GOLDEN_CAPITULATION" else 1, -(x.get("empirical_score") or 0)),
@@ -300,11 +313,18 @@ def cockpit(
         )
     elif views.table_exists("v_empirical_board"):
         eb = views.records(views.query(
-            "SELECT board_id, valuation_odds, composite_score, quintile, risk_gate, "
+            "SELECT board_id, valuation_odds, flow_resonance, composite_score, quintile, risk_gate, "
             "rhythm_code, rhythm_label, win_rate_60d, p10_tail_60d, empirical_rr_60d "
             "FROM v_empirical_board WHERE trade_date = (SELECT max(trade_date) FROM v_empirical_board)"
         ))
         eb_map = {str(r["board_id"]): r for r in eb}
+        ret60_map: dict[str, Any] = {}
+        if views.table_exists("v_board_trend"):
+            tdf = views.query(
+                "SELECT board_id, ret60 FROM v_board_trend "
+                "WHERE trade_date = (SELECT max(trade_date) FROM v_board_trend)"
+            )
+            ret60_map = {str(x["board_id"]): x.get("ret60") for x in views.records(tdf)}
         for r in recs:
             er = eb_map.get(str(r.get("board_id") or ""))
             if er:
@@ -324,6 +344,18 @@ def cockpit(
                     and ((q_pb is not None and float(q_pb) <= 0.30) or vo >= 70.0)
                     and ((q_mf is not None and float(q_mf) >= 0.60) or q >= 4)
                 )
+                is_pr, pr_tag, pr_h = replay.classify_board_prime_right(
+                    rhythm_code=str(r.get("rhythm_code") or ""),
+                    flow_resonance=er.get("flow_resonance"),
+                    risk_gate=er.get("risk_gate"),
+                    quintile=q,
+                    ret60=ret60_map.get(str(r.get("board_id") or "")),
+                    market_regime=mr_cur,
+                )
+                r["is_prime_right"] = is_pr
+                if is_pr:
+                    r["prime_right_tag"] = pr_tag
+                    r["prime_right_horizons"] = pr_h
         rhythm_radar["capitulation_boards"] = sorted(
             [r for r in recs if r.get("rhythm_code") in ("GOLDEN_CAPITULATION", "CAPITULATION")],
             key=lambda x: (0 if x.get("rhythm_code") == "GOLDEN_CAPITULATION" else 1, -(x.get("empirical_score") or 0)),
@@ -340,7 +372,9 @@ def cockpit(
     groups: list[dict[str, Any]] = []
     for z in ZONE_ORDER:
         rows = [r for r in recs if r["zone_label"] == z]
-        if z in ("右侧机会区", "左侧击球区", "临界观察区"):
+        if z == "右侧机会区":
+            rows.sort(key=lambda r: (0 if r.get("is_prime_right") else 1, -(r.get("opportunity_readiness") or 0)))
+        elif z in ("左侧击球区", "临界观察区"):
             rows.sort(key=lambda r: -(r.get("opportunity_readiness") or 0))
         elif z == "风险预警区":
             rows.sort(key=lambda r: -(r.get("risk_level") or 0))
@@ -352,7 +386,6 @@ def cockpit(
         })
 
     counts = {z: len([r for r in recs if r["zone_label"] == z]) for z in ZONE_ORDER}
-    mr_cur = _market_regime_map([anchor]).get(anchor) if is_replay else _latest_market_regime()
     m_state = replay.market_state_asof(anchor) if is_replay else _market_state()
     action_brief = replay.build_action_brief(anchor, is_replay, mr_cur)
     return _envelope({
@@ -546,7 +579,22 @@ def rankings_stocks(
     if role:
         where.append("role_tags LIKE ?")
         params.append(f"%{role}%")
-    if rhythm:
+    pr_stock_map: dict[str, dict[str, Any]] | None = None
+    if rhythm == "PRIME_RIGHT":
+        pr_stock_map = replay.compute_prime_right_stock_map(eff_date or "", is_replay, cur_mr)
+        if not pr_stock_map:
+            return _envelope({
+                "total": 0, "rows": [], "sort": sort, "order": order,
+                "anchor_date": eff_date, "is_replay": is_replay,
+                "show_future": bool(is_replay and show_future),
+                "market_regime": cur_mr, "role_note": dc.ROLE_NOTE,
+                "note": "当日暂无符合缩量回踩/低位领涨/中线MA60的「★ 优选右侧」标的。",
+            })
+        pr_codes = sorted(pr_stock_map.keys())
+        ph_pr = ",".join("?" for _ in pr_codes)
+        where.append(f"ts_code IN ({ph_pr})")
+        params.extend(pr_codes)
+    elif rhythm:
         if is_replay and eff_date and views.table_exists("v_empirical_stock_hist"):
             where.append(
                 "ts_code IN (SELECT ts_code FROM v_empirical_stock_hist "
@@ -644,14 +692,23 @@ def rankings_stocks(
                     bmap = {str(x["board_id"]): str(x.get("rhythm_code") or "") for x in views.records(bdf)}
 
             panic = float(cur_mr.get("panic_ratio") or 0.5) if cur_mr else 0.5
+            has_right_rows = any(str((emap.get(str(r.get("ts_code") or "")) or {}).get("rhythm_code") or "") == "RIGHT_SWEET" for r in rows)
+            if has_right_rows and pr_stock_map is None:
+                pr_stock_map = replay.compute_prime_right_stock_map(eff_date or "", is_replay, cur_mr)
             for r in rows:
-                er = emap.get(str(r.get("ts_code") or ""))
+                code = str(r.get("ts_code") or "")
+                er = emap.get(code)
                 if er:
                     rc = str(er.get("rhythm_code") or "")
                     r["rhythm_code"] = rc
                     r["rhythm_label"] = er.get("rhythm_label")
                     r["empirical_quintile"] = er.get("quintile")
                     r["empirical_gate"] = er.get("risk_gate")
+                    if rc == "RIGHT_SWEET" and pr_stock_map and code in pr_stock_map:
+                        pr_info = pr_stock_map[code]
+                        r["is_prime_right"] = True
+                        r["prime_right_tag"] = pr_info["prime_right_tag"]
+                        r["prime_right_horizons"] = pr_info["prime_right_horizons"]
                     if rc in ("GOLDEN_CAPITULATION", "CAPITULATION"):
                         brc = bmap.get(str(r.get("board_id") or ""), "")
                         if panic < 0.30 and brc in ("RIGHT_SWEET", "SHORT_OVERHEAT"):

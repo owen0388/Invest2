@@ -19,7 +19,7 @@ import pandas as pd
 
 from ..core.logging import get_logger
 from ..core.timeutil import now_utc_iso
-from ..db.lake import read_dataset, replace_year_partition, upsert_year_partition
+from ..db.lake import layer_dir, read_dataset, replace_year_partition, upsert_year_partition
 from ..providers.cninfo import fetch_batch_announcements
 from ..providers.tushare_client import TushareClient
 from .chains import load_chains_config
@@ -304,14 +304,24 @@ def build_counter_evidence(
     return items
 
 
+def _has_prior_year_trend(anchor_year: int) -> bool:
+    prev_dir = layer_dir("research") / TREND_DATASET / f"year={anchor_year - 1}"
+    return prev_dir.exists() and any(prev_dir.glob("*.parquet"))
+
+
 def build_company_snapshots(
     day: str | None = None,
     *,
     persist: bool = True,
     fetch_mainbz: bool = True,
     fetch_ann: bool = True,
+    full_hist: bool = False,
 ) -> dict[str, Any]:
-    """构建产业链核心公司的深度研究快照、前复权走势与巨潮公告表。"""
+    """构建产业链核心公司的深度研究快照、前复权走势与巨潮公告表。
+
+    日常更新（``full_hist=False``）且上一年走势分区已落盘时，仅加载近 2 年日线计算均线与当年走势，
+    并仅覆写当年分区（1-2 月同时覆写上年年末分区），历史年份（2021~上年）原封不动，避免污染与冗余上传。
+    """
     cfg = load_chains_config()
     pos_map = _chain_positions_map(cfg)
     chain_codes = sorted(pos_map.keys())
@@ -337,17 +347,28 @@ def build_company_snapshots(
         return {"status": "no_codes", "companies": 0}
     code_set = set(codes)
 
-    bwd = read_dataset("stock_daily_bwd", "normalized", start="2021-01-01", end=day, date_col="trade_date")
+    probe_year = int((day or date.today().isoformat())[:4])
+    incremental_trend = (not full_hist) and _has_prior_year_trend(probe_year)
+    px_start = f"{probe_year - 1}-01-01" if incremental_trend else "2021-01-01"
+
+    bwd = read_dataset("stock_daily_bwd", "normalized", start=px_start, end=day, date_col="trade_date")
     if bwd.empty:
         return {"status": "no_stock_daily_bwd"}
     bwd["trade_date"] = bwd["trade_date"].astype(str)
     anchor = day or str(bwd["trade_date"].max())
+    anchor_year = int(anchor[:4])
+    if incremental_trend and not _has_prior_year_trend(anchor_year):
+        incremental_trend = False
+        bwd = read_dataset("stock_daily_bwd", "normalized", start="2021-01-01", end=anchor, date_col="trade_date")
+        bwd["trade_date"] = bwd["trade_date"].astype(str)
+        px_start = "2021-01-01"
+
     bwd = bwd[(bwd["trade_date"] <= anchor) & (bwd["ts_code"].isin(code_set))][
         ["trade_date", "ts_code", "close_bwd"]
     ].copy()
     bwd["close_bwd"] = _num(bwd["close_bwd"])
 
-    daily = read_dataset("stock_daily", "normalized", start="2021-01-01", end=anchor, date_col="trade_date")
+    daily = read_dataset("stock_daily", "normalized", start=px_start, end=anchor, date_col="trade_date")
     daily["trade_date"] = daily["trade_date"].astype(str)
     daily = daily[(daily["trade_date"] <= anchor) & (daily["ts_code"].isin(code_set))][
         ["trade_date", "ts_code", "close", "amount"]
@@ -514,7 +535,9 @@ def build_company_snapshots(
         if not trend_df.empty:
             trend_df["year"] = trend_df["trade_date"].str[:4].astype(int)
             trend_df["fetched_at"] = fetched_at
-            for _y, chunk in trend_df.groupby("year"):
+            min_write_year = (year - 1) if int(anchor[5:7]) <= 2 else year
+            trend_write = trend_df[trend_df["year"] >= min_write_year] if incremental_trend else trend_df
+            for _y, chunk in trend_write.groupby("year"):
                 replace_year_partition(
                     chunk, "research", TREND_DATASET,
                     pk=("trade_date", "ts_code"), source="p10.company",
@@ -536,4 +559,5 @@ def build_company_snapshots(
         "mainbz_covered": int(sum(1 for r in profile_rows if r["mainbz_date"])),
         "announcements": int(len(ann_df)),
         "trend_rows": int(len(trend_df)),
+        "trend_mode": "incremental" if incremental_trend else "full",
     }

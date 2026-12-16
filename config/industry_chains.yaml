@@ -5,8 +5,8 @@
 # 2. 所有 ts_code 均与本地 stock_basic 精确对齐；
 # 3. 增删成分股请更新 added_date，仅跟踪生效后的前瞻表现，不做静态回填假回测。
 
-version: "1.0"
-updated_at: "2026-12-03"
+version: "1.1"
+updated_at: "2026-12-16"
 
 chains:
   - id: pcb
@@ -196,11 +196,22 @@ chains:
           - { code: "300124.SZ", name: "汇川技术", role_note: "工控伺服龙头，延伸人形机器人驱动", added_date: "2026-12-03" }
           - { code: "603662.SH", name: "柯力传感", role_note: "力学传感器龙头，布局六维力传感器", added_date: "2026-12-03" }
           - { code: "002896.SZ", name: "中大力德", role_note: "微型减速电机一体化模组", added_date: "2026-12-03" }
+      - id: dexterous_hand
+        name: 灵巧手与微特电机
+        stage: midstream
+        logic: "灵巧手自由度提升拉动微型丝杠、空心杯/无框力矩电机与微型齿轮箱单机价值量跃升。"
+        upstream_ids: [robot_reducer_screw, robot_motor_sensor]
+        stocks:
+          - { code: "003021.SZ", name: "兆威机电", role_note: "灵巧手微型传动与齿轮箱绝对龙头", added_date: "2026-12-16" }
+          - { code: "300660.SZ", name: "江苏雷利", role_note: "微型空心杯/步进电机与线性执行器", added_date: "2026-12-16" }
+          - { code: "688160.SH", name: "步科股份", role_note: "无框力矩电机与机器人动力模组龙头", added_date: "2026-12-16" }
+          - { code: "688320.SH", name: "禾川科技", role_note: "伺服驱动与人形机器人关节模组布局", added_date: "2026-12-16" }
+          - { code: "002979.SZ", name: "雷赛智能", role_note: "步进/伺服与无框力矩/灵巧手电机", added_date: "2026-12-16" }
       - id: robot_actuator
         name: 执行器总成 (Tier 1)
         stage: downstream
         logic: "直接对接整机厂的线性/旋转执行器总成，确定性最高。"
-        upstream_ids: [robot_reducer_screw, robot_motor_sensor]
+        upstream_ids: [robot_reducer_screw, robot_motor_sensor, dexterous_hand]
         stocks:
           - { code: "002050.SZ", name: "三花智控", role_note: "机电执行器总成核心 Tier 1", added_date: "2026-12-03" }
           - { code: "601689.SH", name: "拓普集团", role_note: "线性/旋转执行器总成核心 Tier 1", added_date: "2026-12-03" }
@@ -581,3 +592,198 @@ chains:
           - { code: "600150.SH", name: "中国船舶", role_note: "全球造船订单绝对龙头", added_date: "2026-12-03" }
           - { code: "601919.SH", name: "中远海控", role_note: "全球集运龙头，在手现金充沛", added_date: "2026-12-03" }
           - { code: "601872.SH", name: "招商轮船", role_note: "油运 VLCC + 干散货龙头", added_date: "2026-12-03" }
+
+  - id: ai_software_xinchuang
+    name: AI 应用、信创软件与数据要素
+    style: growth
+    summary: "大模型推理成本下降推动 AI Agent 商业化落地，政务与央国企信创替换及数据要素入表协同共振。"
+    nodes:
+      - id: xinchuang_erp
+        name: 信创基础软件与 ERP
+        stage: upstream
+        logic: "国产操作系统、数据库、中间件与央国企 ERP 替代，政策采购节奏明确。"
+        upstream_ids: []
+        stocks:
+          - { code: "600588.SH", name: "用友网络", role_note: "企业级 ERP 与云服务国产龙头", added_date: "2026-12-16" }
+          - { code: "600536.SH", name: "中国软件", role_note: "麒麟操作系统与信创基础软件主力", added_date: "2026-12-16" }
+          - { code: "688692.SH", name: "达梦数据", role_note: "国产关系型数据库龙头", added_date: "2026-12-16" }
+          - { code: "301236.SZ", name: "软通动力", role_note: "鸿蒙生态与企业数字化转型核心", added_date: "2026-12-16" }
+          - { code: "688058.SH", name: "宝兰德", role_note: "信创中间件与运维软件核心标的", added_date: "2026-12-16" }
+          - { code: "002368.SZ", name: "太极股份", role_note: "党政央企信创集成与数据库平台", added_date: "2026-12-16" }
+      - id: data_cybersec
+        name: 数据要素与网络安全
+        stage: midstream
+        logic: "公共数据授权运营与企业 AI 安全防护需求提升，低位估值修复弹性大。"
+        upstream_ids: [xinchuang_erp]
+        stocks:
+          - { code: "300454.SZ", name: "深信服", role_note: "网安与超融合云计算龙头，落地安全 GPT", added_date: "2026-12-16" }
+          - { code: "688561.SH", name: "奇安信-U", role_note: "政企网络安全综合龙头", added_date: "2026-12-16" }
+          - { code: "002439.SZ", name: "启明星辰", role_note: "移动控股网安平台与数据安全核心", added_date: "2026-12-16" }
+          - { code: "603000.SH", name: "人民网", role_note: "语料库与内容审核数据要素龙头", added_date: "2026-12-16" }
+          - { code: "300766.SZ", name: "每日互动", role_note: "公共与商业数据要素智能开发", added_date: "2026-12-16" }
+      - id: ai_agent_apps
+        name: AI Agent 与大模型应用
+        stage: downstream
+        logic: "办公、金融、语音与出海多模态 AI 应用率先兑现付费转化与 ARR 增长。"
+        upstream_ids: [xinchuang_erp, data_cybersec]
+        stocks:
+          - { code: "688111.SH", name: "金山办公", role_note: "WPS AI 办公软件订阅制龙头", added_date: "2026-12-16" }
+          - { code: "002230.SZ", name: "科大讯飞", role_note: "星火大模型与教育医疗 AI 龙头", added_date: "2026-12-16" }
+          - { code: "300033.SZ", name: "同花顺", role_note: "金融信息与问财 AI 投顾高弹性龙头", added_date: "2026-12-16" }
+          - { code: "300418.SZ", name: "昆仑万维", role_note: "海外多模态大模型与 AI 短剧/音乐应用", added_date: "2026-12-16" }
+          - { code: "300624.SZ", name: "万兴科技", role_note: "出海视频创意与 AIGC 软件龙头", added_date: "2026-12-16" }
+          - { code: "688095.SH", name: "福昕软件", role_note: "全球 PDF 文档与 AI 阅读办公应用", added_date: "2026-12-16" }
+
+  - id: nuclear_green_power
+    name: 核电、可控核聚变与算电协同
+    style: cyclical
+    summary: "AI 数据中心带来刚性基荷电力缺口，核电核准常态化、可控核聚变资本加速与绿电直连算力共同驱动。"
+    nodes:
+      - id: nuclear_equip
+        name: 核电运营与核电设备
+        stage: upstream
+        logic: "年均 10 台核电机组核准提供确定性长周期订单，运营商兼具红利与装机成长。"
+        upstream_ids: []
+        stocks:
+          - { code: "601985.SH", name: "中国核电", role_note: "国内核电运营与核风光双核龙头", added_date: "2026-12-16" }
+          - { code: "003816.SZ", name: "中国广核", role_note: "在运在建核电装机规模全国第一", added_date: "2026-12-16" }
+          - { code: "600875.SH", name: "东方电气", role_note: "核电/火电/燃机综合发电设备龙头", added_date: "2026-12-16" }
+          - { code: "000922.SZ", name: "佳电股份", role_note: "核电主泵电机与高温气冷堆氦气风机", added_date: "2026-12-16" }
+          - { code: "002438.SZ", name: "江苏神通", role_note: "核级蝶阀球阀市占率领先", added_date: "2026-12-16" }
+          - { code: "300470.SZ", name: "中密控股", role_note: "核电机械密封国产替代核心龙头", added_date: "2026-12-16" }
+      - id: nuclear_fusion
+        name: 可控核聚变与超导电源
+        stage: midstream
+        logic: "海内外核聚变实验堆密集招标，高温超导磁体、真空室与特种电源最先拿单。"
+        upstream_ids: [nuclear_equip]
+        stocks:
+          - { code: "688122.SH", name: "西部超导", role_note: "ITER 与国内核聚变超导线材核心龙头", added_date: "2026-12-16" }
+          - { code: "600105.SH", name: "永鼎股份", role_note: "东部超导高温超导带材弹性标的", added_date: "2026-12-16" }
+          - { code: "000969.SZ", name: "安泰科技", role_note: "核聚变偏滤器与第一壁钨铜核心材料", added_date: "2026-12-16" }
+          - { code: "688776.SH", name: "国光电气", role_note: "核聚变偏滤器、包层与真空泵核心", added_date: "2026-12-16" }
+          - { code: "603011.SH", name: "合锻智能", role_note: "核聚变真空室核心部件制造", added_date: "2026-12-16" }
+      - id: green_power_aidc
+        name: 绿电与算电协同
+        stage: downstream
+        logic: "AI 智算中心能耗激增推动绿电直供、容量电价与稳定火绿电源重估。"
+        upstream_ids: [nuclear_equip]
+        stocks:
+          - { code: "600905.SH", name: "三峡能源", role_note: "风光绿电运营央企龙头", added_date: "2026-12-16" }
+          - { code: "001289.SZ", name: "龙源电力", role_note: "风电装机规模全球领先绿电运营商", added_date: "2026-12-16" }
+          - { code: "600886.SH", name: "国投电力", role_note: "水电与火绿协同高分红电源平台", added_date: "2026-12-16" }
+          - { code: "600011.SH", name: "华能国际", role_note: "火电盈利修复与新能源转型中军", added_date: "2026-12-16" }
+          - { code: "600795.SH", name: "国电电力", role_note: "水火风光综合高现金流发电龙头", added_date: "2026-12-16" }
+          - { code: "300442.SZ", name: "润泽科技", role_note: "超大规模液冷智算园区与算电协同核心", added_date: "2026-12-16" }
+
+  - id: broker_fintech
+    name: 券商与金融科技 (Fintech)
+    style: cyclical
+    summary: "资本市场成交活跃度与风险偏好的核心晴雨表，涵盖头部并购券商与高弹性互联网金融 IT。"
+    nodes:
+      - id: brokers_core
+        name: 头部与高弹性券商
+        stage: upstream
+        logic: "受益市场日均成交额放大、两融余额回升及行业并购重组催化。"
+        upstream_ids: []
+        stocks:
+          - { code: "600030.SH", name: "中信证券", role_note: "综合实力与机构业务绝对券商龙头", added_date: "2026-12-16" }
+          - { code: "300059.SZ", name: "东方财富", role_note: "互联网券商流量与两融高弹性龙头", added_date: "2026-12-16" }
+          - { code: "601688.SH", name: "华泰证券", role_note: "金融科技驱动的零售与投行头部券商", added_date: "2026-12-16" }
+          - { code: "600999.SH", name: "招商证券", role_note: "央企背景稳健财富管理大券商", added_date: "2026-12-16" }
+          - { code: "601211.SH", name: "国泰海通", role_note: "头部并购整合后的航母级券商龙头", added_date: "2026-12-16" }
+          - { code: "601881.SH", name: "中国银河", role_note: "经纪业务与并购预期高弹性中军", added_date: "2026-12-16" }
+          - { code: "601066.SH", name: "中信建投", role_note: "投行与衍生品业务头部券商", added_date: "2026-12-16" }
+      - id: fintech_it
+        name: 互联网金融与金融 IT
+        stage: downstream
+        logic: "牛市行情下交易软件、投顾付费与券商 IT 升级带来极高贝塔弹性。"
+        upstream_ids: [brokers_core]
+        stocks:
+          - { code: "600570.SH", name: "恒生电子", role_note: "证券基金核心交易系统绝对龙头", added_date: "2026-12-16" }
+          - { code: "300803.SZ", name: "指南针", role_note: "炒股软件导流与麦高证券双轮驱动", added_date: "2026-12-16" }
+          - { code: "688318.SH", name: "财富趋势", role_note: "通达信券商行情交易终端龙头", added_date: "2026-12-16" }
+          - { code: "601519.SH", name: "大智慧", role_note: "散户行情软件与金融信息高弹性标的", added_date: "2026-12-16" }
+          - { code: "300085.SZ", name: "银之杰", role_note: "金融信息化与互联网金融弹性品种", added_date: "2026-12-16" }
+          - { code: "603383.SH", name: "顶点软件", role_note: "券商新一代分布式核心交易系统龙头", added_date: "2026-12-16" }
+
+  - id: new_consumption_travel
+    name: 新消费、文旅出行与国货美妆
+    style: growth
+    summary: "悦己经济、情绪消费与体验式旅游逆势扩张，聚焦宠物经济、国货美妆与景区免税三大高景气消费分支。"
+    nodes:
+      - id: travel_dutyfree
+        name: 文旅景区、免税与酒店
+        stage: upstream
+        logic: "假日出行人次新高、免签扩容与冰雪/演艺消费升级带动现金流修复。"
+        upstream_ids: []
+        stocks:
+          - { code: "601888.SH", name: "中国中免", role_note: "海南离岛与口岸免税绝对龙头", added_date: "2026-12-16" }
+          - { code: "300144.SZ", name: "宋城演艺", role_note: "国内旅游演艺轻重资产结合龙头", added_date: "2026-12-16" }
+          - { code: "600754.SH", name: "锦江酒店", role_note: "规模领先的连锁中高端酒店集团", added_date: "2026-12-16" }
+          - { code: "600258.SH", name: "首旅酒店", role_note: "如家系中端连锁酒店与景区运营", added_date: "2026-12-16" }
+          - { code: "600054.SH", name: "黄山旅游", role_note: "自然山岳景区客流与索道现金流标杆", added_date: "2026-12-16" }
+          - { code: "603099.SH", name: "长白山", role_note: "冰雪旅游与东北避暑高弹性标的", added_date: "2026-12-16" }
+          - { code: "000888.SZ", name: "峨眉山Ａ", role_note: "西南核心名山景区与索道演艺", added_date: "2026-12-16" }
+      - id: beauty_aesthetic
+        name: 国货美妆与医美
+        stage: midstream
+        logic: "国货护肤凭借大单品与抖音线上运营持续抢占外资份额，合规医美渗透率提升。"
+        upstream_ids: []
+        stocks:
+          - { code: "603605.SH", name: "珀莱雅", role_note: "国货大众功效护肤绝对龙头", added_date: "2026-12-16" }
+          - { code: "300896.SZ", name: "爱美客", role_note: "合规医美注射再生与玻尿酸龙头", added_date: "2026-12-16" }
+          - { code: "300957.SZ", name: "贝泰妮", role_note: "敏感肌功效护肤薇诺娜龙头", added_date: "2026-12-16" }
+          - { code: "688363.SH", name: "华熙生物", role_note: "透明质酸原料与功能性护肤平台", added_date: "2026-12-16" }
+          - { code: "603983.SH", name: "丸美生物", role_note: "重组胶原蛋白与眼部抗衰国货黑马", added_date: "2026-12-16" }
+          - { code: "603193.SH", name: "润本股份", role_note: "婴童护理与驱蚊细分高成长新消费", added_date: "2026-12-16" }
+      - id: pet_snacks
+        name: 宠物经济与新兴零食消费
+        stage: downstream
+        logic: "养宠渗透率提升叠加国产主粮替代，量贩零食与功能饮料逆周期高增。"
+        upstream_ids: []
+        stocks:
+          - { code: "301498.SZ", name: "乖宝宠物", role_note: "麦富迪自有品牌宠物主粮绝对龙头", added_date: "2026-12-16" }
+          - { code: "002891.SZ", name: "中宠股份", role_note: "全球化产能布局与顽皮自主品牌", added_date: "2026-12-16" }
+          - { code: "300673.SZ", name: "佩蒂股份", role_note: "宠物咬胶出海与自主主粮转型", added_date: "2026-12-16" }
+          - { code: "605499.SH", name: "东鹏饮料", role_note: "能量饮料与电解质水高成长国民单品", added_date: "2026-12-16" }
+          - { code: "002847.SZ", name: "盐津铺子", role_note: "量贩零食渠道与全产业链制造龙头", added_date: "2026-12-16" }
+          - { code: "003000.SZ", name: "劲仔食品", role_note: "休闲鱼制品与鹌鹑蛋大单品成长股", added_date: "2026-12-16" }
+
+  - id: frontier_tech
+    name: 量子计算、脑机接口与合成生物
+    style: growth
+    summary: "面向未来十年的新质生产力硬科技前沿，涵盖量子通信加密、脑机接口康复医疗与合成生物制造。"
+    nodes:
+      - id: quantum_tech
+        name: 量子信息与通信
+        stage: upstream
+        logic: "量子保密通信网络建设与抗量子密码升级，具备极强主题催化弹性。"
+        upstream_ids: []
+        stocks:
+          - { code: "688027.SH", name: "国盾量子", role_note: "国内量子通信与量子计算测控绝对龙头", added_date: "2026-12-16" }
+          - { code: "300520.SZ", name: "科大国创", role_note: "参股国仪量子与行业软件数智化", added_date: "2026-12-16" }
+          - { code: "000555.SZ", name: "神州信息", role_note: "金融科技与量子保密通信网络集成", added_date: "2026-12-16" }
+          - { code: "003029.SZ", name: "吉大正元", role_note: "电子认证与抗量子密码安全厂商", added_date: "2026-12-16" }
+          - { code: "603232.SH", name: "格尔软件", role_note: "公钥基础设施与抗量子加密核心标的", added_date: "2026-12-16" }
+      - id: bci_neuro
+        name: 脑机接口与神经医疗
+        stage: midstream
+        logic: "侵入式与非侵入式脑机接口临床加速落地，神经康复器械最先商业化兑现。"
+        upstream_ids: []
+        stocks:
+          - { code: "301293.SZ", name: "三博脑科", role_note: "神经专科医院龙头，承接脑机临床探索", added_date: "2026-12-16" }
+          - { code: "002173.SZ", name: "创新医疗", role_note: "参股博灵脑机，布局医疗康复脑机接口", added_date: "2026-12-16" }
+          - { code: "002195.SZ", name: "岩山科技", role_note: "布局非侵入式脑机接口与 AI 大模型", added_date: "2026-12-16" }
+          - { code: "688626.SH", name: "翔宇医疗", role_note: "康复医疗器械龙头，布局脑电康复设备", added_date: "2026-12-16" }
+          - { code: "688580.SH", name: "伟思医疗", role_note: "电生理、经颅磁刺激与神经康复核心", added_date: "2026-12-16" }
+      - id: synthetic_bio
+        name: 合成生物与生物制造
+        stage: downstream
+        logic: "基因编辑与发酵工程降本替代传统石化工艺，新材料与高附加值中间体率先放量。"
+        upstream_ids: []
+        stocks:
+          - { code: "688065.SH", name: "凯赛生物", role_note: "长链二元酸与生物基聚酰胺绝对龙头", added_date: "2026-12-16" }
+          - { code: "688639.SH", name: "华恒生物", role_note: "丙氨酸/缬氨酸合成生物制造高成长龙头", added_date: "2026-12-16" }
+          - { code: "301301.SZ", name: "川宁生物", role_note: "生物发酵中间体与合成生物学大底座", added_date: "2026-12-16" }
+          - { code: "603739.SH", name: "蔚蓝生物", role_note: "酶制剂与微生态合成生物研发平台", added_date: "2026-12-16" }
+          - { code: "603079.SH", name: "圣达生物", role_note: "维生素与生物保鲜合成生物延伸标的", added_date: "2026-12-16" }

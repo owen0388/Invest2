@@ -1170,6 +1170,11 @@ def build_chain_empirical(
     return out_df, meta, hist_df
 
 
+def _has_prior_year_partition(dataset: str, anchor_year: int) -> bool:
+    prev_dir = layer_dir("research") / dataset / f"year={anchor_year - 1}"
+    return prev_dir.exists() and any(prev_dir.glob("*.parquet"))
+
+
 def _score_extra_market_stocks(
     existing_codes: set[str],
     anchor: str,
@@ -1177,8 +1182,13 @@ def _score_extra_market_stocks(
     lookup: dict[tuple[int, str], dict[str, Any]],
     *,
     hist_days: int = 1250,
+    min_write_year: int | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """用 7 年实证标定好的权重与条件赔率表，为全市场 p8_stock_rank 其余个股计算最新截面 + 近 5 年(1250日)实证历史序列。"""
+    """用 7 年实证标定好的权重与条件赔率表，为全市场 p8_stock_rank 其余个股计算最新截面 + 历史序列。
+
+    当指定 ``min_write_year``（日常增量模式）时，仍从 ``min_write_year - 2`` 年起加载以保证
+    250 日滚动分位完全预热，随后仅输出 ``trade_date >= min_write_year-01-01``，不重算历史年份。
+    """
     try:
         sr = read_dataset("p8_stock_rank", "research", date_col="trade_date")
     except Exception:  # noqa: BLE001
@@ -1191,8 +1201,11 @@ def _score_extra_market_stocks(
         return pd.DataFrame(), pd.DataFrame()
     code_set = set(all_codes)
 
-    # 读取近 6 年日线与 basic（确保 1250 天/5年窗口 + 250 天分位预热）
-    start_2y = f"{max(2019, int(anchor[:4]) - 6)}-01-01"
+    # 读取日线与 basic（增量模式从 min_write_year-2 起读，确保 250 日滚动分位零误差预热）
+    if min_write_year is not None:
+        start_2y = f"{max(2019, min_write_year - 2)}-01-01"
+    else:
+        start_2y = f"{max(2019, int(anchor[:4]) - 6)}-01-01"
     bwd = read_dataset("stock_daily_bwd", "normalized", start=start_2y, end=anchor, date_col="trade_date")
     basic = read_dataset("stock_daily_basic", "normalized", start=start_2y, end=anchor, date_col="trade_date")
     if bwd.empty or basic.empty:
@@ -1246,10 +1259,13 @@ def _score_extra_market_stocks(
     df["pb_pct_3y"] = df.groupby("ts_code", observed=True)["pb_pos"].transform(lambda s: s.rolling(250, min_periods=30).rank(pct=True))
     df["turn_pct_3y"] = df.groupby("ts_code", observed=True)["turn"].transform(lambda s: s.rolling(250, min_periods=30).rank(pct=True))
 
-    # 裁剪到最近 hist_days 个交易日，大幅减少后续 merge_asof 与横截面计算量
-    all_dates = sorted(df["trade_date"].dropna().unique())
-    keep_dates = set(all_dates[-hist_days:])
-    df = df[df["trade_date"].isin(keep_dates)].copy()
+    # 裁剪输出日期窗口：增量模式仅保留 min_write_year 起；全量模式保留近 hist_days 个交易日
+    if min_write_year is not None:
+        df = df[df["trade_date"] >= f"{min_write_year}-01-01"].copy()
+    else:
+        all_dates = sorted(df["trade_date"].dropna().unique())
+        keep_dates = set(all_dates[-hist_days:])
+        df = df[df["trade_date"].isin(keep_dates)].copy()
 
     # PIT 财务（merge_asof 对齐每一天）
     ind = read_dataset("fin_indicator", "normalized", date_col="end_date")
@@ -1438,13 +1454,24 @@ def build_empirical_snapshots(
     day: str | None = None,
     *,
     persist: bool = True,
+    full_hist: bool = False,
 ) -> dict[str, Any]:
-    """一键运行板块、个股（含全市场）与产业链/细分环节 7 年实证检验，并落盘快照、历史序列与检验报告。"""
+    """一键运行板块、个股（含全市场）与产业链/细分环节 7 年实证检验，并落盘快照、历史序列与检验报告。
+
+    日常更新（``full_hist=False``）且上一年个股历史分区已存在时，``p8_empirical_stock_hist`` 仅计算并覆写
+    当年分区（1-2 月含上年），保持 2021~上年历史分区原封不动，零污染且大幅提速。
+    """
     board_df, board_meta, board_hist = build_board_empirical(day)
     stock_df, stock_meta, stock_panel = build_stock_empirical(day)
     chain_df, chain_meta, chain_hist = build_chain_empirical(day, stock_panel=stock_panel)
 
-    # 扩充全市场 p8_stock_rank 个股最新实证分位、风险闸门与近 250 日实证历史序列
+    anchor_s = str(stock_df["trade_date"].iloc[0]) if not stock_df.empty else (day or "")
+    anchor_year = int(anchor_s[:4]) if len(anchor_s) >= 4 else 2026
+    min_write_year: int | None = None
+    if (not full_hist) and anchor_s and _has_prior_year_partition(EMPIRICAL_STOCK_HIST_DATASET, anchor_year):
+        min_write_year = (anchor_year - 1) if int(anchor_s[5:7]) <= 2 else anchor_year
+
+    # 扩充全市场 p8_stock_rank 个股最新实证分位、风险闸门与历史序列
     stock_hist_frames: list[pd.DataFrame] = []
     if not stock_panel.empty:
         sh_cols = [
@@ -1452,8 +1479,11 @@ def build_empirical_snapshots(
             "trend_structure", "chain_resonance", "composite_score",
             "quintile", "risk_gate", "risk_flag_count", "risk_mask", "rhythm_code",
         ]
-        keep_d = set(sorted(stock_panel["trade_date"].dropna().unique())[-1250:])
-        core_hist = stock_panel[stock_panel["trade_date"].isin(keep_d)][sh_cols].copy()
+        if min_write_year is not None:
+            core_hist = stock_panel[stock_panel["trade_date"] >= f"{min_write_year}-01-01"][sh_cols].copy()
+        else:
+            keep_d = set(sorted(stock_panel["trade_date"].dropna().unique())[-1250:])
+            core_hist = stock_panel[stock_panel["trade_date"].isin(keep_d)][sh_cols].copy()
         for c in ("valuation_odds", "fundamental_accel", "trend_structure", "chain_resonance", "composite_score"):
             core_hist[c] = core_hist[c].round(1).astype("float32")
         core_hist["quintile"] = core_hist["quintile"].astype("int8")
@@ -1461,13 +1491,16 @@ def build_empirical_snapshots(
         stock_hist_frames.append(core_hist)
 
     if not stock_df.empty and stock_meta.get("weights"):
-        anchor_s = str(stock_df["trade_date"].iloc[0])
         lookup_s: dict[tuple[int, str], dict[str, Any]] = {}
         for k, v in (stock_meta.get("regime_lookup") or {}).items():
             q_str, grp_str = k.split(":")
             lookup_s[(int(q_str), grp_str)] = v
         extra_s, extra_hist = _score_extra_market_stocks(
-            set(stock_df["ts_code"].astype(str)), anchor_s, stock_meta["weights"], lookup_s
+            set(stock_df["ts_code"].astype(str)),
+            anchor_s,
+            stock_meta["weights"],
+            lookup_s,
+            min_write_year=min_write_year,
         )
         if not extra_s.empty:
             stock_df = pd.concat([stock_df, extra_s], ignore_index=True)
@@ -1513,6 +1546,8 @@ def build_empirical_snapshots(
             sh = stock_hist.copy()
             sh["year"] = sh["trade_date"].str[:4].astype(int)
             sh["fetched_at"] = fetched_at
+            if min_write_year is not None:
+                sh = sh[sh["year"] >= min_write_year]
             for _y, chunk in sh.groupby("year"):
                 replace_year_partition(
                     chunk, "research", EMPIRICAL_STOCK_HIST_DATASET,
@@ -1551,4 +1586,5 @@ def build_empirical_snapshots(
         "board": board_meta,
         "stock": stock_meta,
         "chain": chain_meta,
+        "stock_hist_mode": "incremental" if min_write_year is not None else "full",
     }

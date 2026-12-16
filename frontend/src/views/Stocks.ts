@@ -125,21 +125,25 @@ export default defineComponent({
         tone: (r) => (roleList(r.role_tags as string).includes("leader") ? "danger-cell" : ""),
       },
       {
-        key: "rhythm_label", label: "入场节奏", width: "106px", ellipsis: true,
-        format: (r) => (r.rhythm_code === "GOLDEN_CAPITULATION" ? "★ 黄金冰点" : String(r.rhythm_label || "–")),
+        key: "rhythm_label", label: "入场节奏", width: "128px", ellipsis: true,
+        format: (r) => (
+          r.rhythm_code === "GOLDEN_CAPITULATION" ? "★ 黄金冰点"
+          : r.is_prime_right ? String(r.prime_right_tag || "★ 优选右侧")
+          : String(r.rhythm_label || "–")
+        ),
         tone: (r) => {
           if (r.rhythm_code === "SHORT_OVERHEAT") return "warn-cell";
-          if (r.rhythm_code === "GOLDEN_CAPITULATION" || r.rhythm_code === "CAPITULATION" || r.rhythm_code === "LEFT_TRIAL" || r.rhythm_code === "RIGHT_SWEET") return "ok";
+          if (r.is_prime_right || r.rhythm_code === "GOLDEN_CAPITULATION" || r.rhythm_code === "CAPITULATION" || r.rhythm_code === "LEFT_TRIAL" || r.rhythm_code === "RIGHT_SWEET") return "ok";
           return "";
         },
       },
       {
-        key: "board_sync_tag", label: "板块共振/排雷", width: "126px",
-        format: (r) => String(r.board_sync_tag || "—"),
+        key: "board_sync_tag", label: "共振 / 多周期胜率", width: "180px", ellipsis: true,
+        format: (r) => String(r.board_sync_tag || r.prime_right_horizons || "—"),
         tone: (r) => {
           if (r.board_sync_tone === "risk") return "danger-cell";
           if (r.board_sync_tone === "edge") return "warn-cell";
-          if (r.board_sync_tone === "left" || r.board_sync_tone === "trend") return "ok";
+          if (r.board_sync_tone === "left" || r.board_sync_tone === "trend" || r.is_prime_right) return "ok";
           return "";
         },
       },
@@ -238,9 +242,10 @@ export default defineComponent({
           <select v-model="rhythm">
             <option value="">全部节奏</option>
             <option value="GOLDEN_CAPITULATION">★ 黄金冰点·资金吸筹</option>
+            <option value="PRIME_RIGHT">★ 优选右侧（缩量回踩/低位领涨/MA60）</option>
             <option value="CAPITULATION">极限冰点抄底</option>
             <option value="LEFT_TRIAL">左侧止跌试错</option>
-            <option value="RIGHT_SWEET">右侧回踩/温和启动</option>
+            <option value="RIGHT_SWEET">普通右侧（全部温和启动）</option>
             <option value="SHORT_OVERHEAT">急涨乖离·等回踩</option>
             <option value="BEAR_WEAK">下跌通道·忌接飞刀</option>
           </select>

@@ -61,13 +61,21 @@ export function useRoute() {
   };
 }
 
-export const NAV: { name: RouteName; label: string }[] = [
+export const PRIMARY_NAV: { name: RouteName; label: string }[] = [
   { name: "cockpit", label: "机会与风险驾驶舱" },
   { name: "chains", label: "产业链地图" },
+  { name: "stocks", label: "个股全榜" },
+];
+
+export const MORE_NAV: { name: RouteName; label: string }[] = [
   { name: "radar", label: "板块雷达" },
   { name: "boards", label: "板块全榜" },
   { name: "etfs", label: "ETF 全榜" },
-  { name: "stocks", label: "个股全榜" },
   { name: "shadow", label: "影子账本" },
   { name: "methodology", label: "口径与声明" },
+];
+
+export const NAV: { name: RouteName; label: string }[] = [
+  ...PRIMARY_NAV,
+  ...MORE_NAV,
 ];

@@ -23,6 +23,7 @@ from _bootstrap import bootstrap  # noqa: E402
 def main() -> int:
     parser = argparse.ArgumentParser(description="构建 P8 展示快照")
     parser.add_argument("--no-shadow", action="store_true", help="不追加影子账本")
+    parser.add_argument("--full-hist", action="store_true", help="全量重算5年历史分区（日常默认增量仅写当年，零污染历史）")
     parser.add_argument("--json-out", default=None)
     parser.add_argument("--check-idempotent", action="store_true")
     args = parser.parse_args()
@@ -68,12 +69,12 @@ def main() -> int:
     chains_meta = build_chain_snapshots(meta.get("anchor_date"), persist=True)
     print(f"[p8] 产业链: {chains_meta.get('chains', 0)} 条链 / {chains_meta.get('nodes', 0)} 个环节 / "
           f"{chains_meta.get('stocks', 0)} 只核心股")
-    comp_meta = build_company_snapshots(meta.get("anchor_date"), persist=True)
+    comp_meta = build_company_snapshots(meta.get("anchor_date"), persist=True, full_hist=args.full_hist)
     print(f"[p8] 公司研究: {comp_meta.get('companies', 0)} 家公司 / 主营覆盖 {comp_meta.get('mainbz_covered', 0)} / "
-          f"公告 {comp_meta.get('announcements', 0)} 条")
-    emp_meta = build_empirical_snapshots(meta.get("anchor_date"), persist=True)
+          f"公告 {comp_meta.get('announcements', 0)} 条 ({comp_meta.get('trend_mode', 'full')})")
+    emp_meta = build_empirical_snapshots(meta.get("anchor_date"), persist=True, full_hist=args.full_hist)
     print(f"[p8] 实证赔率: 板块 {emp_meta.get('board', {}).get('boards_evaluated', 0)} / "
-          f"个股 {emp_meta.get('stock', {}).get('stocks_evaluated', 0)}")
+          f"个股 {emp_meta.get('stock', {}).get('stocks_evaluated', 0)} ({emp_meta.get('stock_hist_mode', 'full')})")
     regime_meta = build_market_regime_snapshot(meta.get("anchor_date"), persist=True)
     print(f"[p8] 宏观水温: {regime_meta.get('status')} / {regime_meta.get('rows', 0)} 日 / "
           f"最新 {regime_meta.get('latest_date')} ({regime_meta.get('mkt_regime')})")

@@ -105,6 +105,9 @@ export interface StockRow extends Envelope {
   v_close_fwd: number | null;
   rhythm_code?: string | null;
   rhythm_label?: string | null;
+  is_prime_right?: boolean;
+  prime_right_tag?: string | null;
+  prime_right_horizons?: string | null;
   board_sync_tag?: string | null;
   board_sync_tone?: string | null;
   fwd5_ret?: number | null;
@@ -216,6 +219,9 @@ export interface CockpitBoard {
   rhythm_label?: string | null;
   empirical_quintile?: number | null;
   is_prime_left?: boolean;
+  is_prime_right?: boolean;
+  prime_right_tag?: string | null;
+  prime_right_horizons?: string | null;
   fwd5_ret?: number | null;
   fwd20_ret?: number | null;
 }
@@ -309,6 +315,7 @@ export interface ActionBrief {
     rhythm_label: string;
     quintile: number;
     is_prime_left: boolean;
+    is_prime_right?: boolean;
     win_hint: string;
   }[];
   top_stocks: {
@@ -317,6 +324,14 @@ export interface ActionBrief {
     score: number;
     quintile: number;
     board_sync_tag: string;
+  }[];
+  top_prime_right_stocks?: {
+    ts_code: string;
+    name: string;
+    score: number;
+    quintile: number;
+    prime_right_tag: string;
+    prime_right_horizons: string;
   }[];
   avoid_boards: {
     board_id: string;
@@ -413,6 +428,9 @@ export interface CockpitHistoryPoint {
   rhythm_label?: string | null;
   empirical_quintile?: number | null;
   is_prime_left?: boolean;
+  is_prime_right?: boolean;
+  prime_right_tag?: string | null;
+  prime_right_horizons?: string | null;
   fwd5_ret?: number | null;
   fwd20_ret?: number | null;
 }
