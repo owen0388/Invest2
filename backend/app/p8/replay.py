@@ -875,7 +875,7 @@ def build_action_brief(anchor: str, is_replay: bool, market_regime: dict[str, An
         qoq_cands.sort(key=lambda x: -x["score"])
         strategy_radar.append({
             "key": "QOQ_INFLECTION",
-            "title": "★ 业绩环比与斜率拐点（周期/全A · 120日60~63%）",
+            "title": "★ 真单季扣非环比与斜率拐点（周期/全A · 120日55~57%）",
             "stats": qoq_cands[0]["summary"],
             "tone": "left",
             "items": [{"kind": "company", "id": x["ts_code"], "name": x["name"], "sub": f"Q{x['quintile']}"} for x in qoq_cands[:4]],

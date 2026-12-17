@@ -74,9 +74,14 @@ export default defineComponent({
         tone: (r) => ((r.np_yoy as number) >= 0 ? "up" : "down"),
       },
       {
-        key: "q_op_qoq", label: "单季营利环比", align: "right",
-        format: (r) => (r.q_op_qoq === null || r.q_op_qoq === undefined ? "–" : `${Number(r.q_op_qoq) >= 0 ? "+" : ""}${Number(r.q_op_qoq).toFixed(1)}%`),
-        tone: (r) => ((r.q_op_qoq as number) >= 0 ? "up" : "down"),
+        key: "q_dedt", label: "单季扣非", align: "right",
+        format: (r) => (r.q_dedt === null || r.q_dedt === undefined ? "–" : `${(Number(r.q_dedt) / 1e8).toFixed(2)}亿`),
+        tone: (r) => ((r.q_dedt as number) >= 0 ? "up" : "down"),
+      },
+      {
+        key: "q_dedt_qoq", label: "真单季环比", align: "right",
+        format: (r) => (r.q_dedt_qoq === null || r.q_dedt_qoq === undefined ? "–" : `${Number(r.q_dedt_qoq) >= 0 ? "+" : ""}${Number(r.q_dedt_qoq).toFixed(1)}%`),
+        tone: (r) => ((r.q_dedt_qoq as number) >= 0 ? "up" : "down"),
       },
       {
         key: "gm", label: "毛利率", align: "right",

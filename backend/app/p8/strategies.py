@@ -220,46 +220,57 @@ STRATEGY_STATS: dict[str, dict[str, Any]] = {
     },
     "QOQ_CYC_TURN": {
         "group": "QOQ_INFLECTION",
-        "label": "★ 周期业绩拐点·环比大增",
+        "label": "★ 周期·真单季扣非拐点",
         "tone": "left",
-        "summary": "60日57.0%(+3.4%,P75 +19.2%) · 120日62.7%(+7.4%)",
+        "summary": "真单季扣非由负转正+环比≥20% · 120日57.2%(+3.5%，跑赢基准+10pp)",
         "horizons": [
-            {"h": "20日", "win": "53.5%", "med": "+1.09%"},
-            {"h": "60日", "win": "57.0%", "med": "+3.42%", "p75": "+19.2%"},
-            {"h": "120日", "win": "62.7%", "med": "+7.37%"},
+            {"h": "20日", "win": "49.5%", "med": "+0.00%"},
+            {"h": "60日", "win": "51.0%", "med": "+0.40%", "p75": "+12.6%"},
+            {"h": "120日", "win": "57.2%", "med": "+3.47%"},
+        ],
+    },
+    "QOQ_ALL_TURN": {
+        "group": "QOQ_INFLECTION",
+        "label": "★ 真单季扣非拐点·低估",
+        "tone": "left",
+        "summary": "60日52.3%(+0.8%) · 120日55.0%(+2.1%，跑赢基准+7.8pp)",
+        "horizons": [
+            {"h": "20日", "win": "51.7%", "med": "+0.31%"},
+            {"h": "60日", "win": "52.3%", "med": "+0.81%", "p75": "+11.0%"},
+            {"h": "120日", "win": "55.0%", "med": "+2.13%"},
         ],
     },
     "QOQ_CYC_SLOPE": {
         "group": "QOQ_INFLECTION",
-        "label": "★ 周期高斜率·低估加速",
+        "label": "★ 周期·真单季高斜率低估",
         "tone": "left",
-        "summary": "20日59.3%(+1.1%) · 60日58.2%(+3.6%,P75 +18.0%) · 120日60.8%(+4.3%)",
+        "summary": "真单季斜率≥25pp+环比≥20%+低估 · 120日53.9%(+1.8%，跑赢+6.7pp)",
         "horizons": [
-            {"h": "20日", "win": "59.3%", "med": "+1.12%"},
-            {"h": "60日", "win": "58.2%", "med": "+3.62%", "p75": "+18.0%"},
-            {"h": "120日", "win": "60.8%", "med": "+4.26%"},
+            {"h": "20日", "win": "48.9%", "med": "-0.16%"},
+            {"h": "60日", "win": "48.2%", "med": "-0.62%", "p75": "+10.4%"},
+            {"h": "120日", "win": "53.9%", "med": "+1.76%"},
         ],
     },
     "QOQ_ACCEL_VAL": {
         "group": "QOQ_INFLECTION",
-        "label": "★ 环比斜率+毛利扩张·低估",
+        "label": "★ 真单季环比斜率+毛利扩张",
         "tone": "right",
-        "summary": "20日57.6%(+1.4%) · 60日58.5%(+3.3%,P75 +16.1%) · 120日60.9%(+5.3%)",
+        "summary": "20日50.8%(+0.2%) · 120日53.3%(+1.5%，跑赢基准+6.1pp)",
         "horizons": [
-            {"h": "20日", "win": "57.6%", "med": "+1.39%"},
-            {"h": "60日", "win": "58.5%", "med": "+3.34%", "p75": "+16.1%"},
-            {"h": "120日", "win": "60.9%", "med": "+5.30%"},
+            {"h": "20日", "win": "50.8%", "med": "+0.20%"},
+            {"h": "60日", "win": "49.1%", "med": "-0.43%", "p75": "+10.3%"},
+            {"h": "120日", "win": "53.3%", "med": "+1.48%"},
         ],
     },
     "QOQ_BOTTOM_REV": {
         "group": "QOQ_INFLECTION",
-        "label": "★ 同比未转正但环比暴增·底拐",
+        "label": "★ 同比未转正但真环比暴增",
         "tone": "trend",
-        "summary": "20日55.5%(+1.1%) · 60日54.4%(+1.9%) · 120日58.3%(+3.0%)",
+        "summary": "真单季环比≥40%+毛利扩+低估 · 120日52.6%(+1.2%，跑赢+5.4pp)",
         "horizons": [
-            {"h": "20日", "win": "55.5%", "med": "+1.14%"},
-            {"h": "60日", "win": "54.4%", "med": "+1.90%", "p75": "+13.2%"},
-            {"h": "120日", "win": "58.3%", "med": "+2.99%"},
+            {"h": "20日", "win": "49.5%", "med": "+0.00%"},
+            {"h": "60日", "win": "47.7%", "med": "-0.78%", "p75": "+8.8%"},
+            {"h": "120日", "win": "52.6%", "med": "+1.15%"},
         ],
     },
     # ---- 板块 / ETF 策略 ----
@@ -471,18 +482,18 @@ def evaluate_stock_strategies(
     if has_prof:
         pcols = set(views.query("SELECT * FROM v_company_profile LIMIT 0").columns)
         sel_p = ["ts_code", "industry", "pb_pct_3y", "pe_ttm", "dv_ttm", "fin_json"]
-        for c in ("latest_ann_date", "rev_accel", "q_op_qoq", "np_slope", "gm_qoq", "np_turn_pos", "mf5", "mf20", "elg5"):
+        for c in ("latest_ann_date", "rev_accel", "q_dedt", "q_dedt_qoq", "q_dedt_yoy", "q_dedt_slope", "q_dedt_yoy_turn", "gm_qoq", "mf5", "mf20", "elg5"):
             sel_p.append(c if c in pcols else f"NULL AS {c}")
         prof_cte = (
             f", prof AS (SELECT {', '.join(sel_p)} FROM v_company_profile "
             f"WHERE trade_date = (SELECT max(trade_date) FROM v_company_profile))"
         )
         prof_join = "LEFT JOIN prof USING (ts_code)"
-        prof_extra_cols = ", prof.industry, prof.pb_pct_3y, prof.pe_ttm AS prof_pe, prof.dv_ttm, prof.fin_json, prof.latest_ann_date, prof.rev_accel, prof.q_op_qoq, prof.np_slope, prof.gm_qoq, prof.np_turn_pos, prof.mf5, prof.mf20, prof.elg5"
+        prof_extra_cols = ", prof.industry, prof.pb_pct_3y, prof.pe_ttm AS prof_pe, prof.dv_ttm, prof.fin_json, prof.latest_ann_date, prof.rev_accel, prof.q_dedt, prof.q_dedt_qoq, prof.q_dedt_yoy, prof.q_dedt_slope, prof.q_dedt_yoy_turn, prof.gm_qoq, prof.mf5, prof.mf20, prof.elg5"
     else:
         prof_cte = ""
         prof_join = ""
-        prof_extra_cols = ", '' AS industry, NULL AS pb_pct_3y, NULL AS prof_pe, NULL AS dv_ttm, NULL AS fin_json, NULL AS latest_ann_date, NULL AS rev_accel, NULL AS q_op_qoq, NULL AS np_slope, NULL AS gm_qoq, NULL AS np_turn_pos, NULL AS mf5, NULL AS mf20, NULL AS elg5"
+        prof_extra_cols = ", '' AS industry, NULL AS pb_pct_3y, NULL AS prof_pe, NULL AS dv_ttm, NULL AS fin_json, NULL AS latest_ann_date, NULL AS rev_accel, NULL AS q_dedt, NULL AS q_dedt_qoq, NULL AS q_dedt_yoy, NULL AS q_dedt_slope, NULL AS q_dedt_yoy_turn, NULL AS gm_qoq, NULL AS mf5, NULL AS mf20, NULL AS elg5"
 
     if has_sr:
         st_cte = (
@@ -598,8 +609,8 @@ def evaluate_stock_strategies(
 
         # 财报与股息/资金字段（仅实盘使用 profile；回放模式保持纯 PIT）
         rev_yoy = np_yoy = roe = debt_ratio = rev_acc = dv = pe = pb_pct = mf5 = mf20 = elg5 = None
-        q_op_qoq = np_slope = gm_qoq = None
-        np_turn_pos = False
+        q_dedt = q_dedt_qoq = q_dedt_yoy = q_dedt_slope = gm_qoq = None
+        q_dedt_turn = False
         ind_name = str(r.get("industry") or "")
         ann_date = ""
         days_since_ann: int | None = None
@@ -610,10 +621,12 @@ def evaluate_stock_strategies(
             if np_yoy is None and r.get("sr_np_yoy") is not None:
                 np_yoy = float(r["sr_np_yoy"])
             rev_acc = float(r["rev_accel"]) if r.get("rev_accel") is not None else rev_acc_json
-            q_op_qoq = float(r["q_op_qoq"]) if r.get("q_op_qoq") is not None else None
-            np_slope = float(r["np_slope"]) if r.get("np_slope") is not None else None
+            q_dedt = float(r["q_dedt"]) if r.get("q_dedt") is not None else None
+            q_dedt_qoq = float(r["q_dedt_qoq"]) if r.get("q_dedt_qoq") is not None else None
+            q_dedt_yoy = float(r["q_dedt_yoy"]) if r.get("q_dedt_yoy") is not None else None
+            q_dedt_slope = float(r["q_dedt_slope"]) if r.get("q_dedt_slope") is not None else None
+            q_dedt_turn = bool(r.get("q_dedt_yoy_turn")) if r.get("q_dedt_yoy_turn") is not None else False
             gm_qoq = float(r["gm_qoq"]) if r.get("gm_qoq") is not None else None
-            np_turn_pos = bool(r.get("np_turn_pos")) if r.get("np_turn_pos") is not None else False
             ann_date = str(r.get("latest_ann_date") or ann_from_json or "")
             if ann_date and len(ann_date) >= 10:
                 try:
@@ -639,8 +652,10 @@ def evaluate_stock_strategies(
             "ma60_up": ma60_up,
             "dv_ttm": round(dv, 2) if dv is not None else None,
             "roe": round(roe, 1) if roe is not None else None,
-            "q_op_qoq": round(q_op_qoq, 1) if q_op_qoq is not None else None,
-            "np_slope": round(np_slope, 1) if np_slope is not None else None,
+            "q_dedt_yi": round(q_dedt / 1e8, 2) if q_dedt is not None else None,
+            "q_dedt_qoq": round(q_dedt_qoq, 1) if q_dedt_qoq is not None else None,
+            "q_dedt_yoy": round(q_dedt_yoy, 1) if q_dedt_yoy is not None else None,
+            "q_dedt_slope": round(q_dedt_slope, 1) if q_dedt_slope is not None else None,
             "gm_qoq": round(gm_qoq, 2) if gm_qoq is not None else None,
             "mf5": mf5,
             "elg5": elg5,
@@ -769,28 +784,34 @@ def evaluate_stock_strategies(
             else:
                 sigs.append(_make_signal("PEAD_ACCEL", f"{pead_base}，近20日涨幅仅 {ret20*100:+.1f}% 未过热"))
 
-        # 6) 业绩环比与增速斜率拐点（重点覆盖周期股底部拐点 + 全市场低估毛利扩张）
-        if (not is_replay) and q_op_qoq is not None and (ret20 is None or ret20 < 0.15):
+        # 6) 真·单季扣非环比与增速斜率拐点（由 profit_dedt 同年相减反算，剔除非经常性损益与少数股东干扰）
+        if (not is_replay) and q_dedt is not None and q_dedt > 1e7 and q_dedt_qoq is not None and (ret20 is None or ret20 < 0.15):
             is_cyc = _is_cyclical_industry(ind_name)
-            if is_cyc and np_turn_pos and q_op_qoq >= 20.0:
+            qd_yi = q_dedt / 1e8
+            if is_cyc and q_dedt_turn and q_dedt_qoq >= 20.0:
                 sigs.append(_make_signal(
                     "QOQ_CYC_TURN",
-                    f"周期股({ind_name})最新季报扣非同比由负转正（{np_yoy:+.1f}%）且单季营业利润环比 {q_op_qoq:+.1f}% ≥ 20%，业绩拐点确立",
+                    f"周期股({ind_name})真单季扣非 {qd_yi:.2f}亿，单季扣非同比由负转正（{q_dedt_yoy:+.1f}%）且真单季环比 {q_dedt_qoq:+.1f}% ≥ 20%",
                 ))
-            elif is_cyc and np_slope is not None and np_slope >= 25.0 and q_op_qoq >= 20.0 and vo >= 75.0 and (ret20 is None or ret20 < 0.12):
+            elif q_dedt_turn and q_dedt_qoq >= 20.0 and vo >= 65.0:
+                sigs.append(_make_signal(
+                    "QOQ_ALL_TURN",
+                    f"真单季扣非 {qd_yi:.2f}亿，单季扣非同比由负转正（{q_dedt_yoy:+.1f}%）、真单季环比 {q_dedt_qoq:+.1f}% ≥ 20%，综合估值 {vo:.0f} ≥ 65",
+                ))
+            elif is_cyc and q_dedt_slope is not None and q_dedt_slope >= 25.0 and q_dedt_qoq >= 20.0 and vo >= 70.0:
                 sigs.append(_make_signal(
                     "QOQ_CYC_SLOPE",
-                    f"周期股({ind_name})扣非斜率加速 {np_slope:+.1f}pp、单季营业利润环比 {q_op_qoq:+.1f}%，综合估值分位 {vo:.0f} ≥ 75 且未大涨",
+                    f"周期股({ind_name})真单季扣非 {qd_yi:.2f}亿，单季同比斜率 {q_dedt_slope:+.1f}pp、真环比 {q_dedt_qoq:+.1f}%，综合估值 {vo:.0f} ≥ 70",
                 ))
-            elif np_slope is not None and np_slope >= 15.0 and q_op_qoq >= 30.0 and gm_qoq is not None and gm_qoq >= 1.0 and vo >= 65.0:
+            elif q_dedt_slope is not None and q_dedt_slope >= 20.0 and q_dedt_qoq >= 30.0 and gm_qoq is not None and gm_qoq >= 1.0 and vo >= 65.0:
                 sigs.append(_make_signal(
                     "QOQ_ACCEL_VAL",
-                    f"单季营业利润环比 {q_op_qoq:+.1f}%、扣非斜率 {np_slope:+.1f}pp、毛利率环比扩张 +{gm_qoq:.1f}pp，综合估值分位 {vo:.0f} ≥ 65",
+                    f"真单季扣非 {qd_yi:.2f}亿，真环比 {q_dedt_qoq:+.1f}%、单季同比斜率 {q_dedt_slope:+.1f}pp、毛利扩 +{gm_qoq:.1f}pp，估值 {vo:.0f}",
                 ))
-            elif np_yoy is not None and np_yoy < 0 and q_op_qoq >= 40.0 and gm_qoq is not None and gm_qoq >= 1.0 and vo >= 65.0:
+            elif q_dedt_yoy is not None and q_dedt_yoy < 0 and q_dedt_qoq >= 40.0 and gm_qoq is not None and gm_qoq >= 1.0 and vo >= 65.0:
                 sigs.append(_make_signal(
                     "QOQ_BOTTOM_REV",
-                    f"扣非同比虽仍负({np_yoy:+.1f}%)但单季营业利润环比暴增 {q_op_qoq:+.1f}%、毛利率扩 +{gm_qoq:.1f}pp，综合估值 {vo:.0f} ≥ 65 现底部拐点",
+                    f"真单季扣非 {qd_yi:.2f}亿（单季同比仍负 {q_dedt_yoy:+.1f}%），但真环比暴增 {q_dedt_qoq:+.1f}%、毛利扩 +{gm_qoq:.1f}pp，估值 {vo:.0f}",
                 ))
 
         if strategy_filter:

@@ -261,7 +261,7 @@ export default defineComponent({
           <select v-model="rhythm">
             <option value="">全部节奏 / 策略</option>
             <option value="GOLDEN_CAP_PRO">★ 黄金冰点 Pro（股息超大单/低估质优 · 20日74~77%）</option>
-            <option value="QOQ_INFLECTION">★ 业绩环比与斜率拐点（周期/全A · 120日60~63%）</option>
+            <option value="QOQ_INFLECTION">★ 真单季扣非环比与斜率拐点（周期/全A · 120日55~57%）</option>
             <option value="PRIME_RIGHT_PRO">★ 优选右侧 Pro（多头均线/业绩加速/高股息 · 雷1.3%）</option>
             <option value="PR_S5">★ 优选右侧·缩量回踩低估（0~3%+缩量+估值结构≥70）</option>
             <option value="PR_LEAD">★ 优选右侧·低位板块领涨（板块低位+个股缩量）</option>

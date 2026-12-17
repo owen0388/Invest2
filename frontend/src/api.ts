@@ -508,8 +508,10 @@ export interface TechTelemetry {
   ma60_up: boolean;
   dv_ttm: number | null;
   roe: number | null;
-  q_op_qoq?: number | null;
-  np_slope?: number | null;
+  q_dedt_yi?: number | null;
+  q_dedt_qoq?: number | null;
+  q_dedt_yoy?: number | null;
+  q_dedt_slope?: number | null;
   gm_qoq?: number | null;
   mf5: number | null;
   elg5: number | null;

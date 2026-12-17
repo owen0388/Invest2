@@ -169,11 +169,14 @@ export default defineComponent({
         <span v-if="empirical.tech_telemetry.roe !== null && empirical.tech_telemetry.roe !== undefined" class="tag">
           ROE {{ empirical.tech_telemetry.roe.toFixed(1) }}%
         </span>
-        <span v-if="empirical.tech_telemetry.q_op_qoq !== null && empirical.tech_telemetry.q_op_qoq !== undefined" class="tag">
-          单季营利环比 {{ (empirical.tech_telemetry.q_op_qoq >= 0 ? '+' : '') + empirical.tech_telemetry.q_op_qoq.toFixed(1) }}%
+        <span v-if="empirical.tech_telemetry.q_dedt_yi !== null && empirical.tech_telemetry.q_dedt_yi !== undefined" class="tag">
+          单季扣非 {{ empirical.tech_telemetry.q_dedt_yi.toFixed(2) }}亿
         </span>
-        <span v-if="empirical.tech_telemetry.np_slope !== null && empirical.tech_telemetry.np_slope !== undefined" class="tag">
-          扣非斜率 {{ (empirical.tech_telemetry.np_slope >= 0 ? '+' : '') + empirical.tech_telemetry.np_slope.toFixed(1) }}pp
+        <span v-if="empirical.tech_telemetry.q_dedt_qoq !== null && empirical.tech_telemetry.q_dedt_qoq !== undefined" class="tag">
+          真单季扣非环比 {{ (empirical.tech_telemetry.q_dedt_qoq >= 0 ? '+' : '') + empirical.tech_telemetry.q_dedt_qoq.toFixed(1) }}%
+        </span>
+        <span v-if="empirical.tech_telemetry.q_dedt_slope !== null && empirical.tech_telemetry.q_dedt_slope !== undefined" class="tag">
+          真单季斜率 {{ (empirical.tech_telemetry.q_dedt_slope >= 0 ? '+' : '') + empirical.tech_telemetry.q_dedt_slope.toFixed(1) }}pp
         </span>
         <span v-if="empirical.tech_telemetry.gm_qoq !== null && empirical.tech_telemetry.gm_qoq !== undefined" class="tag">
           毛利环比 {{ (empirical.tech_telemetry.gm_qoq >= 0 ? '+' : '') + empirical.tech_telemetry.gm_qoq.toFixed(1) }}pp
@@ -194,33 +197,6 @@ export default defineComponent({
         </div>
 
         <div style="display:flex;flex-direction:column;gap:8px;">
-          <div class="muted" style="font-size:11.5px;line-height:1.4;">
-            <strong>静态分档超额基准</strong>（仅按当前「{{ empirical.quintile_label }} + {{ empirical.risk_gate }}」统计跑赢同期全市场中位数的<strong>超额胜率</strong>，<u>不含上方冰点/右侧择时事件</u>，因此与上方绝对胜率口径不同）
-          </div>
-          <div class="kpi-row" style="margin:0;">
-            <div class="kpi">
-              <span class="kpi-label">历史相似状态样本</span>
-              <strong>{{ empirical.sample_count ?? '–' }} 次</strong>
-            </div>
-            <div class="kpi">
-              <span class="kpi-label">20日 / 60日超额胜率</span>
-              <strong>{{ fmtPct(empirical.win_rate_20d) }} / {{ fmtPct(empirical.win_rate_60d) }}</strong>
-            </div>
-            <div class="kpi">
-              <span class="kpi-label">60日中位数超额</span>
-              <strong :class="(empirical.median_excess_60d ?? 0) >= 0 ? 'up' : 'down'">
-                {{ fmtSignedPct(empirical.median_excess_60d) }}
-              </strong>
-            </div>
-            <div class="kpi">
-              <span class="kpi-label">尾部10%最差超额</span>
-              <strong class="down">{{ fmtSignedPct(empirical.p10_tail_60d, 1) }}</strong>
-            </div>
-            <div class="kpi">
-              <span class="kpi-label">60日实证盈亏比</span>
-              <strong>{{ empirical.empirical_rr_60d ? empirical.empirical_rr_60d.toFixed(2) + ' : 1' : '–' }}</strong>
-            </div>
-          </div>
           <div v-if="empirical.risk_flags && empirical.risk_flags.length" style="display:flex;flex-direction:column;gap:6px;">
             <div v-for="(rf, idx) in empirical.risk_flags" :key="idx"
                  class="callout" :class="rf.level === 'high' ? 'danger' : 'warn'" style="margin:0;padding:7px 10px;">
@@ -228,8 +204,38 @@ export default defineComponent({
             </div>
           </div>
           <div v-else class="callout" style="margin:0;padding:7px 10px;">
-            独立风险闸门未触发硬风险红牌；历史条件分布仅反映过去 7 年统计特征，不构成收益保证。
+            独立风险闸门未触发硬风险红牌；4 维分位用于底色体检与池内排序，具体买卖择时请以上方分型模型为主。
           </div>
+
+          <details style="border:1px dashed var(--line);border-radius:8px;padding:6px 10px;background:#fafbfc;">
+            <summary style="cursor:pointer;font-size:11.5px;color:var(--ink-3);user-select:none;">
+              展开查看静态分档历史超额参考（仅按 {{ empirical.quintile_label }} + {{ empirical.risk_gate }} 统计，不含上方择时分型）
+            </summary>
+            <div class="kpi-row" style="margin:8px 0 2px;">
+              <div class="kpi">
+                <span class="kpi-label">静态同档样本</span>
+                <strong>{{ empirical.sample_count ?? '–' }} 次</strong>
+              </div>
+              <div class="kpi">
+                <span class="kpi-label">20日 / 60日超额胜率</span>
+                <strong>{{ fmtPct(empirical.win_rate_20d) }} / {{ fmtPct(empirical.win_rate_60d) }}</strong>
+              </div>
+              <div class="kpi">
+                <span class="kpi-label">60日中位数超额</span>
+                <strong :class="(empirical.median_excess_60d ?? 0) >= 0 ? 'up' : 'down'">
+                  {{ fmtSignedPct(empirical.median_excess_60d) }}
+                </strong>
+              </div>
+              <div class="kpi">
+                <span class="kpi-label">尾部10%最差超额</span>
+                <strong class="down">{{ fmtSignedPct(empirical.p10_tail_60d, 1) }}</strong>
+              </div>
+              <div class="kpi">
+                <span class="kpi-label">60日实证盈亏比</span>
+                <strong>{{ empirical.empirical_rr_60d ? empirical.empirical_rr_60d.toFixed(2) + ' : 1' : '–' }}</strong>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
 

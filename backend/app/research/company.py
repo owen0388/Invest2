@@ -186,16 +186,36 @@ def _build_mainbz_lookup(mbz: pd.DataFrame) -> dict[str, tuple[str, list[dict[st
     return out
 
 
+def _prev_quarter_end(ed: str) -> str:
+    if len(ed) < 10:
+        return ""
+    y, md = int(ed[:4]), ed[5:10]
+    if md == "03-31":
+        return f"{y - 1}-12-31"
+    if md == "06-30":
+        return f"{y}-03-31"
+    if md == "09-30":
+        return f"{y}-06-30"
+    if md == "12-31":
+        return f"{y}-09-30"
+    return ""
+
+
+def _prev_year_end(ed: str) -> str:
+    return f"{int(ed[:4]) - 1}-{ed[5:10]}" if len(ed) >= 10 else ""
+
+
 def _build_fin_lookup(codes: set[str], anchor: str) -> dict[str, list[dict[str, Any]]]:
-    """提取每只股票近 8 个报告期的 PIT 财务核心指标。"""
+    """提取每只股票近 8 个报告期的 PIT 财务核心指标（含同年相减反算的真实单季扣非净利润、真单季环比与同比斜率）。"""
     ind = read_dataset("fin_indicator", "normalized", date_col="end_date")
     if ind.empty:
         return {}
     ind = ind[ind["ts_code"].isin(codes)].copy()
     ind["ann_date"] = ind["ann_date"].astype(str)
+    ind["end_date"] = ind["end_date"].astype(str)
     ind = ind[ind["ann_date"] <= anchor]
     ind = ind.sort_values(["ts_code", "end_date", "ann_date"]).drop_duplicates(["ts_code", "end_date"], keep="last")
-    for c in ("or_yoy", "dt_netprofit_yoy", "netprofit_yoy", "roe_yearly", "debt_to_assets", "profit_dedt", "q_op_qoq", "q_dt_roe", "grossprofit_margin"):
+    for c in ("or_yoy", "dt_netprofit_yoy", "netprofit_yoy", "roe_yearly", "debt_to_assets", "profit_dedt", "grossprofit_margin"):
         if c in ind.columns:
             ind[c] = _num(ind[c])
         else:
@@ -214,20 +234,68 @@ def _build_fin_lookup(codes: set[str], anchor: str) -> dict[str, list[dict[str, 
             if pd.notna(v):
                 cf_map[(str(c), ed)] = float(v)
 
+    min_base = 1e7  # 1000 万元基数下限，过滤微利基数失真
     out: dict[str, list[dict[str, Any]]] = {}
     for code, grp in ind.groupby("ts_code", observed=True):
-        sub = grp.sort_values("end_date").tail(8)
+        grp_s = grp.sort_values("end_date")
+        # 1) 同年度相减反算 100% 真实单季扣非净利润（profit_dedt 为年内累计口径）
+        cum_dedt = {
+            str(ed): float(v)
+            for ed, v in zip(grp_s["end_date"], grp_s["profit_dedt"])
+            if pd.notna(v)
+        }
+        gm_map = {
+            str(ed): float(v)
+            for ed, v in zip(grp_s["end_date"], grp_s["grossprofit_margin"])
+            if pd.notna(v)
+        }
+        q_dedt_map: dict[str, float] = {}
+        for ed, cv in cum_dedt.items():
+            if ed[5:10] == "03-31":
+                q_dedt_map[ed] = cv
+            elif ed[5:10] in ("06-30", "09-30", "12-31"):
+                pv = cum_dedt.get(_prev_quarter_end(ed))
+                if pv is not None:
+                    q_dedt_map[ed] = cv - pv
+
+        q_yoy_map: dict[str, float] = {}
+        for ed, qv in q_dedt_map.items():
+            yv = q_dedt_map.get(_prev_year_end(ed))
+            if yv is not None and abs(yv) >= min_base:
+                q_yoy_map[ed] = (qv - yv) / abs(yv) * 100.0
+
+        sub = grp_s.tail(8)
         rows = []
         for _, r in sub.iloc[::-1].iterrows():
             ed = str(r["end_date"])
             np_yoy = r["dt_netprofit_yoy"] if pd.notna(r["dt_netprofit_yoy"]) else r["netprofit_yoy"]
+            qv = q_dedt_map.get(ed)
+            pq = q_dedt_map.get(_prev_quarter_end(ed))
+            q_qoq = (
+                round((qv - pq) / abs(pq) * 100.0, 1)
+                if (qv is not None and pq is not None and abs(pq) >= min_base)
+                else None
+            )
+            qy = q_yoy_map.get(ed)
+            pqy = q_yoy_map.get(_prev_quarter_end(ed))
+            q_slope = round(qy - pqy, 1) if (qy is not None and pqy is not None) else None
+            q_turn = bool(qy is not None and pqy is not None and pqy < 0 and qy > 0 and qv is not None and qv > min_base)
+            gmv = gm_map.get(ed)
+            pgmv = gm_map.get(_prev_quarter_end(ed))
+            gm_qoq = round(gmv - pgmv, 2) if (gmv is not None and pgmv is not None) else None
+
             rows.append({
                 "end_date": ed,
                 "ann_date": str(r.get("ann_date") or ""),
                 "rev_yoy": None if pd.isna(r["or_yoy"]) else round(float(r["or_yoy"]), 1),
                 "np_yoy": None if pd.isna(np_yoy) else round(float(np_yoy), 1),
-                "q_op_qoq": None if pd.isna(r["q_op_qoq"]) else round(float(r["q_op_qoq"]), 1),
-                "gm": None if pd.isna(r["grossprofit_margin"]) else round(float(r["grossprofit_margin"]), 1),
+                "q_dedt": None if qv is None else round(qv, 2),
+                "q_dedt_qoq": q_qoq,
+                "q_dedt_yoy": None if qy is None else round(qy, 1),
+                "q_dedt_slope": q_slope,
+                "q_dedt_yoy_turn": q_turn,
+                "gm": None if gmv is None else round(gmv, 1),
+                "gm_qoq": gm_qoq,
                 "roe": None if pd.isna(r["roe_yearly"]) else round(float(r["roe_yearly"]), 1),
                 "debt_ratio": None if pd.isna(r["debt_to_assets"]) else round(float(r["debt_to_assets"]), 1),
                 "ocf": cf_map.get((str(code), ed)),
@@ -281,19 +349,18 @@ def build_counter_evidence(
                 "detail": f"{latest['end_date']} 营收同比 {latest['rev_yoy']:+.1f}%，基本面尚未验证高景气。",
             })
         if latest.get("np_yoy") is not None and latest["np_yoy"] < -20:
-            qoq = latest.get("q_op_qoq")
-            prev_np = fin_rows[1].get("np_yoy") if len(fin_rows) >= 2 else None
-            slope = (float(latest["np_yoy"]) - float(prev_np)) if prev_np is not None else None
-            if (qoq is not None and float(qoq) >= 30) or (slope is not None and slope >= 20):
+            qoq = latest.get("q_dedt_qoq")
+            slope = latest.get("q_dedt_slope")
+            if (qoq is not None and float(qoq) >= 30) or (slope is not None and float(slope) >= 20):
                 extra = []
                 if qoq is not None:
-                    extra.append(f"单季营业利润环比 {float(qoq):+.1f}%")
+                    extra.append(f"真单季扣非环比 {float(qoq):+.1f}%")
                 if slope is not None:
-                    extra.append(f"同比斜率改善 {slope:+.1f}pp")
+                    extra.append(f"单季扣非同比斜率 {float(slope):+.1f}pp")
                 items.append({
                     "level": "medium",
-                    "title": "扣非同比仍负·但环比/斜率现改善迹象",
-                    "detail": f"{latest['end_date']} 扣非净利同比 {latest['np_yoy']:+.1f}%（{'，'.join(extra)}，需结合估值辨别是否底部拐点）。",
+                    "title": "累计扣非同比仍负·但真单季环比/斜率改善",
+                    "detail": f"{latest['end_date']} 累计扣非同比 {latest['np_yoy']:+.1f}%（{'，'.join(extra)}，需结合估值辨别是否底部拐点）。",
                 })
             else:
                 items.append({
@@ -536,18 +603,15 @@ def build_company_snapshots(
 
         latest_ann = str(fin_rows[0].get("ann_date") or "") if fin_rows else ""
         rev_accel = None
-        np_slope = None
-        gm_qoq = None
-        np_turn_pos = False
-        q_op_qoq = fin_rows[0].get("q_op_qoq") if fin_rows else None
-        if len(fin_rows) >= 2:
-            if fin_rows[0].get("rev_yoy") is not None and fin_rows[1].get("rev_yoy") is not None:
-                rev_accel = round(float(fin_rows[0]["rev_yoy"]) - float(fin_rows[1]["rev_yoy"]), 1)
-            if fin_rows[0].get("np_yoy") is not None and fin_rows[1].get("np_yoy") is not None:
-                np_slope = round(float(fin_rows[0]["np_yoy"]) - float(fin_rows[1]["np_yoy"]), 1)
-                np_turn_pos = bool(float(fin_rows[1]["np_yoy"]) < 0 and float(fin_rows[0]["np_yoy"]) > 0)
-            if fin_rows[0].get("gm") is not None and fin_rows[1].get("gm") is not None:
-                gm_qoq = round(float(fin_rows[0]["gm"]) - float(fin_rows[1]["gm"]), 2)
+        if len(fin_rows) >= 2 and fin_rows[0].get("rev_yoy") is not None and fin_rows[1].get("rev_yoy") is not None:
+            rev_accel = round(float(fin_rows[0]["rev_yoy"]) - float(fin_rows[1]["rev_yoy"]), 1)
+        f0 = fin_rows[0] if fin_rows else {}
+        q_dedt_v = f0.get("q_dedt")
+        q_dedt_qoq_v = f0.get("q_dedt_qoq")
+        q_dedt_yoy_v = f0.get("q_dedt_yoy")
+        q_dedt_slope_v = f0.get("q_dedt_slope")
+        q_dedt_turn_v = bool(f0.get("q_dedt_yoy_turn"))
+        gm_qoq_v = f0.get("gm_qoq")
         m5_v, m20_v, e5_v = mf_lookup.get(code, (None, None, None))
 
         profile_rows.append({
@@ -571,10 +635,12 @@ def build_company_snapshots(
             "pe_pct_3y": pe_pct_3y,
             "latest_ann_date": latest_ann,
             "rev_accel": rev_accel,
-            "q_op_qoq": q_op_qoq,
-            "np_slope": np_slope,
-            "gm_qoq": gm_qoq,
-            "np_turn_pos": np_turn_pos,
+            "q_dedt": q_dedt_v,
+            "q_dedt_qoq": q_dedt_qoq_v,
+            "q_dedt_yoy": q_dedt_yoy_v,
+            "q_dedt_slope": q_dedt_slope_v,
+            "q_dedt_yoy_turn": q_dedt_turn_v,
+            "gm_qoq": gm_qoq_v,
             "mf5": m5_v,
             "mf20": m20_v,
             "elg5": e5_v,
