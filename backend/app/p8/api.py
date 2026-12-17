@@ -228,6 +228,19 @@ def search_index() -> dict[str, Any]:
                 nname = str(r.get("node_name") or "")
                 items.append(["n", f"{cid}:{nid}", nid, nname, _pinyin_initials(nname), cname[:8]])
 
+    # 4. 48 个核心商品期货品种
+    if views.table_exists("v_commodity_map"):
+        df_f = views.query(
+            "SELECT DISTINCT fut_code, fut_name, fut_group, commodity_order "
+            "FROM v_commodity_map ORDER BY commodity_order"
+        )
+        for r in views.records(df_f):
+            fc = str(r.get("fut_code") or "")
+            fn = str(r.get("fut_name") or "")
+            fg = str(r.get("fut_group") or "商品期货")
+            if fc and fn:
+                items.append(["f", fc, fc.split(".")[0], fn, _pinyin_initials(fn), fg])
+
     _SEARCH_INDEX_CACHE = (fp, items)
     return {"items": items}
 
@@ -2355,6 +2368,10 @@ def company_detail(
         if code in s_tel_map:
             empirical_row["tech_telemetry"] = s_tel_map[code]
 
+    from . import commodity_api
+
+    linked_commodities = commodity_api.get_stock_linked_commodities(code, anchor)
+
     return _envelope({
         "anchor_date": anchor,
         "replay_asof": anchor if is_replay else None,
@@ -2373,4 +2390,35 @@ def company_detail(
         "empirical_history": empirical_history,
         "trend": trend,
         "announcements": announcements,
+        "commodities": linked_commodities,
     })
+
+
+# ---------------------------------------------------------------- 商品期货周期先导雷达（Phase 3）
+@router.get("/commodities")
+def list_commodities(
+    asof: str | None = Query(default=None, description="历史回放截止日期 YYYY-MM-DD"),
+    show_future: bool = Query(default=False, description="回放模式下是否附带 T+5/T+20 后续验证"),
+) -> dict[str, Any]:
+    """48 个核心商品期货主连 × 三层验真周期股总览与实证信号雷达。"""
+    from . import commodity_api
+
+    return _envelope(commodity_api.list_commodities_payload(as_of=asof, show_future=show_future))
+
+
+@router.get("/commodities/{fut_code}")
+def commodity_detail(
+    fut_code: str,
+    days: int = Query(default=360, ge=60, le=1200),
+    stock_code: str | None = Query(default=None, description="同屏对照的核心映射周期股代码"),
+    asof: str | None = Query(default=None, description="历史回放截止日期 YYYY-MM-DD"),
+    show_future: bool = Query(default=False, description="回放模式下是否展示锚点之后的走势"),
+) -> dict[str, Any]:
+    """单个商品期货品种走势 + 映射周期股同屏双轴对照与逐日共振/逃顶信号。"""
+    from . import commodity_api
+
+    return _envelope(
+        commodity_api.commodity_detail_payload(
+            fut_code, days=days, stock_code=stock_code, as_of=asof, show_future=show_future,
+        )
+    )

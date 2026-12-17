@@ -822,6 +822,200 @@ export interface CompanyProfile {
   risk_ann_count: number;
 }
 
+export interface CommoditySignalStats {
+  n: number;
+  w5: number;
+  m5: number;
+  c5: number;
+  w20: number;
+  m20: number;
+  w60: number;
+  m60: number;
+  p75_60: number;
+  w120: number;
+  m120: number;
+}
+
+export interface CommoditySignalMeta {
+  code: string;
+  label: string;
+  short_label: string;
+  tone: string;
+  kind: "buy" | "warn";
+  rule: string;
+  stats: CommoditySignalStats;
+  horizon_text: string;
+}
+
+export interface CommodityPairSignal {
+  code: string;
+  label: string;
+  short_label: string;
+  tone: string;
+  kind: string;
+  proof: string;
+  horizon_text: string;
+  stats?: CommoditySignalStats;
+}
+
+export interface CommodityStockItem {
+  ts_code: string;
+  stock_name: string;
+  sw_l3: string;
+  mainbz_product: string;
+  mainbz_rev_pct: number | null;
+  corr_20d: number | null;
+  close: number | null;
+  s_ret5: number | null;
+  s_ret20: number | null;
+  s_ret60: number | null;
+  valuation_odds: number | null;
+  composite_score?: number | null;
+  rhythm_code: string | null;
+  rhythm_label: string | null;
+  rhythm_tone: string | null;
+  risk_gate?: string | null;
+  fwd5_ret?: number | null;
+  fwd20_ret?: number | null;
+  signals: CommodityPairSignal[];
+}
+
+export interface CommodityItem {
+  fut_code: string;
+  fut_name: string;
+  fut_group: string;
+  unit: string;
+  impact_note: string;
+  commodity_order?: number;
+  trade_date: string;
+  px: number | null;
+  ma20: number | null;
+  ma60: number | null;
+  above_ma20?: boolean;
+  above_ma60?: boolean;
+  ma20_up?: boolean;
+  ret1?: number | null;
+  ret5: number | null;
+  ret10: number | null;
+  ret20: number | null;
+  ret60: number | null;
+  pct_1y: number | null;
+  pct_2y: number | null;
+  dist_ma20?: number | null;
+  ma_state: string;
+  fut_signal_code: string;
+  fut_signal_label: string;
+  fut_signal_tone: string;
+  vol?: number | null;
+  oi?: number | null;
+  stocks?: CommodityStockItem[];
+  pair_signal_codes?: string[];
+}
+
+export interface CommodityGroup {
+  group: string;
+  count: number;
+  items: CommodityItem[];
+}
+
+export interface CommodityRadarHit {
+  fut_code: string;
+  fut_name: string;
+  fut_group: string;
+  fut_px: number | null;
+  fut_unit: string;
+  fut_pct_2y: number | null;
+  fut_ret5: number | null;
+  fut_ret10: number | null;
+  fut_ret20: number | null;
+  ts_code: string;
+  stock_name: string;
+  mainbz_product: string;
+  mainbz_rev_pct: number | null;
+  corr_20d: number | null;
+  close: number | null;
+  s_ret20: number | null;
+  s_ret60: number | null;
+  valuation_odds: number | null;
+  rhythm_label: string | null;
+  fwd5_ret?: number | null;
+  fwd20_ret?: number | null;
+  proof: string;
+}
+
+export interface CommoditiesResp extends Envelope {
+  anchor_date: string | null;
+  replay_asof?: string | null;
+  is_replay?: boolean;
+  show_future?: boolean;
+  oos_label?: string;
+  total_commodities: number;
+  total_links: number;
+  unique_stocks?: number;
+  signal_meta: Record<string, CommoditySignalMeta>;
+  radar: Record<string, CommodityRadarHit[]>;
+  groups: CommodityGroup[];
+  commodities: CommodityItem[];
+}
+
+export interface CommoditySeriesPoint {
+  trade_date: string;
+  px: number | null;
+  ma20: number | null;
+  ma60: number | null;
+  ret5: number | null;
+  ret10: number | null;
+  ret20: number | null;
+  ret60: number | null;
+  pct_2y: number | null;
+  ma_state: string | null;
+  fut_signal_code: string | null;
+  fut_signal_label: string | null;
+  fut_signal_tone: string | null;
+  stock_close: number | null;
+  stock_close_fwd: number | null;
+  stock_ret20: number | null;
+  stock_valuation: number | null;
+  stock_rhythm_code: string | null;
+  stock_rhythm_label: string | null;
+  pair_signals: { code: string; label: string; tone: string; proof: string }[];
+}
+
+export interface CommodityDetailResp extends Envelope {
+  anchor_date: string;
+  replay_asof?: string | null;
+  is_replay?: boolean;
+  show_future?: boolean;
+  commodity: CommodityItem;
+  active_stock: CommodityStockItem | null;
+  stocks: CommodityStockItem[];
+  series: CommoditySeriesPoint[];
+  signal_meta: Record<string, CommoditySignalMeta>;
+}
+
+export interface LinkedCommodity {
+  fut_code: string;
+  fut_name: string;
+  fut_group: string;
+  unit: string;
+  impact_note: string;
+  mainbz_product: string;
+  mainbz_rev_pct: number | null;
+  corr_20d: number | null;
+  trade_date: string;
+  px: number | null;
+  ret5: number | null;
+  ret20: number | null;
+  ret60: number | null;
+  pct_2y: number | null;
+  above_ma20: boolean;
+  ma_state: string;
+  fut_signal_code: string;
+  fut_signal_label: string;
+  fut_signal_tone: string;
+  signals: CommodityPairSignal[];
+}
+
 export interface CompanyDetailResp extends Envelope {
   anchor_date: string;
   oos_label: string;
@@ -831,6 +1025,7 @@ export interface CompanyDetailResp extends Envelope {
   empirical_history?: EmpiricalCardData[];
   trend: SeriesPoint[];
   announcements: CompanyAnn[];
+  commodities?: LinkedCommodity[];
 }
 
 function withReplay(params?: Record<string, unknown>): Record<string, unknown> | undefined {
@@ -879,4 +1074,16 @@ export const api = {
       withReplay(days ? { days } : undefined),
       signal,
     ),
+  commodities: (signal?: AbortSignal) =>
+    get<CommoditiesResp>("/api/commodities", withReplay(), signal),
+  commodityDetail: (futCode: string, days?: number, stockCode?: string, signal?: AbortSignal) => {
+    const p: Record<string, unknown> = {};
+    if (days) p.days = days;
+    if (stockCode) p.stock_code = stockCode;
+    return get<CommodityDetailResp>(
+      `/api/commodities/${encodeURIComponent(futCode)}`,
+      withReplay(Object.keys(p).length ? p : undefined),
+      signal,
+    );
+  },
 };

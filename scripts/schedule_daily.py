@@ -112,6 +112,14 @@ def run_one_day(
         except Exception as exc:  # noqa: BLE001 - 排雷辅助表异常不阻断主行情链路
             result["datasets"][dataset] = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
 
+    # 商品期货主连日更（5 大交易所 × 最近 3 个交易日，仅 ~1.2 秒，零污染历史年份）
+    try:
+        from app.research.commodity import sync_commodity_futures
+
+        result["commodity_futures"] = sync_commodity_futures(day, recent_days=3)
+    except Exception as exc:  # noqa: BLE001 - 期货增量异常不阻断股票主链路
+        result["commodity_futures_error"] = f"{type(exc).__name__}: {exc}"
+
     # 季报自动保鲜：若当年已过季报窗口（4/8/10 月后）且 fin_indicator 落后，自动增量补齐当年季报（VIP 接口约 5 秒）
     try:
         from app.db.lake import read_dataset

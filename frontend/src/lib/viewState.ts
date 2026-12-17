@@ -32,10 +32,18 @@ export interface ChainsViewState {
   scrollY: number;
 }
 
+export interface CommoditiesViewState {
+  group: string;
+  signalFilter: string;
+  keyword: string;
+  scrollY: number;
+}
+
 interface AllViewStates {
   stocks: StocksViewState;
   cockpit: CockpitViewState;
   chains: ChainsViewState;
+  commodities: CommoditiesViewState;
 }
 
 function defaultStates(): AllViewStates {
@@ -66,6 +74,12 @@ function defaultStates(): AllViewStates {
       style: "",
       scrollY: 0,
     },
+    commodities: {
+      group: "",
+      signalFilter: "",
+      keyword: "",
+      scrollY: 0,
+    },
   };
 }
 
@@ -78,6 +92,7 @@ function loadPersisted(): AllViewStates {
     if (parsed.stocks) Object.assign(base.stocks, parsed.stocks);
     if (parsed.cockpit) Object.assign(base.cockpit, parsed.cockpit);
     if (parsed.chains) Object.assign(base.chains, parsed.chains);
+    if (parsed.commodities) Object.assign(base.commodities, parsed.commodities);
   } catch {
     // 隐私模式或存储受限时自动退回纯内存持久化
   }
@@ -101,6 +116,7 @@ watch(
 export const stocksState = store.stocks;
 export const cockpitState = store.cockpit;
 export const chainsState = store.chains;
+export const commoditiesState = store.commodities;
 
 export function resetStocksState(): void {
   Object.assign(store.stocks, defaultStates().stocks);

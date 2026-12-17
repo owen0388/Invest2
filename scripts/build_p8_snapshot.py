@@ -62,6 +62,7 @@ def main() -> int:
 
     # 产业链与细分环节快照（Phase 1）+ 公司深度研究快照（Phase 2）+ 7年实证赔率快照
     from app.research.chains import build_chain_snapshots
+    from app.research.commodity import build_commodity_snapshots
     from app.research.company import build_company_snapshots
     from app.research.empirical import build_empirical_snapshots
     from app.research.market_regime import build_market_regime_snapshot
@@ -69,6 +70,9 @@ def main() -> int:
     chains_meta = build_chain_snapshots(meta.get("anchor_date"), persist=True)
     print(f"[p8] 产业链: {chains_meta.get('chains', 0)} 条链 / {chains_meta.get('nodes', 0)} 个环节 / "
           f"{chains_meta.get('stocks', 0)} 只核心股")
+    comm_meta = build_commodity_snapshots(meta.get("anchor_date"), persist=True, full_hist=args.full_hist)
+    print(f"[p8] 商品周期: {comm_meta.get('status')} / {comm_meta.get('commodities', 0)} 品种 / "
+          f"{comm_meta.get('links', 0)} 映射 ({comm_meta.get('trend_mode', 'full')})")
     comp_meta = build_company_snapshots(meta.get("anchor_date"), persist=True, full_hist=args.full_hist)
     print(f"[p8] 公司研究: {comp_meta.get('companies', 0)} 家公司 / 主营覆盖 {comp_meta.get('mainbz_covered', 0)} / "
           f"公告 {comp_meta.get('announcements', 0)} 条 ({comp_meta.get('trend_mode', 'full')})")

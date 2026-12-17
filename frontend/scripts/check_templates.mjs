@@ -18,6 +18,8 @@ import Radar from "../src/views/Radar";
 import Chains from "../src/views/Chains";
 import ChainDetail from "../src/views/ChainDetail";
 import NodeDetail from "../src/views/NodeDetail";
+import Commodities from "../src/views/Commodities";
+import CommodityDetail from "../src/views/CommodityDetail";
 import CompanyDetail from "../src/views/CompanyDetail";
 import Boards from "../src/views/Boards";
 import Etfs from "../src/views/Etfs";
@@ -30,7 +32,7 @@ import DataTable from "../src/components/DataTable";
 import LineChart from "../src/components/LineChart";
 import App from "../src/App";
 
-const roots = { Radar, Chains, ChainDetail, NodeDetail, CompanyDetail, Boards, Etfs, Stocks, BoardDetail, Shadow, Methodology, StatusBar, DataTable, LineChart, App };
+const roots = { Radar, Chains, ChainDetail, NodeDetail, Commodities, CommodityDetail, CompanyDetail, Boards, Etfs, Stocks, BoardDetail, Shadow, Methodology, StatusBar, DataTable, LineChart, App };
 
 function collect(comp, name, seen, out) {
   if (!comp || typeof comp !== "object" || seen.has(comp)) return;

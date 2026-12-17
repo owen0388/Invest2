@@ -6,12 +6,13 @@ import { navigate } from "../lib/router";
 
 const KIND_META: Record<string, { label: string; cls: string }> = {
   s: { label: "个股", cls: "kw-kind-s" },
+  f: { label: "期货", cls: "kw-kind-f" },
   b: { label: "板块", cls: "kw-kind-b" },
   c: { label: "产业链", cls: "kw-kind-c" },
   n: { label: "环节", cls: "kw-kind-n" },
 };
 
-const KIND_ORDER: Record<string, number> = { s: 0, c: 1, n: 2, b: 3 };
+const KIND_ORDER: Record<string, number> = { s: 0, f: 1, c: 2, n: 3, b: 4 };
 
 // 全局导出开关，方便顶栏按钮也能主动唤起键盘精灵
 export const wizardOpen = ref(false);
@@ -92,6 +93,7 @@ export default defineComponent({
       const [kind, id] = item;
       close();
       if (kind === "s") navigate("company", id);
+      else if (kind === "f") navigate("commodity", id);
       else if (kind === "b") navigate("board", id);
       else if (kind === "c") navigate("chain", id);
       else if (kind === "n") navigate("node", id);

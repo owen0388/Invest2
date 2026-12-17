@@ -109,6 +109,16 @@ export default defineComponent({
     function openChain(chainId: string) {
       navigate("chain", chainId);
     }
+    function openCommodity(futCode: string) {
+      navigate("commodity", `${futCode}:${props.tsCode}`);
+    }
+    function sigBadgeCls(tone: string | null | undefined): string {
+      if (tone === "good") return "comm-badge-good";
+      if (tone === "bad") return "comm-badge-bad";
+      if (tone === "warn") return "comm-badge-warn";
+      if (tone === "info") return "comm-badge-info";
+      return "comm-badge-muted";
+    }
     function retCls(v: number | null | undefined): string {
       if (v === null || v === undefined || !Number.isFinite(v)) return "";
       return v >= 0 ? "up" : "down";
@@ -155,7 +165,7 @@ export default defineComponent({
     return {
       data, error, days, dayOptions, trendLabels, trendSeries, finColumns,
       selectedDate, onSelectDate, resetDate, activeEmpirical, activeEmpiricalDate, isHistorical, activeTrendPoint,
-      goBack, openNode, openChain, retCls, pct0, fmtPx,
+      goBack, openNode, openChain, openCommodity, sigBadgeCls, retCls, pct0, fmtPx,
       money, moneyFromQian, moneyFromWan, num, pct, roleNames, STAGE_LABEL,
     };
   },
@@ -207,6 +217,50 @@ export default defineComponent({
 
         <EmpiricalCard v-if="activeEmpirical" :empirical="activeEmpirical" mode="stock"
                        :active-date="activeEmpiricalDate" :is-historical="isHistorical" @reset-date="resetDate" />
+
+        <div v-if="data.commodities && data.commodities.length" class="panel comm-company-box">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <h2 style="margin:0;">关联商品期货先导风向标（点击展开股期双轴对照图）</h2>
+            <span class="muted" style="font-size:12px;">领先财报 1~2 季度观测产品价格周期与高位逃顶信号</span>
+          </div>
+          <div class="comm-company-grid">
+            <article v-for="cm in data.commodities" :key="cm.fut_code"
+                     class="comm-company-item"
+                     :class="{
+                       'comm-card-bad': cm.fut_signal_tone === 'bad' || cm.signals.some(x => x.code === 'HIGH_TOP_ESCAPE'),
+                       'comm-card-good': cm.fut_signal_tone === 'good' || cm.signals.some(x => x.kind === 'buy'),
+                     }"
+                     @click="openCommodity(cm.fut_code)">
+              <div class="comm-company-top">
+                <div>
+                  <strong>{{ cm.fut_name }}</strong>
+                  <span class="muted" style="font-size:11.5px;margin-left:5px;">{{ cm.fut_code }}</span>
+                  <span v-if="cm.mainbz_rev_pct !== null && cm.mainbz_rev_pct !== undefined && cm.mainbz_rev_pct > 0"
+                        class="comm-mini-tag" style="margin-left:6px;">
+                    {{ cm.mainbz_product || '主营' }} {{ cm.mainbz_rev_pct.toFixed(0) }}%
+                  </span>
+                  <span v-if="cm.corr_20d !== null && cm.corr_20d !== undefined" class="comm-mini-tag muted" style="margin-left:4px;">
+                    相关 r={{ cm.corr_20d.toFixed(2) }}
+                  </span>
+                </div>
+                <span class="comm-sig-badge" :class="sigBadgeCls(cm.fut_signal_tone)">{{ cm.fut_signal_label }}</span>
+              </div>
+              <div class="comm-company-metrics">
+                <span>主连 <b>{{ cm.px !== null ? (cm.px >= 1000 ? cm.px.toFixed(0) : cm.px.toFixed(2)) : '–' }}</b> {{ cm.unit }}</span>
+                <span>2年分位 <b>{{ pct0(cm.pct_2y) }}</b></span>
+                <span :class="retCls(cm.ret20)">20日 {{ pct(cm.ret20) }}</span>
+                <span :class="retCls(cm.ret60)">60日 {{ pct(cm.ret60) }}</span>
+                <span class="muted">{{ cm.ma_state }}</span>
+              </div>
+              <div v-if="cm.signals.length" class="comm-company-sigs">
+                <span v-for="sig in cm.signals" :key="sig.code"
+                      class="comm-sig-badge" :class="sigBadgeCls(sig.tone)">
+                  {{ sig.label }} · {{ sig.proof }}
+                </span>
+              </div>
+            </article>
+          </div>
+        </div>
 
         <div class="panel">
           <h2>产业链位置与受益逻辑</h2>

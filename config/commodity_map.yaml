@@ -1,0 +1,2484 @@
+version: 1
+generated_method: '3-layer verified: fin_mainbz product revenue + SW L3 industry boundary + 5y 20d return correlation'
+groups:
+- 锂电与光伏硅
+- 有色与小金属
+- 贵金属
+- 能源与远洋航运
+- 黑色与煤炭
+- 煤化工与氯碱建材
+- 石化化纤与橡胶
+- 农林牧渔与造纸
+commodities:
+- fut_code: LC.GFE
+  name: 碳酸锂
+  group: 锂电与光伏硅
+  unit: 元/吨
+  sw_l3:
+  - 锂
+  - 电池化学品
+  impact_note: 上游锂矿/盐湖/六氟磷酸锂涨价直接增厚盈利
+  stocks:
+  - ts_code: 002466.SZ
+    name: 天齐锂业
+    sw_l3: 锂
+    mainbz_product: 锂化合物及衍生品
+    mainbz_rev_pct: 99.8
+    corr_20d: 0.56
+  - ts_code: 002192.SZ
+    name: 融捷股份
+    sw_l3: 锂
+    mainbz_product: 锂精矿
+    mainbz_rev_pct: 91.8
+    corr_20d: 0.54
+  - ts_code: 002240.SZ
+    name: 盛新锂能
+    sw_l3: 锂
+    mainbz_product: 锂产品
+    mainbz_rev_pct: 100.0
+    corr_20d: 0.61
+  - ts_code: 002460.SZ
+    name: 赣锋锂业
+    sw_l3: 锂
+    mainbz_product: 锂系列产品
+    mainbz_rev_pct: 55.8
+    corr_20d: 0.46
+  - ts_code: 002709.SZ
+    name: 天赐材料
+    sw_l3: 电池化学品
+    mainbz_product: 锂离子电池材料
+    mainbz_rev_pct: 90.4
+    corr_20d: 0.44
+  - ts_code: 603026.SH
+    name: 石大胜华
+    sw_l3: 电池化学品
+    mainbz_product: 产品销售：锂离子电池相关材料
+    mainbz_rev_pct: 100.0
+    corr_20d: 0.37
+  - ts_code: 688275.SH
+    name: 万润新能
+    sw_l3: 电池化学品
+    mainbz_product: 磷酸铁锂
+    mainbz_rev_pct: 97.1
+    corr_20d: 0.39
+  - ts_code: 688778.SH
+    name: 厦钨新能
+    sw_l3: 电池化学品
+    mainbz_product: 钴酸锂
+    mainbz_rev_pct: 97.6
+    corr_20d: 0.31
+  - ts_code: 002407.SZ
+    name: 多氟多
+    sw_l3: 电池化学品
+    mainbz_product: 新能源材料(六氟磷酸锂)
+    mainbz_rev_pct: 33.2
+    corr_20d: 0.41
+  - ts_code: 002738.SZ
+    name: 中矿资源
+    sw_l3: 锂
+    mainbz_product: 锂盐/锂辉石
+    mainbz_rev_pct: 68.5
+    corr_20d: 0.67
+  - ts_code: 000792.SZ
+    name: 盐湖股份
+    sw_l3: 钾肥
+    mainbz_product: 碳酸锂/钾肥
+    mainbz_rev_pct: 28.0
+    corr_20d: 0.67
+- fut_code: SI.GFE
+  name: 工业硅
+  group: 锂电与光伏硅
+  unit: 元/吨
+  sw_l3:
+  - 有机硅
+  - 硅料硅片
+  - 其他化学制品
+  impact_note: 上游金属硅/有机硅一体化龙头受益涨价
+  stocks:
+  - ts_code: 603260.SH
+    name: 合盛硅业
+    sw_l3: 有机硅
+    mainbz_product: 有机硅
+    mainbz_rev_pct: 91.0
+    corr_20d: 0.38
+  - ts_code: 688303.SH
+    name: 大全能源
+    sw_l3: 硅料硅片
+    mainbz_product: 高纯多晶硅
+    mainbz_rev_pct: 98.7
+    corr_20d: 0.55
+  - ts_code: 600438.SH
+    name: 通威股份
+    sw_l3: 硅料硅片
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.64
+  - ts_code: 300041.SZ
+    name: 回天新材
+    sw_l3: 有机硅
+    mainbz_product: 有机硅胶
+    mainbz_rev_pct: 46.7
+    corr_20d: 0.31
+  - ts_code: 300727.SZ
+    name: 润禾材料
+    sw_l3: 有机硅
+    mainbz_product: 有机硅深加工产品
+    mainbz_rev_pct: 61.6
+    corr_20d: 0.16
+  - ts_code: 600596.SH
+    name: 新安股份
+    sw_l3: 农药
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.31
+  - ts_code: 002068.SZ
+    name: 黑猫股份
+    sw_l3: 炭黑
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.26
+  - ts_code: 603938.SH
+    name: 三孚股份
+    sw_l3: 其他化学原料
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.22
+- fut_code: PS.GFE
+  name: 多晶硅
+  group: 锂电与光伏硅
+  unit: 元/吨
+  sw_l3:
+  - 硅料硅片
+  - 光伏电池组件
+  - 有机硅
+  impact_note: 光伏最上游硅料环节，强周期价格弹性
+  stocks:
+  - ts_code: 688303.SH
+    name: 大全能源
+    sw_l3: 硅料硅片
+    mainbz_product: 高纯多晶硅
+    mainbz_rev_pct: 98.7
+    corr_20d: 0.58
+  - ts_code: 603260.SH
+    name: 合盛硅业
+    sw_l3: 有机硅
+    mainbz_product: 工业硅
+    mainbz_rev_pct: 44.3
+    corr_20d: 0.46
+  - ts_code: 600438.SH
+    name: 通威股份
+    sw_l3: 硅料硅片
+    mainbz_product: 高纯晶硅、化工及相关业务
+    mainbz_rev_pct: 19.0
+    corr_20d: 0.63
+  - ts_code: 002129.SZ
+    name: TCL中环
+    sw_l3: 硅料硅片
+    mainbz_product: 光伏硅片
+    mainbz_rev_pct: 42.1
+    corr_20d: 0.3
+  - ts_code: 603185.SH
+    name: 弘元绿能
+    sw_l3: 硅料硅片
+    mainbz_product: 硅片及硅棒
+    mainbz_rev_pct: 33.2
+    corr_20d: 0.55
+  - ts_code: 600089.SH
+    name: 特变电工
+    sw_l3: 输变电设备
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.23
+- fut_code: CU.SHF
+  name: 沪铜
+  group: 有色与小金属
+  unit: 元/吨
+  sw_l3:
+  - 铜
+  impact_note: 矿产铜自给率越高，铜价弹性越大
+  stocks:
+  - ts_code: 600362.SH
+    name: 江西铜业
+    sw_l3: 铜
+    mainbz_product: 阴极铜
+    mainbz_rev_pct: 74.9
+    corr_20d: 0.63
+  - ts_code: 000630.SZ
+    name: 铜陵有色
+    sw_l3: 铜
+    mainbz_product: 铜产品
+    mainbz_rev_pct: 82.5
+    corr_20d: 0.54
+  - ts_code: 000878.SZ
+    name: 云南铜业
+    sw_l3: 铜
+    mainbz_product: 阴极铜
+    mainbz_rev_pct: 76.6
+    corr_20d: 0.58
+  - ts_code: 601168.SH
+    name: 西部矿业
+    sw_l3: 铜
+    mainbz_product: 铜类产品
+    mainbz_rev_pct: 70.1
+    corr_20d: 0.56
+  - ts_code: 601609.SH
+    name: 金田股份
+    sw_l3: 铜
+    mainbz_product: 铜线(排)
+    mainbz_rev_pct: 91.2
+    corr_20d: 0.24
+  - ts_code: 601899.SH
+    name: 紫金矿业
+    sw_l3: 铜
+    mainbz_product: 冶炼产铜
+    mainbz_rev_pct: 30.9
+    corr_20d: 0.63
+  - ts_code: 000737.SZ
+    name: 北方铜业
+    sw_l3: 铜
+    mainbz_product: 阴极铜
+    mainbz_rev_pct: 74.1
+    corr_20d: 0.51
+  - ts_code: 603993.SH
+    name: 洛阳钼业
+    sw_l3: 铜
+    mainbz_product: 矿山采掘及加工：铜
+    mainbz_rev_pct: 26.7
+    corr_20d: 0.5
+- fut_code: AL.SHF
+  name: 沪铝
+  group: 有色与小金属
+  unit: 元/吨
+  sw_l3:
+  - 铝
+  impact_note: 电解铝产能天花板明确，铝价上涨吨铝利润弹性极大
+  stocks:
+  - ts_code: 002532.SZ
+    name: 天山铝业
+    sw_l3: 铝
+    mainbz_product: 销售自产铝锭
+    mainbz_rev_pct: 87.7
+    corr_20d: 0.64
+  - ts_code: 601600.SH
+    name: 中国铝业
+    sw_l3: 铝
+    mainbz_product: 原铝
+    mainbz_rev_pct: 85.9
+    corr_20d: 0.65
+  - ts_code: 000933.SZ
+    name: 神火股份
+    sw_l3: 铝
+    mainbz_product: 电解铝
+    mainbz_rev_pct: 70.3
+    corr_20d: 0.69
+  - ts_code: 000807.SZ
+    name: 云铝股份
+    sw_l3: 铝
+    mainbz_product: 电解铝
+    mainbz_rev_pct: 56.8
+    corr_20d: 0.71
+  - ts_code: 000612.SZ
+    name: 焦作万方
+    sw_l3: 铝
+    mainbz_product: 铝液
+    mainbz_rev_pct: 89.2
+    corr_20d: 0.55
+  - ts_code: 600219.SH
+    name: 南山铝业
+    sw_l3: 铝
+    mainbz_product: 氧化铝粉
+    mainbz_rev_pct: 25.6
+    corr_20d: 0.54
+  - ts_code: 600595.SH
+    name: 中孚实业
+    sw_l3: 铝
+    mainbz_product: 电解铝
+    mainbz_rev_pct: 32.0
+    corr_20d: 0.49
+  - ts_code: 601388.SH
+    name: 怡球资源
+    sw_l3: 铝
+    mainbz_product: 铝锭销售
+    mainbz_rev_pct: 61.6
+    corr_20d: 0.42
+- fut_code: AO.SHF
+  name: 氧化铝
+  group: 有色与小金属
+  unit: 元/吨
+  sw_l3:
+  - 铝
+  impact_note: 电解铝直接上游原料，氧化铝外售比例高者最受益
+  stocks:
+  - ts_code: 601600.SH
+    name: 中国铝业
+    sw_l3: 铝
+    mainbz_product: 原铝
+    mainbz_rev_pct: 85.9
+    corr_20d: 0.3
+  - ts_code: 000933.SZ
+    name: 神火股份
+    sw_l3: 铝
+    mainbz_product: 电解铝
+    mainbz_rev_pct: 70.3
+    corr_20d: 0.26
+  - ts_code: 000807.SZ
+    name: 云铝股份
+    sw_l3: 铝
+    mainbz_product: 电解铝
+    mainbz_rev_pct: 56.8
+    corr_20d: 0.09
+  - ts_code: 600219.SH
+    name: 南山铝业
+    sw_l3: 铝
+    mainbz_product: 氧化铝粉
+    mainbz_rev_pct: 25.6
+    corr_20d: 0.31
+  - ts_code: 002532.SZ
+    name: 天山铝业
+    sw_l3: 铝
+    mainbz_product: 销售氧化铝
+    mainbz_rev_pct: 23.1
+    corr_20d: 0.27
+  - ts_code: 002379.SZ
+    name: 宏桥控股
+    sw_l3: 铝
+    mainbz_product: 氧化铝销售
+    mainbz_rev_pct: 20.1
+    corr_20d: 0.17
+- fut_code: AD.SHF
+  name: 铸造铝合金
+  group: 有色与小金属
+  unit: 元/吨
+  sw_l3:
+  - 铝
+  impact_note: 再生铝与汽车压铸铝合金龙头受益加工与库存重估
+  stocks:
+  - ts_code: 002532.SZ
+    name: 天山铝业
+    sw_l3: 铝
+    mainbz_product: 销售自产铝锭
+    mainbz_rev_pct: 64.6
+    corr_20d: 0.64
+  - ts_code: 000807.SZ
+    name: 云铝股份
+    sw_l3: 铝
+    mainbz_product: 电解铝
+    mainbz_rev_pct: 56.8
+    corr_20d: 0.65
+  - ts_code: 300428.SZ
+    name: 立中集团
+    sw_l3: 轮胎轮毂
+    mainbz_product: 铸造铝合金
+    mainbz_rev_pct: 88.1
+    corr_20d: 0.32
+  - ts_code: 000933.SZ
+    name: 神火股份
+    sw_l3: 铝
+    mainbz_product: 电解铝
+    mainbz_rev_pct: 70.3
+    corr_20d: 0.63
+  - ts_code: 002996.SZ
+    name: 顺博合金
+    sw_l3: 铝
+    mainbz_product: 铝合金锭(液)
+    mainbz_rev_pct: 94.0
+    corr_20d: 0.43
+  - ts_code: 601388.SH
+    name: 怡球资源
+    sw_l3: 铝
+    mainbz_product: 铝锭销售
+    mainbz_rev_pct: 61.6
+    corr_20d: 0.38
+  - ts_code: 601600.SH
+    name: 中国铝业
+    sw_l3: 铝
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.56
+  - ts_code: 600595.SH
+    name: 中孚实业
+    sw_l3: 铝
+    mainbz_product: 电解铝
+    mainbz_rev_pct: 32.0
+    corr_20d: 0.58
+- fut_code: ZN.SHF
+  name: 沪锌
+  group: 有色与小金属
+  unit: 元/吨
+  sw_l3:
+  - 铅锌
+  impact_note: 铅锌矿山采选龙头直接吃锌价弹性
+  stocks:
+  - ts_code: 002114.SZ
+    name: 罗平锌电
+    sw_l3: 铅锌
+    mainbz_product: 锌锭
+    mainbz_rev_pct: 82.0
+    corr_20d: 0.39
+  - ts_code: 600497.SH
+    name: 驰宏锌锗
+    sw_l3: 铅锌
+    mainbz_product: 锌产品
+    mainbz_rev_pct: 60.4
+    corr_20d: 0.47
+  - ts_code: 600961.SH
+    name: 株冶集
+    sw_l3: 铅锌
+    mainbz_product: 锌及锌合金
+    mainbz_rev_pct: 56.7
+    corr_20d: 0.24
+  - ts_code: 603132.SH
+    name: 金徽股份
+    sw_l3: 铅锌
+    mainbz_product: 锌精矿
+    mainbz_rev_pct: 67.5
+    corr_20d: 0.35
+  - ts_code: 920634.BJ
+    name: 新威凌
+    sw_l3: 铅锌
+    mainbz_product: 球状锌粉
+    mainbz_rev_pct: 99.5
+    corr_20d: 0.13
+  - ts_code: 000060.SZ
+    name: 中金岭南
+    sw_l3: 铅锌
+    mainbz_product: 铅锌冶炼产品
+    mainbz_rev_pct: 14.5
+    corr_20d: 0.39
+  - ts_code: 601020.SH
+    name: 华钰矿业
+    sw_l3: 铅锌
+    mainbz_product: 锌精矿
+    mainbz_rev_pct: 14.6
+    corr_20d: 0.35
+  - ts_code: 000758.SZ
+    name: 中色股份
+    sw_l3: 铅锌
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.39
+- fut_code: PB.SHF
+  name: 沪铅
+  group: 有色与小金属
+  unit: 元/吨
+  sw_l3:
+  - 铅锌
+  impact_note: 铅矿采选与冶炼龙头
+  stocks:
+  - ts_code: 601020.SH
+    name: 华钰矿业
+    sw_l3: 铅锌
+    mainbz_product: 铅锑精矿含银
+    mainbz_rev_pct: 43.1
+    corr_20d: 0.36
+  - ts_code: 600531.SH
+    name: 豫光金铅
+    sw_l3: 铅锌
+    mainbz_product: 铅产品
+    mainbz_rev_pct: 21.2
+    corr_20d: 0.19
+  - ts_code: 600497.SH
+    name: 驰宏锌锗
+    sw_l3: 铅锌
+    mainbz_product: 铅产品
+    mainbz_rev_pct: 10.2
+    corr_20d: 0.22
+  - ts_code: 000060.SZ
+    name: 中金岭南
+    sw_l3: 铅锌
+    mainbz_product: 铅锌冶炼产品
+    mainbz_rev_pct: 14.5
+    corr_20d: 0.17
+  - ts_code: 600338.SH
+    name: 西藏珠峰
+    sw_l3: 铅锌
+    mainbz_product: 铅精矿(含银)
+    mainbz_rev_pct: 56.5
+    corr_20d: 0.11
+  - ts_code: 002114.SZ
+    name: 罗平锌电
+    sw_l3: 铅锌
+    mainbz_product: 铅渣(铅矿)
+    mainbz_rev_pct: 1.8
+    corr_20d: 0.22
+  - ts_code: 000603.SZ
+    name: 盛达资源
+    sw_l3: 铅锌
+    mainbz_product: 铅精粉(含银)
+    mainbz_rev_pct: 42.2
+    corr_20d: 0.13
+  - ts_code: 603132.SH
+    name: 金徽股份
+    sw_l3: 铅锌
+    mainbz_product: 铅精矿
+    mainbz_rev_pct: 18.9
+    corr_20d: 0.29
+- fut_code: NI.SHF
+  name: 沪镍
+  group: 有色与小金属
+  unit: 元/吨
+  sw_l3:
+  - 镍
+  - 钴
+  - 其他小金属
+  impact_note: 红土镍矿与新能源硫酸镍一体化龙头
+  stocks:
+  - ts_code: 603799.SH
+    name: 华友钴业
+    sw_l3: 钴
+    mainbz_product: 镍产品
+    mainbz_rev_pct: 46.5
+    corr_20d: 0.13
+  - ts_code: 300919.SZ
+    name: 中伟新材
+    sw_l3: 电池化学品
+    mainbz_product: 电池材料：镍系材料：三元前驱体
+    mainbz_rev_pct: 34.6
+    corr_20d: 0.09
+  - ts_code: 002340.SZ
+    name: 格林美
+    sw_l3: 电池化学品
+    mainbz_product: 镍资源(MHP、镍板)
+    mainbz_rev_pct: 19.7
+    corr_20d: 0.14
+  - ts_code: 600711.SH
+    name: 盛屯矿业
+    sw_l3: 铜
+    mainbz_product: 镍产品
+    mainbz_rev_pct: 14.3
+    corr_20d: 0.17
+  - ts_code: 603993.SH
+    name: 洛阳钼业
+    sw_l3: 铜
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.23
+- fut_code: SN.SHF
+  name: 沪锡
+  group: 有色与小金属
+  unit: 元/吨
+  sw_l3:
+  - 其他小金属
+  - 铅锌
+  impact_note: 全球稀缺锡矿资源，供给刚性极强
+  stocks:
+  - ts_code: 000960.SZ
+    name: 锡业股份
+    sw_l3: 其他小金属
+    mainbz_product: 锡锭
+    mainbz_rev_pct: 53.0
+    corr_20d: 0.65
+  - ts_code: 600301.SH
+    name: 华锡有色
+    sw_l3: 其他小金属
+    mainbz_product: 锡锭
+    mainbz_rev_pct: 45.5
+    corr_20d: 0.4
+  - ts_code: 000426.SZ
+    name: 兴业银锡
+    sw_l3: 铅锌
+    mainbz_product: 矿产锡
+    mainbz_rev_pct: 29.7
+    corr_20d: 0.48
+- fut_code: AU.SHF
+  name: 沪金
+  group: 贵金属
+  unit: 元/克
+  sw_l3:
+  - 黄金
+  impact_note: 纯金矿开采企业，毛利几乎全吃金价涨幅
+  stocks:
+  - ts_code: 601069.SH
+    name: 西部黄金
+    sw_l3: 黄金
+    mainbz_product: 黄金产品：外购金
+    mainbz_rev_pct: 99.7
+    corr_20d: 0.6
+  - ts_code: 600988.SH
+    name: 赤峰黄金
+    sw_l3: 黄金
+    mainbz_product: 矿产金
+    mainbz_rev_pct: 89.7
+    corr_20d: 0.59
+  - ts_code: 600547.SH
+    name: 山东黄金
+    sw_l3: 黄金
+    mainbz_product: 外购金
+    mainbz_rev_pct: 88.2
+    corr_20d: 0.7
+  - ts_code: 002155.SZ
+    name: 湖南黄金
+    sw_l3: 黄金
+    mainbz_product: 黄金
+    mainbz_rev_pct: 93.7
+    corr_20d: 0.42
+  - ts_code: 600489.SH
+    name: 中金黄金
+    sw_l3: 黄金
+    mainbz_product: 金
+    mainbz_rev_pct: 63.4
+    corr_20d: 0.73
+  - ts_code: 001337.SZ
+    name: 四川黄金
+    sw_l3: 黄金
+    mainbz_product: 金精矿
+    mainbz_rev_pct: 100.0
+    corr_20d: 0.58
+  - ts_code: 601899.SH
+    name: 紫金矿业
+    sw_l3: 铜
+    mainbz_product: 冶炼加工及贸易金
+    mainbz_rev_pct: 54.6
+    corr_20d: 0.62
+  - ts_code: 300139.SZ
+    name: 晓程科技
+    sw_l3: 黄金
+    mainbz_product: 黄金
+    mainbz_rev_pct: 82.1
+    corr_20d: 0.63
+- fut_code: AG.SHF
+  name: 沪银
+  group: 贵金属
+  unit: 元/千克
+  sw_l3:
+  - 白银
+  - 铅锌
+  - 黄金
+  impact_note: 矿产白银核心标的，弹性通常大于黄金
+  stocks:
+  - ts_code: 000603.SZ
+    name: 盛达资源
+    sw_l3: 铅锌
+    mainbz_product: 铅精粉(含银)
+    mainbz_rev_pct: 80.5
+    corr_20d: 0.71
+  - ts_code: 002716.SZ
+    name: 湖南白银
+    sw_l3: 白银
+    mainbz_product: 白银
+    mainbz_rev_pct: 64.9
+    corr_20d: 0.7
+  - ts_code: 000426.SZ
+    name: 兴业银锡
+    sw_l3: 铅锌
+    mainbz_product: 矿产银
+    mainbz_rev_pct: 39.2
+    corr_20d: 0.74
+  - ts_code: 600531.SH
+    name: 豫光金铅
+    sw_l3: 铅锌
+    mainbz_product: 银产品
+    mainbz_rev_pct: 27.7
+    corr_20d: 0.61
+  - ts_code: 600338.SH
+    name: 西藏珠峰
+    sw_l3: 铅锌
+    mainbz_product: 铅精矿(含银)
+    mainbz_rev_pct: 65.0
+    corr_20d: 0.35
+  - ts_code: 000975.SZ
+    name: 山金国际
+    sw_l3: 黄金
+    mainbz_product: 白银贸易
+    mainbz_rev_pct: 23.3
+    corr_20d: 0.56
+  - ts_code: 601069.SH
+    name: 西部黄金
+    sw_l3: 黄金
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.47
+  - ts_code: 601020.SH
+    name: 华钰矿业
+    sw_l3: 铅锌
+    mainbz_product: 铅锑精矿含银
+    mainbz_rev_pct: 40.8
+    corr_20d: 0.38
+- fut_code: PT.GFE
+  name: 铂
+  group: 贵金属
+  unit: 元/克
+  sw_l3:
+  - 其他小金属
+  - 黄金
+  - 其他化学制品
+  impact_note: 铂族金属冶炼回收与贵金属催化核心标的
+  stocks:
+  - ts_code: 688269.SH
+    name: 凯立新材
+    sw_l3: 其他化学制品
+    mainbz_product: 均相催化剂
+    mainbz_rev_pct: 94.4
+    corr_20d: 0.6
+  - ts_code: 920974.BJ
+    name: 凯大催化
+    sw_l3: 其他化学制品
+    mainbz_product: 催化剂产品销售
+    mainbz_rev_pct: 99.7
+    corr_20d: 0.51
+  - ts_code: 688267.SH
+    name: 中触媒
+    sw_l3: 其他化学制品
+    mainbz_product: 特种分子筛及催化剂系列
+    mainbz_rev_pct: 98.0
+    corr_20d: 0.44
+  - ts_code: 600281.SH
+    name: 华阳新材
+    sw_l3: 其他小金属
+    mainbz_product: 铂合金网
+    mainbz_rev_pct: 73.0
+    corr_20d: 0.39
+  - ts_code: 600547.SH
+    name: 山东黄金
+    sw_l3: 黄金
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.64
+  - ts_code: 688659.SH
+    name: 元琛科技
+    sw_l3: 其他化学制品
+    mainbz_product: 催化剂
+    mainbz_rev_pct: 65.4
+    corr_20d: 0.36
+  - ts_code: 920099.BJ
+    name: 瑞华技术
+    sw_l3: 其他化学制品
+    mainbz_product: 催化剂
+    mainbz_rev_pct: 41.2
+    corr_20d: 0.48
+  - ts_code: 600459.SH
+    name: 贵研铂业
+    sw_l3: 其他小金属
+    mainbz_product: 贵金属产品：贵金属前驱体材料
+    mainbz_rev_pct: 10.1
+    corr_20d: 0.36
+- fut_code: PD.GFE
+  name: 钯
+  group: 贵金属
+  unit: 元/克
+  sw_l3:
+  - 其他小金属
+  - 其他化学制品
+  impact_note: 汽车尾气催化与钯资源回收标的
+  stocks:
+  - ts_code: 600459.SH
+    name: 贵研铂业
+    sw_l3: 其他小金属
+    mainbz_product: 贵金属再生资源材料
+    mainbz_rev_pct: 100.0
+    corr_20d: 0.34
+  - ts_code: 301026.SZ
+    name: 浩通科技
+    sw_l3: 其他小金属
+    mainbz_product: 贵金属
+    mainbz_rev_pct: 97.6
+    corr_20d: 0.6
+  - ts_code: 920038.BJ
+    name: 森合高科
+    sw_l3: 其他化学制品
+    mainbz_product: 环保型贵金属选矿剂
+    mainbz_rev_pct: 94.0
+    corr_20d: 0.17
+  - ts_code: 600988.SH
+    name: 赤峰黄金
+    sw_l3: 黄金
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.5
+  - ts_code: 688679.SH
+    name: 通源环境
+    sw_l3: 固废治理
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.29
+  - ts_code: 600281.SH
+    name: 华阳新材
+    sw_l3: 其他小金属
+    mainbz_product: 贵金属化合物
+    mainbz_rev_pct: 23.3
+    corr_20d: 0.25
+  - ts_code: 300811.SZ
+    name: 铂科新材
+    sw_l3: 磁性材料
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.13
+- fut_code: SC.INE
+  name: 原油
+  group: 能源与远洋航运
+  unit: 元/桶
+  sw_l3:
+  - 油气开采Ⅲ
+  - 油田服务
+  - 油气及炼化工程
+  - 炼油化工
+  impact_note: 上游油气开采与油服资本开支直接受益油价上行
+  stocks:
+  - ts_code: 600938.SH
+    name: 中国海油
+    sw_l3: 油气开采Ⅲ
+    mainbz_product: 油气销售
+    mainbz_rev_pct: 84.3
+    corr_20d: 0.57
+  - ts_code: 601808.SH
+    name: 中海油服
+    sw_l3: 油田服务
+    mainbz_product: 油田技术服务
+    mainbz_rev_pct: 84.3
+    corr_20d: 0.43
+  - ts_code: 603619.SH
+    name: 中曼石油
+    sw_l3: 油田服务
+    mainbz_product: 原油及衍生品
+    mainbz_rev_pct: 56.5
+    corr_20d: 0.47
+  - ts_code: 300191.SZ
+    name: 潜能恒信
+    sw_l3: 油气及炼化工程
+    mainbz_product: 油气开采
+    mainbz_rev_pct: 99.0
+    corr_20d: 0.39
+  - ts_code: 601857.SH
+    name: 中国石油
+    sw_l3: 炼油化工
+    mainbz_product: 原油
+    mainbz_rev_pct: 42.3
+    corr_20d: 0.41
+  - ts_code: 600777.SH
+    name: 新潮能源
+    sw_l3: 油气开采Ⅲ
+    mainbz_product: 石油及伴生天然气
+    mainbz_rev_pct: 99.9
+    corr_20d: 0.26
+  - ts_code: 603727.SH
+    name: 博迈科
+    sw_l3: 油气及炼化工程
+    mainbz_product: 海洋油气资源开发模块
+    mainbz_rev_pct: 99.4
+    corr_20d: 0.18
+  - ts_code: 002828.SZ
+    name: 贝肯能源
+    sw_l3: 油田服务
+    mainbz_product: 钻井工程
+    mainbz_rev_pct: 98.0
+    corr_20d: 0.14
+- fut_code: FU.SHF
+  name: 燃油
+  group: 能源与远洋航运
+  unit: 元/吨
+  sw_l3:
+  - 炼油化工
+  - 油品石化贸易
+  - 油气开采Ⅲ
+  impact_note: 大型炼化企业库存重估与裂解价差联动
+  stocks:
+  - ts_code: 601857.SH
+    name: 中国石油
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 68.9
+    corr_20d: 0.48
+  - ts_code: 000554.SZ
+    name: 泰山石油
+    sw_l3: 油品石化贸易
+    mainbz_product: 汽油
+    mainbz_rev_pct: 91.8
+    corr_20d: 0.34
+  - ts_code: 603353.SH
+    name: 和顺石油
+    sw_l3: 油品石化贸易
+    mainbz_product: 汽油
+    mainbz_rev_pct: 98.7
+    corr_20d: 0.06
+  - ts_code: 600688.SH
+    name: 上海石化
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 68.1
+    corr_20d: 0.02
+  - ts_code: 600028.SH
+    name: 中国石化
+    sw_l3: 炼油化工
+    mainbz_product: 汽油
+    mainbz_rev_pct: 47.4
+    corr_20d: 0.09
+  - ts_code: 000096.SZ
+    name: 广聚能源
+    sw_l3: 油品石化贸易
+    mainbz_product: 成品油业务
+    mainbz_rev_pct: 92.0
+    corr_20d: 0.06
+  - ts_code: 002493.SZ
+    name: 荣盛石化
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 34.4
+    corr_20d: 0.06
+  - ts_code: 600346.SH
+    name: 恒力石化
+    sw_l3: 炼油化工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: -0.04
+- fut_code: PG.DCE
+  name: LPG液化气
+  group: 能源与远洋航运
+  unit: 元/吨
+  sw_l3:
+  - 油品石化贸易
+  - 油气开采Ⅲ
+  - 其他石化
+  - 炼油化工
+  impact_note: LPG 进口贸易及上游油气资源商
+  stocks:
+  - ts_code: 600777.SH
+    name: 新潮能源
+    sw_l3: 油气开采Ⅲ
+    mainbz_product: 石油及伴生天然气
+    mainbz_rev_pct: 99.9
+    corr_20d: 0.22
+  - ts_code: 600256.SH
+    name: 广汇能源
+    sw_l3: 油品石化贸易
+    mainbz_product: 天然气销售
+    mainbz_rev_pct: 31.4
+    corr_20d: 0.43
+  - ts_code: 002221.SZ
+    name: 东华能源
+    sw_l3: 其他石化
+    mainbz_product: 液化石油气
+    mainbz_rev_pct: 42.0
+    corr_20d: 0.27
+  - ts_code: 601857.SH
+    name: 中国石油
+    sw_l3: 炼油化工
+    mainbz_product: 天然气
+    mainbz_rev_pct: 42.7
+    corr_20d: 0.35
+  - ts_code: 002648.SZ
+    name: 卫星化学
+    sw_l3: 其他化学原料
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.21
+  - ts_code: 600028.SH
+    name: 中国石化
+    sw_l3: 炼油化工
+    mainbz_product: 天然气
+    mainbz_rev_pct: 3.7
+    corr_20d: 0.06
+- fut_code: BU.SHF
+  name: 石油沥青
+  group: 能源与远洋航运
+  unit: 元/吨
+  sw_l3:
+  - 炼油化工
+  - 其他石化
+  - 油品石化贸易
+  impact_note: 专业沥青生产与炼化龙头
+  stocks:
+  - ts_code: 002377.SZ
+    name: 国创高新
+    sw_l3: 其他石化
+    mainbz_product: 道路石油沥青
+    mainbz_rev_pct: 98.4
+    corr_20d: 0.13
+  - ts_code: 601857.SH
+    name: 中国石油
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 68.9
+    corr_20d: 0.26
+  - ts_code: 300135.SZ
+    name: 宝利国际
+    sw_l3: 其他石化
+    mainbz_product: 道路石油沥青
+    mainbz_rev_pct: 62.0
+    corr_20d: 0.06
+  - ts_code: 002493.SZ
+    name: 荣盛石化
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 34.4
+    corr_20d: 0.12
+  - ts_code: 000703.SZ
+    name: 恒逸石化
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 25.1
+    corr_20d: 0.17
+  - ts_code: 000059.SZ
+    name: 华锦股份
+    sw_l3: 炼油化工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.11
+  - ts_code: 600028.SH
+    name: 中国石化
+    sw_l3: 炼油化工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: -0.0
+  - ts_code: 000301.SZ
+    name: 东方盛虹
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 21.6
+    corr_20d: 0.1
+- fut_code: EC.INE
+  name: 集运欧线
+  group: 能源与远洋航运
+  unit: 点
+  sw_l3:
+  - 航运
+  impact_note: 欧线运价指数直接决定集运船东单箱利润，极强周期弹性
+  stocks:
+  - ts_code: 601919.SH
+    name: 中远海控
+    sw_l3: 航运
+    mainbz_product: 集装箱航运业务
+    mainbz_rev_pct: 96.0
+    corr_20d: 0.38
+  - ts_code: 601866.SH
+    name: 中远海发
+    sw_l3: 航运
+    mainbz_product: 集装箱制造
+    mainbz_rev_pct: 99.9
+    corr_20d: 0.3
+  - ts_code: 920571.BJ
+    name: 国航远洋
+    sw_l3: 航运
+    mainbz_product: 航运业务
+    mainbz_rev_pct: 96.2
+    corr_20d: 0.42
+  - ts_code: 600798.SH
+    name: 宁波海运
+    sw_l3: 航运
+    mainbz_product: 航运运输分部
+    mainbz_rev_pct: 82.8
+    corr_20d: 0.17
+  - ts_code: 603162.SH
+    name: 海通发展
+    sw_l3: 航运
+    mainbz_product: 航运收入
+    mainbz_rev_pct: 92.4
+    corr_20d: 0.21
+  - ts_code: 601872.SH
+    name: 招商轮船
+    sw_l3: 航运
+    mainbz_product: 集装箱运输
+    mainbz_rev_pct: 21.7
+    corr_20d: 0.06
+  - ts_code: 603565.SH
+    name: 中谷物流
+    sw_l3: 航运
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: -0.01
+- fut_code: JM.DCE
+  name: 焦煤
+  group: 黑色与煤炭
+  unit: 元/吨
+  sw_l3:
+  - 焦煤
+  - 动力煤
+  impact_note: 焦煤矿山资源龙头，煤价弹性远大于长协动力煤
+  stocks:
+  - ts_code: 601699.SH
+    name: 潞安环能
+    sw_l3: 焦煤
+    mainbz_product: 煤炭
+    mainbz_rev_pct: 94.3
+    corr_20d: 0.61
+  - ts_code: 601666.SH
+    name: 平煤股份
+    sw_l3: 焦煤
+    mainbz_product: 冶炼精煤
+    mainbz_rev_pct: 63.8
+    corr_20d: 0.58
+  - ts_code: 000983.SZ
+    name: 山西焦煤
+    sw_l3: 焦煤
+    mainbz_product: 煤炭
+    mainbz_rev_pct: 57.3
+    corr_20d: 0.59
+  - ts_code: 600971.SH
+    name: 恒源煤电
+    sw_l3: 动力煤
+    mainbz_product: 煤炭
+    mainbz_rev_pct: 94.5
+    corr_20d: 0.48
+  - ts_code: 600188.SH
+    name: 兖矿能源
+    sw_l3: 动力煤
+    mainbz_product: 煤炭业务
+    mainbz_rev_pct: 100.0
+    corr_20d: 0.38
+  - ts_code: 000937.SZ
+    name: 冀中能源
+    sw_l3: 焦煤
+    mainbz_product: 煤炭
+    mainbz_rev_pct: 77.9
+    corr_20d: 0.32
+  - ts_code: 601101.SH
+    name: 昊华能源
+    sw_l3: 动力煤
+    mainbz_product: 自产煤炭
+    mainbz_rev_pct: 86.8
+    corr_20d: 0.49
+  - ts_code: 600395.SH
+    name: 盘江股份
+    sw_l3: 焦煤
+    mainbz_product: 精煤
+    mainbz_rev_pct: 49.8
+    corr_20d: 0.42
+- fut_code: J.DCE
+  name: 焦炭
+  group: 黑色与煤炭
+  unit: 元/吨
+  sw_l3:
+  - 焦炭Ⅲ
+  - 焦煤
+  impact_note: 独立焦化厂与煤焦一体化企业
+  stocks:
+  - ts_code: 000723.SZ
+    name: 美锦能源
+    sw_l3: 焦炭Ⅲ
+    mainbz_product: 煤焦化产品及副产品
+    mainbz_rev_pct: 97.7
+    corr_20d: 0.16
+  - ts_code: 600740.SH
+    name: 山西焦化
+    sw_l3: 焦炭Ⅲ
+    mainbz_product: 焦炭
+    mainbz_rev_pct: 65.9
+    corr_20d: 0.38
+  - ts_code: 601015.SH
+    name: 陕西黑猫
+    sw_l3: 焦炭Ⅲ
+    mainbz_product: 焦炭
+    mainbz_rev_pct: 71.9
+    corr_20d: 0.31
+  - ts_code: 600997.SH
+    name: 开滦股份
+    sw_l3: 焦煤
+    mainbz_product: 冶金焦
+    mainbz_rev_pct: 50.4
+    corr_20d: 0.39
+  - ts_code: 600792.SH
+    name: 云煤能源
+    sw_l3: 焦炭Ⅲ
+    mainbz_product: 焦炭
+    mainbz_rev_pct: 77.9
+    corr_20d: 0.35
+  - ts_code: 600985.SH
+    name: 淮北矿业
+    sw_l3: 焦煤
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.55
+  - ts_code: 000983.SZ
+    name: 山西焦煤
+    sw_l3: 焦煤
+    mainbz_product: 焦炭
+    mainbz_rev_pct: 16.3
+    corr_20d: 0.58
+  - ts_code: 600408.SH
+    name: 安泰集团
+    sw_l3: 焦炭Ⅲ
+    mainbz_product: 焦化
+    mainbz_rev_pct: 17.3
+    corr_20d: 0.23
+- fut_code: I.DCE
+  name: 铁矿石
+  group: 黑色与煤炭
+  unit: 元/吨
+  sw_l3:
+  - 铁矿石
+  - 板材
+  - 长材
+  impact_note: 国内自有铁矿山采选企业最受益矿价上涨
+  stocks:
+  - ts_code: 000655.SZ
+    name: 金岭矿业
+    sw_l3: 铁矿石
+    mainbz_product: 铁精粉
+    mainbz_rev_pct: 87.6
+    corr_20d: 0.3
+  - ts_code: 601121.SH
+    name: 宝地矿业
+    sw_l3: 铁矿石
+    mainbz_product: 铁精粉
+    mainbz_rev_pct: 91.2
+    corr_20d: 0.2
+  - ts_code: 001203.SZ
+    name: 大中矿业
+    sw_l3: 铁矿石
+    mainbz_product: 铁精粉
+    mainbz_rev_pct: 87.1
+    corr_20d: 0.15
+  - ts_code: 000923.SZ
+    name: 河钢资源
+    sw_l3: 铁矿石
+    mainbz_product: 磁铁矿
+    mainbz_rev_pct: 64.8
+    corr_20d: 0.41
+  - ts_code: 601969.SH
+    name: 海南矿业
+    sw_l3: 铁矿石
+    mainbz_product: 铁矿石(自采及加工)
+    mainbz_rev_pct: 36.2
+    corr_20d: 0.18
+  - ts_code: 600010.SH
+    name: 包钢股份
+    sw_l3: 板材
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.13
+- fut_code: RB.SHF
+  name: 螺纹钢
+  group: 黑色与煤炭
+  unit: 元/吨
+  sw_l3:
+  - 长材
+  - 板材
+  - 特钢Ⅲ
+  impact_note: 建筑长材占比高的钢企对螺纹钢价格最敏感
+  stocks:
+  - ts_code: 000825.SZ
+    name: 太钢不锈
+    sw_l3: 特钢Ⅲ
+    mainbz_product: 不锈钢材
+    mainbz_rev_pct: 92.6
+    corr_20d: 0.42
+  - ts_code: 002110.SZ
+    name: 三钢闽光
+    sw_l3: 长材
+    mainbz_product: 建材
+    mainbz_rev_pct: 48.8
+    corr_20d: 0.38
+  - ts_code: 600507.SH
+    name: 方大特钢
+    sw_l3: 特钢Ⅲ
+    mainbz_product: 螺纹钢
+    mainbz_rev_pct: 40.5
+    corr_20d: 0.41
+  - ts_code: 600022.SH
+    name: 山东钢铁
+    sw_l3: 板材
+    mainbz_product: 钢材
+    mainbz_rev_pct: 88.9
+    corr_20d: 0.26
+  - ts_code: 000932.SZ
+    name: 华菱钢铁
+    sw_l3: 板材
+    mainbz_product: 长材
+    mainbz_rev_pct: 20.1
+    corr_20d: 0.41
+  - ts_code: 600782.SH
+    name: 新钢股份
+    sw_l3: 板材
+    mainbz_product: 钢筋
+    mainbz_rev_pct: 14.7
+    corr_20d: 0.43
+  - ts_code: 000717.SZ
+    name: 中南股份
+    sw_l3: 长材
+    mainbz_product: 螺纹钢
+    mainbz_rev_pct: 52.5
+    corr_20d: 0.36
+  - ts_code: 600019.SH
+    name: 宝钢股份
+    sw_l3: 板材
+    mainbz_product: 长材产品
+    mainbz_rev_pct: 3.3
+    corr_20d: 0.4
+- fut_code: HC.SHF
+  name: 热轧卷板
+  group: 黑色与煤炭
+  unit: 元/吨
+  sw_l3:
+  - 板材
+  - 特钢Ⅲ
+  impact_note: 制造业板材钢企核心风向标
+  stocks:
+  - ts_code: 000898.SZ
+    name: 鞍钢股份
+    sw_l3: 板材
+    mainbz_product: 冷轧薄板系列产品
+    mainbz_rev_pct: 82.3
+    corr_20d: 0.47
+  - ts_code: 600022.SH
+    name: 山东钢铁
+    sw_l3: 板材
+    mainbz_product: 钢材
+    mainbz_rev_pct: 88.9
+    corr_20d: 0.31
+  - ts_code: 000825.SZ
+    name: 太钢不锈
+    sw_l3: 特钢Ⅲ
+    mainbz_product: 不锈钢材
+    mainbz_rev_pct: 92.6
+    corr_20d: 0.46
+  - ts_code: 600019.SH
+    name: 宝钢股份
+    sw_l3: 板材
+    mainbz_product: 冷轧碳钢板卷
+    mainbz_rev_pct: 56.6
+    corr_20d: 0.44
+  - ts_code: 000959.SZ
+    name: 首钢股份
+    sw_l3: 板材
+    mainbz_product: 冷轧
+    mainbz_rev_pct: 95.5
+    corr_20d: 0.38
+  - ts_code: 000932.SZ
+    name: 华菱钢铁
+    sw_l3: 板材
+    mainbz_product: 板材
+    mainbz_rev_pct: 46.6
+    corr_20d: 0.46
+  - ts_code: 600808.SH
+    name: 马钢股份
+    sw_l3: 板材
+    mainbz_product: 板材
+    mainbz_rev_pct: 46.7
+    corr_20d: 0.39
+  - ts_code: 600782.SH
+    name: 新钢股份
+    sw_l3: 板材
+    mainbz_product: 中厚板
+    mainbz_rev_pct: 55.5
+    corr_20d: 0.49
+- fut_code: SS.SHF
+  name: 不锈钢
+  group: 黑色与煤炭
+  unit: 元/吨
+  sw_l3:
+  - 特钢Ⅲ
+  - 板材
+  impact_note: 不锈钢冶炼及冷轧龙头
+  stocks:
+  - ts_code: 000825.SZ
+    name: 太钢不锈
+    sw_l3: 特钢Ⅲ
+    mainbz_product: 不锈钢材
+    mainbz_rev_pct: 68.5
+    corr_20d: 0.28
+  - ts_code: 603995.SH
+    name: 甬金股份
+    sw_l3: 特钢Ⅲ
+    mainbz_product: 300系冷轧不锈钢
+    mainbz_rev_pct: 92.8
+    corr_20d: -0.04
+  - ts_code: 600019.SH
+    name: 宝钢股份
+    sw_l3: 板材
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.23
+  - ts_code: 600282.SH
+    name: 南钢股份
+    sw_l3: 特钢Ⅲ
+    mainbz_product: 特钢长材
+    mainbz_rev_pct: 22.3
+    corr_20d: 0.18
+  - ts_code: 002318.SZ
+    name: 久立特材
+    sw_l3: 特钢Ⅲ
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.03
+- fut_code: SM.ZCE
+  name: 锰硅
+  group: 黑色与煤炭
+  unit: 元/吨
+  sw_l3:
+  - 冶钢辅料
+  - 其他小金属
+  impact_note: 内蒙/宁夏电炉铁合金龙头（兼具电力成本优势）
+  stocks:
+  - ts_code: 600295.SH
+    name: 鄂尔多斯
+    sw_l3: 冶钢辅料
+    mainbz_product: 硅锰合金
+    mainbz_rev_pct: 3.8
+    corr_20d: 0.29
+  - ts_code: 601216.SH
+    name: 君正集团
+    sw_l3: 氯碱
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.21
+- fut_code: SF.ZCE
+  name: 硅铁
+  group: 黑色与煤炭
+  unit: 元/吨
+  sw_l3:
+  - 冶钢辅料
+  - 氯碱
+  - 煤化工
+  impact_note: 硅铁主产龙头，高耗能供给受限弹性大
+  stocks:
+  - ts_code: 600295.SH
+    name: 鄂尔多斯
+    sw_l3: 冶钢辅料
+    mainbz_product: 硅铁
+    mainbz_rev_pct: 34.6
+    corr_20d: 0.37
+  - ts_code: 601216.SH
+    name: 君正集团
+    sw_l3: 氯碱
+    mainbz_product: 硅铁
+    mainbz_rev_pct: 6.5
+    corr_20d: 0.15
+  - ts_code: 002182.SZ
+    name: 宝武镁业
+    sw_l3: 其他小金属
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: -0.04
+- fut_code: SA.ZCE
+  name: 纯碱
+  group: 煤化工与氯碱建材
+  unit: 元/吨
+  sw_l3:
+  - 纯碱
+  - 氯碱
+  - 无机盐
+  impact_note: 天然碱/联碱龙头，纯碱涨价弹性极强
+  stocks:
+  - ts_code: 000683.SZ
+    name: 博源化工
+    sw_l3: 纯碱
+    mainbz_product: 纯碱
+    mainbz_rev_pct: 61.8
+    corr_20d: 0.5
+  - ts_code: 000822.SZ
+    name: 山东海化
+    sw_l3: 纯碱
+    mainbz_product: 纯碱
+    mainbz_rev_pct: 67.8
+    corr_20d: 0.32
+  - ts_code: 600328.SH
+    name: 中盐化工
+    sw_l3: 无机盐
+    mainbz_product: 纯碱产品
+    mainbz_rev_pct: 49.1
+    corr_20d: 0.29
+  - ts_code: 600409.SH
+    name: 三友化工
+    sw_l3: 纯碱
+    mainbz_product: 纯碱
+    mainbz_rev_pct: 20.2
+    corr_20d: 0.31
+  - ts_code: 000707.SZ
+    name: 双环科技
+    sw_l3: 纯碱
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.43
+  - ts_code: 601065.SH
+    name: 江盐集团
+    sw_l3: 纯碱
+    mainbz_product: 纯碱
+    mainbz_rev_pct: 38.9
+    corr_20d: 0.24
+  - ts_code: 600929.SH
+    name: 雪天盐业
+    sw_l3: 无机盐
+    mainbz_product: 纯碱
+    mainbz_rev_pct: 21.0
+    corr_20d: 0.07
+- fut_code: SH.ZCE
+  name: 烧碱
+  group: 煤化工与氯碱建材
+  unit: 元/吨
+  sw_l3:
+  - 氯碱
+  - 纯碱
+  impact_note: 氯碱一体化核心产品，受益氧化铝/粘胶需求拉动
+  stocks:
+  - ts_code: 600328.SH
+    name: 中盐化工
+    sw_l3: 无机盐
+    mainbz_product: 氯碱树脂产品
+    mainbz_rev_pct: 38.4
+    corr_20d: 0.23
+  - ts_code: 600618.SH
+    name: 氯碱化工
+    sw_l3: 氯碱
+    mainbz_product: 烧碱
+    mainbz_rev_pct: 35.2
+    corr_20d: 0.16
+  - ts_code: 600075.SH
+    name: 新疆天业
+    sw_l3: 氯碱
+    mainbz_product: 固体烧碱
+    mainbz_rev_pct: 22.3
+    corr_20d: 0.22
+  - ts_code: 002092.SZ
+    name: 中泰化学
+    sw_l3: 氯碱
+    mainbz_product: 氯碱类产品
+    mainbz_rev_pct: 13.5
+    corr_20d: 0.22
+  - ts_code: 002386.SZ
+    name: 天原股份
+    sw_l3: 氯碱
+    mainbz_product: 氯碱产品类
+    mainbz_rev_pct: 28.5
+    corr_20d: 0.08
+  - ts_code: 603213.SH
+    name: 镇洋发展
+    sw_l3: 氯碱
+    mainbz_product: 氯碱类产品
+    mainbz_rev_pct: 54.4
+    corr_20d: 0.08
+  - ts_code: 601216.SH
+    name: 君正集团
+    sw_l3: 氯碱
+    mainbz_product: 片碱
+    mainbz_rev_pct: 6.5
+    corr_20d: 0.1
+  - ts_code: 600319.SH
+    name: 亚星化学
+    sw_l3: 氯碱
+    mainbz_product: 氯碱
+    mainbz_rev_pct: 33.3
+    corr_20d: 0.14
+- fut_code: V.DCE
+  name: PVC
+  group: 煤化工与氯碱建材
+  unit: 元/吨
+  sw_l3:
+  - 氯碱
+  - 合成树脂
+  impact_note: 电石法/乙烯法 PVC 龙头，强关联地产竣工
+  stocks:
+  - ts_code: 002092.SZ
+    name: 中泰化学
+    sw_l3: 氯碱
+    mainbz_product: 聚氯乙烯
+    mainbz_rev_pct: 51.2
+    corr_20d: 0.41
+  - ts_code: 600075.SH
+    name: 新疆天业
+    sw_l3: 氯碱
+    mainbz_product: 聚氯乙烯树脂类
+    mainbz_rev_pct: 53.1
+    corr_20d: 0.4
+  - ts_code: 601568.SH
+    name: 北元化工
+    sw_l3: 氯碱
+    mainbz_product: 聚氯乙烯
+    mainbz_rev_pct: 64.2
+    corr_20d: 0.23
+  - ts_code: 000635.SZ
+    name: 英力特
+    sw_l3: 氯碱
+    mainbz_product: PVC
+    mainbz_rev_pct: 67.7
+    corr_20d: 0.19
+  - ts_code: 601216.SH
+    name: 君正集团
+    sw_l3: 氯碱
+    mainbz_product: 聚氯乙烯
+    mainbz_rev_pct: 26.3
+    corr_20d: 0.2
+  - ts_code: 002386.SZ
+    name: 天原股份
+    sw_l3: 氯碱
+    mainbz_product: 氯碱产品类
+    mainbz_rev_pct: 28.5
+    corr_20d: 0.06
+  - ts_code: 600727.SH
+    name: 鲁北化工
+    sw_l3: 钛白粉
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.23
+  - ts_code: 600935.SH
+    name: 华塑股份
+    sw_l3: 氯碱
+    mainbz_product: PVC
+    mainbz_rev_pct: 51.8
+    corr_20d: 0.07
+- fut_code: FG.ZCE
+  name: 玻璃
+  group: 煤化工与氯碱建材
+  unit: 元/吨
+  sw_l3:
+  - 玻璃制造
+  impact_note: 浮法平板玻璃龙头，强周期供需错配品种
+  stocks:
+  - ts_code: 601636.SH
+    name: 旗滨集团
+    sw_l3: 玻璃制造
+    mainbz_product: 优质浮法玻璃
+    mainbz_rev_pct: 54.6
+    corr_20d: 0.39
+  - ts_code: 600819.SH
+    name: 耀皮玻璃
+    sw_l3: 玻璃制造
+    mainbz_product: 汽车加工玻璃
+    mainbz_rev_pct: 100.0
+    corr_20d: 0.06
+  - ts_code: 000012.SZ
+    name: 南玻Ａ
+    sw_l3: 玻璃制造
+    mainbz_product: 玻璃产品
+    mainbz_rev_pct: 89.5
+    corr_20d: 0.13
+  - ts_code: 600586.SH
+    name: 金晶科技
+    sw_l3: 玻璃制造
+    mainbz_product: 建筑玻璃
+    mainbz_rev_pct: 63.5
+    corr_20d: 0.18
+  - ts_code: 002623.SZ
+    name: 亚玛顿
+    sw_l3: 光伏辅材
+    mainbz_product: 太阳能玻璃
+    mainbz_rev_pct: 84.5
+    corr_20d: -0.0
+  - ts_code: 600293.SH
+    name: 三峡新材
+    sw_l3: 玻璃制造
+    mainbz_product: 玻璃制品
+    mainbz_rev_pct: 98.2
+    corr_20d: 0.15
+  - ts_code: 002613.SZ
+    name: 北玻股份
+    sw_l3: 玻璃制造
+    mainbz_product: 玻璃钢化设备
+    mainbz_rev_pct: 74.1
+    corr_20d: 0.13
+- fut_code: MA.ZCE
+  name: 甲醇
+  group: 煤化工与氯碱建材
+  unit: 元/吨
+  sw_l3:
+  - 煤化工
+  - 氮肥
+  - 其他化学原料
+  impact_note: 煤制甲醇及煤制烯烃一体化龙头
+  stocks:
+  - ts_code: 600722.SH
+    name: 金牛化工
+    sw_l3: 煤化工
+    mainbz_product: 甲醇
+    mainbz_rev_pct: 94.9
+    corr_20d: 0.52
+  - ts_code: 600989.SH
+    name: 宝丰能源
+    sw_l3: 煤化工
+    mainbz_product: 烯烃产品
+    mainbz_rev_pct: 78.3
+    corr_20d: 0.38
+  - ts_code: 600256.SH
+    name: 广汇能源
+    sw_l3: 油品石化贸易
+    mainbz_product: 煤化工产品
+    mainbz_rev_pct: 14.2
+    corr_20d: 0.44
+  - ts_code: 600188.SH
+    name: 兖矿能源
+    sw_l3: 动力煤
+    mainbz_product: 煤化工业务
+    mainbz_rev_pct: 16.8
+    corr_20d: 0.39
+  - ts_code: 603113.SH
+    name: 金能科技
+    sw_l3: 其他化学原料
+    mainbz_product: 烯烃产品
+    mainbz_rev_pct: 56.7
+    corr_20d: 0.28
+  - ts_code: 600227.SH
+    name: 赤天化
+    sw_l3: 氮肥
+    mainbz_product: 甲醇
+    mainbz_rev_pct: 34.6
+    corr_20d: 0.4
+  - ts_code: 600426.SH
+    name: 华鲁恒升
+    sw_l3: 氮肥
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.23
+  - ts_code: 000683.SZ
+    name: 博源化工
+    sw_l3: 纯碱
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.21
+- fut_code: UR.ZCE
+  name: 尿素
+  group: 煤化工与氯碱建材
+  unit: 元/吨
+  sw_l3:
+  - 氮肥
+  - 复合肥
+  - 煤化工
+  impact_note: 煤头尿素低成本龙头，春耕/出口季弹性显著
+  stocks:
+  - ts_code: 000912.SZ
+    name: 泸天化
+    sw_l3: 氮肥
+    mainbz_product: 化肥产品
+    mainbz_rev_pct: 68.3
+    corr_20d: 0.23
+  - ts_code: 002999.SZ
+    name: 天禾股份
+    sw_l3: 复合肥
+    mainbz_product: 化肥
+    mainbz_rev_pct: 73.0
+    corr_20d: 0.17
+  - ts_code: 300387.SZ
+    name: 富邦科技
+    sw_l3: 复合肥
+    mainbz_product: 化肥助剂
+    mainbz_rev_pct: 77.6
+    corr_20d: 0.1
+  - ts_code: 600426.SH
+    name: 华鲁恒升
+    sw_l3: 氮肥
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.38
+  - ts_code: 600096.SH
+    name: 云天化
+    sw_l3: 磷肥及磷化工
+    mainbz_product: 商贸化肥
+    mainbz_rev_pct: 20.9
+    corr_20d: 0.18
+  - ts_code: 002758.SZ
+    name: 浙农股份
+    sw_l3: 复合肥
+    mainbz_product: 化肥
+    mainbz_rev_pct: 56.6
+    corr_20d: 0.12
+  - ts_code: 002539.SZ
+    name: 云图控股
+    sw_l3: 复合肥
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.27
+  - ts_code: 600227.SH
+    name: 赤天化
+    sw_l3: 氮肥
+    mainbz_product: 尿素
+    mainbz_rev_pct: 46.9
+    corr_20d: 0.14
+- fut_code: TA.ZCE
+  name: PTA
+  group: 石化化纤与橡胶
+  unit: 元/吨
+  sw_l3:
+  - 涤纶
+  - 炼油化工
+  impact_note: 民营大炼化与聚酯涤纶一体化巨头
+  stocks:
+  - ts_code: 601233.SH
+    name: 桐昆股份
+    sw_l3: 其他石化
+    mainbz_product: 涤纶预取向丝
+    mainbz_rev_pct: 93.1
+    corr_20d: 0.08
+  - ts_code: 000703.SZ
+    name: 恒逸石化
+    sw_l3: 炼油化工
+    mainbz_product: 涤纶产品
+    mainbz_rev_pct: 56.5
+    corr_20d: 0.23
+  - ts_code: 000936.SZ
+    name: 华西股份
+    sw_l3: 涤纶
+    mainbz_product: 涤纶短纤维
+    mainbz_rev_pct: 91.0
+    corr_20d: 0.1
+  - ts_code: 600346.SH
+    name: 恒力石化
+    sw_l3: 炼油化工
+    mainbz_product: PTA
+    mainbz_rev_pct: 48.3
+    corr_20d: 0.11
+  - ts_code: 603073.SH
+    name: 彩蝶实业
+    sw_l3: 涤纶
+    mainbz_product: 涤纶面料
+    mainbz_rev_pct: 57.5
+    corr_20d: 0.17
+  - ts_code: 002493.SZ
+    name: 荣盛石化
+    sw_l3: 炼油化工
+    mainbz_product: PTA
+    mainbz_rev_pct: 17.9
+    corr_20d: 0.15
+  - ts_code: 603225.SH
+    name: 新凤鸣
+    sw_l3: 涤纶
+    mainbz_product: PTA
+    mainbz_rev_pct: 24.8
+    corr_20d: 0.08
+  - ts_code: 000301.SZ
+    name: 东方盛虹
+    sw_l3: 炼油化工
+    mainbz_product: 涤纶丝
+    mainbz_rev_pct: 18.2
+    corr_20d: 0.03
+- fut_code: PX.ZCE
+  name: 对二甲苯PX
+  group: 石化化纤与橡胶
+  unit: 元/吨
+  sw_l3:
+  - 炼油化工
+  - 涤纶
+  impact_note: 芳烃炼化上游核心原料，大炼化盈利晴雨表
+  stocks:
+  - ts_code: 601857.SH
+    name: 中国石油
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 68.9
+    corr_20d: 0.49
+  - ts_code: 002493.SZ
+    name: 荣盛石化
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 44.8
+    corr_20d: 0.05
+  - ts_code: 000703.SZ
+    name: 恒逸石化
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 29.0
+    corr_20d: 0.14
+  - ts_code: 600346.SH
+    name: 恒力石化
+    sw_l3: 炼油化工
+    mainbz_product: PTA
+    mainbz_rev_pct: 28.5
+    corr_20d: -0.03
+  - ts_code: 000301.SZ
+    name: 东方盛虹
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 21.6
+    corr_20d: 0.04
+  - ts_code: 600028.SH
+    name: 中国石化
+    sw_l3: 炼油化工
+    mainbz_product: 基础有机化工品
+    mainbz_rev_pct: 6.6
+    corr_20d: 0.11
+- fut_code: BZ.DCE
+  name: 纯苯
+  group: 石化化纤与橡胶
+  unit: 元/吨
+  sw_l3:
+  - 炼油化工
+  - 其他石化
+  - 煤化工
+  - 锦纶
+  impact_note: 化工基础芳烃母体，大炼化与煤化工副产受益
+  stocks:
+  - ts_code: 601857.SH
+    name: 中国石油
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 68.9
+    corr_20d: 0.5
+  - ts_code: 600989.SH
+    name: 宝丰能源
+    sw_l3: 煤化工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.67
+  - ts_code: 002493.SZ
+    name: 荣盛石化
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 34.4
+    corr_20d: -0.04
+  - ts_code: 600426.SH
+    name: 华鲁恒升
+    sw_l3: 氮肥
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.25
+  - ts_code: 600028.SH
+    name: 中国石化
+    sw_l3: 炼油化工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.09
+  - ts_code: 000703.SZ
+    name: 恒逸石化
+    sw_l3: 炼油化工
+    mainbz_product: 炼油产品
+    mainbz_rev_pct: 25.1
+    corr_20d: 0.08
+- fut_code: EG.DCE
+  name: 乙二醇
+  group: 石化化纤与橡胶
+  unit: 元/吨
+  sw_l3:
+  - 涤纶
+  - 煤化工
+  - 炼油化工
+  - 其他石化
+  impact_note: 聚酯与煤制乙二醇龙头
+  stocks:
+  - ts_code: 600844.SH
+    name: 金煤科技
+    sw_l3: 煤化工
+    mainbz_product: 乙二醇
+    mainbz_rev_pct: 66.4
+    corr_20d: 0.39
+  - ts_code: 600346.SH
+    name: 恒力石化
+    sw_l3: 炼油化工
+    mainbz_product: 炼化产品
+    mainbz_rev_pct: 66.8
+    corr_20d: 0.06
+  - ts_code: 600989.SH
+    name: 宝丰能源
+    sw_l3: 煤化工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.38
+  - ts_code: 002648.SZ
+    name: 卫星化学
+    sw_l3: 其他化学原料
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.31
+  - ts_code: 002493.SZ
+    name: 荣盛石化
+    sw_l3: 炼油化工
+    mainbz_product: 聚酯化纤薄膜
+    mainbz_rev_pct: 7.6
+    corr_20d: 0.1
+  - ts_code: 600426.SH
+    name: 华鲁恒升
+    sw_l3: 氮肥
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.17
+- fut_code: PP.DCE
+  name: 聚丙烯PP
+  group: 石化化纤与橡胶
+  unit: 元/吨
+  sw_l3:
+  - 炼油化工
+  - 其他石化
+  - 合成树脂
+  - 煤化工
+  impact_note: 煤制烯烃与 PDH 聚丙烯龙头
+  stocks:
+  - ts_code: 600989.SH
+    name: 宝丰能源
+    sw_l3: 煤化工
+    mainbz_product: 烯烃产品
+    mainbz_rev_pct: 78.3
+    corr_20d: 0.46
+  - ts_code: 002221.SZ
+    name: 东华能源
+    sw_l3: 其他石化
+    mainbz_product: 聚丙烯
+    mainbz_rev_pct: 54.8
+    corr_20d: 0.24
+  - ts_code: 600800.SH
+    name: 渤海化学
+    sw_l3: 其他石化
+    mainbz_product: 丙烯及副产品
+    mainbz_rev_pct: 68.0
+    corr_20d: 0.12
+  - ts_code: 002648.SZ
+    name: 卫星化学
+    sw_l3: 其他化学原料
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.34
+  - ts_code: 600623.SH
+    name: 华谊集团
+    sw_l3: 煤化工
+    mainbz_product: 丙烯及下游产品
+    mainbz_rev_pct: 25.5
+    corr_20d: 0.28
+  - ts_code: 600028.SH
+    name: 中国石化
+    sw_l3: 炼油化工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.04
+  - ts_code: 000985.SZ
+    name: 大庆华科
+    sw_l3: 其他石化
+    mainbz_product: 聚丙烯及其改性产品
+    mainbz_rev_pct: 39.0
+    corr_20d: 0.07
+  - ts_code: 002493.SZ
+    name: 荣盛石化
+    sw_l3: 炼油化工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.01
+- fut_code: EB.DCE
+  name: 苯乙烯
+  group: 石化化纤与橡胶
+  unit: 元/吨
+  sw_l3:
+  - 其他石化
+  - 炼油化工
+  - 合成树脂
+  impact_note: 大炼化与轻烃裂解苯乙烯生产商
+  stocks:
+  - ts_code: 002648.SZ
+    name: 卫星化学
+    sw_l3: 其他化学原料
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.37
+  - ts_code: 600426.SH
+    name: 华鲁恒升
+    sw_l3: 氮肥
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.27
+  - ts_code: 000301.SZ
+    name: 东方盛虹
+    sw_l3: 炼油化工
+    mainbz_product: 其他石化及化工新材料
+    mainbz_rev_pct: 57.6
+    corr_20d: 0.06
+  - ts_code: 600028.SH
+    name: 中国石化
+    sw_l3: 炼油化工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.15
+  - ts_code: 002493.SZ
+    name: 荣盛石化
+    sw_l3: 炼油化工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.15
+  - ts_code: 600346.SH
+    name: 恒力石化
+    sw_l3: 炼油化工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.08
+- fut_code: RU.SHF
+  name: 天然橡胶
+  group: 石化化纤与橡胶
+  unit: 元/吨
+  sw_l3:
+  - 其他种植业
+  - 其他橡胶制品
+  - 橡胶助剂
+  impact_note: 上游橡胶种植与合成胶受益（注意：轮胎厂为下游成本端，已剔除！）
+  stocks:
+  - ts_code: 601118.SH
+    name: 海南橡胶
+    sw_l3: 其他种植业
+    mainbz_product: 橡胶产品
+    mainbz_rev_pct: 96.8
+    corr_20d: 0.59
+  - ts_code: 300121.SZ
+    name: 阳谷华泰
+    sw_l3: 橡胶助剂
+    mainbz_product: 高性能橡胶助剂
+    mainbz_rev_pct: 99.6
+    corr_20d: 0.04
+  - ts_code: 002224.SZ
+    name: 三力士
+    sw_l3: 其他橡胶制品
+    mainbz_product: 橡胶V带
+    mainbz_rev_pct: 68.0
+    corr_20d: 0.24
+  - ts_code: 002408.SZ
+    name: 齐翔腾达
+    sw_l3: 其他石化
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.27
+  - ts_code: 000698.SZ
+    name: 沈阳化工
+    sw_l3: 炼油化工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.27
+  - ts_code: 603033.SH
+    name: 三维股份
+    sw_l3: 其他橡胶制品
+    mainbz_product: 橡胶制品
+    mainbz_rev_pct: 22.8
+    corr_20d: 0.25
+  - ts_code: 300587.SZ
+    name: 天铁科技
+    sw_l3: 其他橡胶制品
+    mainbz_product: 轨道工程橡胶制品
+    mainbz_rev_pct: 28.0
+    corr_20d: 0.13
+- fut_code: LH.DCE
+  name: 生猪
+  group: 农林牧渔与造纸
+  unit: 元/吨
+  sw_l3:
+  - 生猪养殖
+  - 畜禽饲料
+  impact_note: A 股最强独立大周期：猪价拐点直接决定养殖龙头盈利爆发
+  stocks:
+  - ts_code: 002714.SZ
+    name: 牧原股份
+    sw_l3: 生猪养殖
+    mainbz_product: 生猪
+    mainbz_rev_pct: 97.3
+    corr_20d: 0.09
+  - ts_code: 605296.SH
+    name: 神农集团
+    sw_l3: 生猪养殖
+    mainbz_product: 生猪
+    mainbz_rev_pct: 72.8
+    corr_20d: 0.02
+  - ts_code: 603151.SH
+    name: 邦基科技
+    sw_l3: 畜禽饲料
+    mainbz_product: 猪配合料
+    mainbz_rev_pct: 95.6
+    corr_20d: 0.1
+  - ts_code: 002157.SZ
+    name: 正邦科技
+    sw_l3: 生猪养殖
+    mainbz_product: 猪业
+    mainbz_rev_pct: 57.3
+    corr_20d: 0.01
+  - ts_code: 000876.SZ
+    name: 新希望
+    sw_l3: 畜禽饲料
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.04
+  - ts_code: 300498.SZ
+    name: 温氏股份
+    sw_l3: 生猪养殖
+    mainbz_product: 肉猪类
+    mainbz_rev_pct: 58.2
+    corr_20d: -0.17
+  - ts_code: 603477.SH
+    name: 巨星农牧
+    sw_l3: 生猪养殖
+    mainbz_product: 生猪养殖
+    mainbz_rev_pct: 79.4
+    corr_20d: -0.12
+- fut_code: SR.ZCE
+  name: 白糖
+  group: 农林牧渔与造纸
+  unit: 元/吨
+  sw_l3:
+  - 其他农产品加工
+  - 其他种植业
+  impact_note: 国内制糖与食糖贸易龙头
+  stocks:
+  - ts_code: 600737.SH
+    name: 中粮糖业
+    sw_l3: 其他农产品加工
+    mainbz_product: 加工糖
+    mainbz_rev_pct: 91.7
+    corr_20d: 0.22
+  - ts_code: 000833.SZ
+    name: 粤桂股份
+    sw_l3: 综合Ⅲ
+    mainbz_product: 机制糖
+    mainbz_rev_pct: 16.4
+    corr_20d: 0.16
+  - ts_code: 002286.SZ
+    name: 保龄宝
+    sw_l3: 其他农产品加工
+    mainbz_product: 淀粉糖及其他
+    mainbz_rev_pct: 54.3
+    corr_20d: 0.07
+  - ts_code: 000930.SZ
+    name: 中粮科技
+    sw_l3: 其他农产品加工
+    mainbz_product: 糖类
+    mainbz_rev_pct: 23.5
+    corr_20d: 0.17
+  - ts_code: 600191.SH
+    name: 华资实业
+    sw_l3: 其他农产品加工
+    mainbz_product: 食糖
+    mainbz_rev_pct: 7.7
+    corr_20d: 0.03
+- fut_code: M.DCE
+  name: 豆粕
+  group: 农林牧渔与造纸
+  unit: 元/吨
+  sw_l3:
+  - 畜禽饲料
+  - 水产饲料
+  - 粮油加工
+  impact_note: 饲料与油料压榨龙头（豆粕反映蛋白饲料景气与压榨利润）
+  stocks:
+  - ts_code: 002311.SZ
+    name: 海大集团
+    sw_l3: 水产饲料
+    mainbz_product: 饲料
+    mainbz_rev_pct: 81.9
+    corr_20d: 0.09
+  - ts_code: 001366.SZ
+    name: 播恩集团
+    sw_l3: 畜禽饲料
+    mainbz_product: 饲料销售
+    mainbz_rev_pct: 99.6
+    corr_20d: 0.26
+  - ts_code: 603182.SH
+    name: 嘉华股份
+    sw_l3: 粮油加工
+    mainbz_product: 大豆蛋白
+    mainbz_rev_pct: 89.9
+    corr_20d: 0.31
+  - ts_code: 001313.SZ
+    name: 粤海饲料
+    sw_l3: 水产饲料
+    mainbz_product: 饲料销售
+    mainbz_rev_pct: 93.0
+    corr_20d: 0.26
+  - ts_code: 002385.SZ
+    name: 大北农
+    sw_l3: 畜禽饲料
+    mainbz_product: 饲料产品
+    mainbz_rev_pct: 63.5
+    corr_20d: 0.2
+  - ts_code: 000702.SZ
+    name: 正虹科技
+    sw_l3: 畜禽饲料
+    mainbz_product: 饲料销售
+    mainbz_rev_pct: 89.2
+    corr_20d: 0.17
+  - ts_code: 603231.SH
+    name: 索宝蛋白
+    sw_l3: 粮油加工
+    mainbz_product: 大豆分离蛋白
+    mainbz_rev_pct: 70.7
+    corr_20d: 0.29
+  - ts_code: 002548.SZ
+    name: 金新农
+    sw_l3: 畜禽饲料
+    mainbz_product: 猪用饲料
+    mainbz_rev_pct: 67.5
+    corr_20d: 0.28
+- fut_code: P.DCE
+  name: 棕榈油
+  group: 农林牧渔与造纸
+  unit: 元/吨
+  sw_l3:
+  - 粮油加工
+  - 其他农产品加工
+  impact_note: 粮油加工与油脂贸易核心标的
+  stocks:
+  - ts_code: 000505.SZ
+    name: 京粮控股
+    sw_l3: 粮油加工
+    mainbz_product: 油脂
+    mainbz_rev_pct: 90.7
+    corr_20d: 0.22
+  - ts_code: 300999.SZ
+    name: 金龙鱼
+    sw_l3: 粮油加工
+    mainbz_product: 厨房食品
+    mainbz_rev_pct: 99.3
+    corr_20d: 0.04
+  - ts_code: 600127.SH
+    name: 金健米业
+    sw_l3: 粮油加工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.21
+  - ts_code: 603182.SH
+    name: 嘉华股份
+    sw_l3: 粮油加工
+    mainbz_product: 大豆油
+    mainbz_rev_pct: 21.5
+    corr_20d: 0.28
+  - ts_code: 603231.SH
+    name: 索宝蛋白
+    sw_l3: 粮油加工
+    mainbz_product: 非转基因大豆油
+    mainbz_rev_pct: 23.5
+    corr_20d: 0.2
+  - ts_code: 001201.SZ
+    name: 东瑞股份
+    sw_l3: 生猪养殖
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: -0.02
+  - ts_code: 002852.SZ
+    name: 道道全
+    sw_l3: 粮油加工
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.0
+- fut_code: C.DCE
+  name: 玉米
+  group: 农林牧渔与造纸
+  unit: 元/吨
+  sw_l3:
+  - 种子
+  - 粮食种植
+  - 其他农产品加工
+  impact_note: 玉米种业与大型种植基地直接受益粮价上行
+  stocks:
+  - ts_code: 002041.SZ
+    name: 登海种业
+    sw_l3: 种子
+    mainbz_product: 玉米种
+    mainbz_rev_pct: 85.0
+    corr_20d: 0.25
+  - ts_code: 000998.SZ
+    name: 隆平高科
+    sw_l3: 种子
+    mainbz_product: 玉米种子
+    mainbz_rev_pct: 89.8
+    corr_20d: 0.1
+  - ts_code: 601952.SH
+    name: 苏垦农发
+    sw_l3: 粮食种植
+    mainbz_product: 原粮
+    mainbz_rev_pct: 42.4
+    corr_20d: 0.24
+  - ts_code: 920087.BJ
+    name: 秋乐种业
+    sw_l3: 种子
+    mainbz_product: 玉米种子
+    mainbz_rev_pct: 100.0
+    corr_20d: 0.06
+  - ts_code: 600371.SH
+    name: 万向德农
+    sw_l3: 种子
+    mainbz_product: 玉米
+    mainbz_rev_pct: 93.6
+    corr_20d: 0.05
+  - ts_code: 300189.SZ
+    name: 神农种业
+    sw_l3: 种子
+    mainbz_product: 杂交水稻种子
+    mainbz_rev_pct: 70.1
+    corr_20d: 0.06
+  - ts_code: 002385.SZ
+    name: 大北农
+    sw_l3: 畜禽饲料
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.16
+  - ts_code: 600598.SH
+    name: 北大荒
+    sw_l3: 粮食种植
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.14
+- fut_code: CF.ZCE
+  name: 棉花
+  group: 农林牧渔与造纸
+  unit: 元/吨
+  sw_l3:
+  - 棉纺
+  - 其他种植业
+  impact_note: 棉纺龙头库存重估与新疆棉花种植标的
+  stocks:
+  - ts_code: 600540.SH
+    name: 新赛股份
+    sw_l3: 其他种植业
+    mainbz_product: 皮棉
+    mainbz_rev_pct: 94.7
+    corr_20d: 0.19
+  - ts_code: 002042.SZ
+    name: 华孚时尚
+    sw_l3: 棉纺
+    mainbz_product: 纱线
+    mainbz_rev_pct: 94.0
+    corr_20d: 0.09
+  - ts_code: 601339.SH
+    name: 百隆东方
+    sw_l3: 棉纺
+    mainbz_product: 色纺纱
+    mainbz_rev_pct: 50.3
+    corr_20d: 0.22
+  - ts_code: 000850.SZ
+    name: 华茂股份
+    sw_l3: 棉纺
+    mainbz_product: 纱线
+    mainbz_rev_pct: 62.2
+    corr_20d: 0.19
+  - ts_code: 603558.SH
+    name: 健盛集团
+    sw_l3: 棉纺
+    mainbz_product: 运动针织棉袜
+    mainbz_rev_pct: 72.8
+    corr_20d: 0.11
+  - ts_code: 600359.SH
+    name: 新农开发
+    sw_l3: 其他种植业
+    mainbz_product: 皮棉
+    mainbz_rev_pct: 51.1
+    corr_20d: 0.2
+  - ts_code: 002394.SZ
+    name: 联发股份
+    sw_l3: 棉纺
+    mainbz_product: 棉纱
+    mainbz_rev_pct: 16.1
+    corr_20d: 0.2
+  - ts_code: 000726.SZ
+    name: 鲁泰Ａ
+    sw_l3: 棉纺
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: -0.01
+- fut_code: SP.SHF
+  name: 纸浆
+  group: 农林牧渔与造纸
+  unit: 元/吨
+  sw_l3:
+  - 大宗用纸
+  - 特种纸
+  impact_note: 林浆纸一体化龙头（自产浆占比越高，浆价上涨越受益！）
+  stocks:
+  - ts_code: 600308.SH
+    name: 华泰股份
+    sw_l3: 大宗用纸
+    mainbz_product: 文化纸
+    mainbz_rev_pct: 21.1
+    corr_20d: 0.25
+  - ts_code: 600966.SH
+    name: 博汇纸业
+    sw_l3: 大宗用纸
+    mainbz_product: 文化纸
+    mainbz_rev_pct: 24.9
+    corr_20d: 0.18
+  - ts_code: 002078.SZ
+    name: 太阳纸业
+    sw_l3: 大宗用纸
+    mainbz_product: 溶解浆
+    mainbz_rev_pct: 7.4
+    corr_20d: 0.23
+  - ts_code: 600567.SH
+    name: 山鹰国际
+    sw_l3: 大宗用纸
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: 0.14
+  - ts_code: 605377.SH
+    name: 华旺科技
+    sw_l3: 特种纸
+    mainbz_product: 木浆贸易
+    mainbz_rev_pct: 19.9
+    corr_20d: 0.17
+  - ts_code: 603733.SH
+    name: 仙鹤股份
+    sw_l3: 特种纸
+    mainbz_product: ''
+    mainbz_rev_pct: 0.0
+    corr_20d: -0.0

@@ -38,6 +38,8 @@ export interface Serie {
   name: string;
   color: string;
   points: (number | null)[];
+  yAxisIndex?: 0 | 1;
+  dashed?: boolean;
 }
 
 export default defineComponent({
@@ -47,6 +49,10 @@ export default defineComponent({
     series: { type: Array as PropType<Serie[]>, required: true },
     height: { type: Number, default: 220 },
     valueFormat: { type: Function as PropType<(v: number) => string>, default: undefined },
+    rightValueFormat: { type: Function as PropType<(v: number) => string>, default: undefined },
+    dualAxis: { type: Boolean, default: false },
+    leftAxisName: { type: String, default: "" },
+    rightAxisName: { type: String, default: "" },
     zoomable: { type: Boolean, default: true },
     syncGroup: { type: String, default: "" },
     selectedDate: { type: String, default: "" },
@@ -134,20 +140,43 @@ export default defineComponent({
         if (typeof v !== "number" || !Number.isFinite(v)) return "–";
         return props.valueFormat ? props.valueFormat(v) : v.toFixed(2);
       };
+      const fmtRight = (v: unknown): string => {
+        if (typeof v !== "number" || !Number.isFinite(v)) return "–";
+        return props.rightValueFormat ? props.rightValueFormat(v) : v.toFixed(2);
+      };
+      const yAxisOpt = props.dualAxis
+        ? [
+            {
+              type: "value",
+              name: props.leftAxisName || undefined,
+              nameTextStyle: { fontSize: 10, color: "#57606a" },
+              scale: true,
+              axisLabel: { fontSize: 10, formatter: (v: number) => fmtVal(v) },
+            },
+            {
+              type: "value",
+              name: props.rightAxisName || undefined,
+              nameTextStyle: { fontSize: 10, color: "#059669" },
+              scale: true,
+              splitLine: { show: false },
+              axisLabel: { fontSize: 10, color: "#059669", formatter: (v: number) => fmtRight(v) },
+            },
+          ]
+        : {
+            type: "value",
+            scale: true,
+            axisLabel: {
+              fontSize: 10,
+              formatter: (v: number) => fmtVal(v),
+            },
+          };
       chart.setOption({
         animation: false,
-        grid: { left: 56, right: 16, top: 28, bottom: props.zoomable ? 48 : 24 },
-        tooltip: { trigger: "axis", valueFormatter: fmtVal },
+        grid: { left: props.dualAxis ? 62 : 56, right: props.dualAxis ? 58 : 16, top: props.dualAxis ? 34 : 28, bottom: props.zoomable ? 48 : 24 },
+        tooltip: { trigger: "axis" },
         legend: { top: 0, textStyle: { fontSize: 11 } },
         xAxis: { type: "category", data: props.labels, axisLabel: { fontSize: 10 } },
-        yAxis: {
-          type: "value",
-          scale: true,
-          axisLabel: {
-            fontSize: 10,
-            formatter: (v: number) => fmtVal(v),
-          },
-        },
+        yAxis: yAxisOpt,
         dataZoom: props.zoomable
           ? [
               { type: "inside", xAxisIndex: 0, filterMode: "none" },
@@ -186,8 +215,9 @@ export default defineComponent({
           return {
             name: s.name,
             type: "line",
+            yAxisIndex: props.dualAxis ? (s.yAxisIndex ?? 0) : 0,
             showSymbol: false,
-            lineStyle: { width: 1.6, color: s.color },
+            lineStyle: { width: s.dashed ? 1.25 : 1.8, color: s.color, type: s.dashed ? "dashed" : "solid" },
             itemStyle: { color: s.color },
             data: s.points,
             markLine: markLines.length

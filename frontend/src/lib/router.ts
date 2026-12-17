@@ -6,6 +6,8 @@ export type RouteName =
   | "chains"
   | "chain"
   | "node"
+  | "commodities"
+  | "commodity"
   | "company"
   | "radar"
   | "boards"
@@ -64,6 +66,7 @@ export function useRoute() {
 export const PRIMARY_NAV: { name: RouteName; label: string }[] = [
   { name: "cockpit", label: "机会与风险驾驶舱" },
   { name: "chains", label: "产业链地图" },
+  { name: "commodities", label: "商品周期雷达" },
   { name: "stocks", label: "个股全榜" },
 ];
 
