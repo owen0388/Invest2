@@ -120,7 +120,7 @@ def _clean_fut_frame(df: pd.DataFrame, code_to_name: dict[str, str]) -> pd.DataF
         return pd.DataFrame()
     out["trade_date"] = _norm_trade_date(out["trade_date"])
     out["fut_name"] = out["fut_code"].map(code_to_name)
-    for c in ("open", "high", "low", "close", "settle", "vol", "oi", "amount"):
+    for c in ("pre_close", "pre_settle", "open", "high", "low", "close", "settle", "vol", "oi", "amount"):
         if c in out.columns:
             out[c] = pd.to_numeric(out[c], errors="coerce")
         else:
@@ -128,7 +128,11 @@ def _clean_fut_frame(df: pd.DataFrame, code_to_name: dict[str, str]) -> pd.DataF
     out["px"] = out["close"].where(out["close"].notna() & (out["close"] > 0), out["settle"])
     out = out.dropna(subset=["px", "trade_date"]).copy()
     out["year"] = out["trade_date"].str[:4].astype(int)
-    cols = ["fut_code", "fut_name", "trade_date", "open", "high", "low", "close", "settle", "px", "vol", "oi", "amount", "year"]
+    cols = [
+        "fut_code", "fut_name", "trade_date",
+        "pre_close", "pre_settle", "open", "high", "low", "close", "settle", "px",
+        "vol", "oi", "amount", "year",
+    ]
     return out[cols].drop_duplicates(["fut_code", "trade_date"], keep="last")
 
 
@@ -327,26 +331,40 @@ def build_commodity_snapshots(
         return {"status": "empty_after_filter", "commodities": 0}
 
     fut = fut.sort_values(["fut_code", "trade_date"]).drop_duplicates(["fut_code", "trade_date"], keep="last").reset_index(drop=True)
-    for c in ("open", "high", "low", "close", "settle", "px", "vol", "oi"):
+    for c in ("pre_close", "pre_settle", "open", "high", "low", "close", "settle", "px", "vol", "oi"):
         if c in fut.columns:
             fut[c] = pd.to_numeric(fut[c], errors="coerce")
+        else:
+            fut[c] = np.nan
+
+    # 期货主连换月复权（消除主力合约换月贴水/升水造成的假跳空，100% 因果零未来函数）：
+    # 换月当日 Tushare pre_close 为新主力合约昨日收盘价，因此 close / pre_close - 1 为真实无跳空日涨幅。
+    gf = fut.groupby("fut_code", observed=True)
+    prev_px = gf["px"].shift(1)
+    ref_prev = fut["pre_close"].where(fut["pre_close"].notna() & (fut["pre_close"] > 0), fut["pre_settle"])
+    ref_prev = ref_prev.where(ref_prev.notna() & (ref_prev > 0), prev_px)
+    fut["ret1"] = (fut["px"] / ref_prev - 1.0).where(prev_px.notna()).clip(-0.25, 0.25)
+    fut["_adj_idx"] = (1.0 + fut["ret1"].fillna(0.0)).groupby(fut["fut_code"], observed=True).cumprod()
 
     gf = fut.groupby("fut_code", observed=True)
-    fut["ma20"] = gf["px"].transform(lambda s: s.rolling(20, min_periods=10).mean())
-    fut["ma60"] = gf["px"].transform(lambda s: s.rolling(60, min_periods=20).mean())
-    fut["above_ma20"] = fut["px"] > fut["ma20"]
-    fut["above_ma60"] = fut["px"] > fut["ma60"]
-    fut["ma20_up"] = gf["ma20"].diff(5) > 0
-    fut["ma60_up"] = gf["ma60"].diff(10) > 0
-    fut["ret1"] = fut["px"] / gf["px"].shift(1) - 1.0
-    fut["ret5"] = fut["px"] / gf["px"].shift(5) - 1.0
-    fut["ret10"] = fut["px"] / gf["px"].shift(10) - 1.0
-    fut["ret20"] = fut["px"] / gf["px"].shift(20) - 1.0
-    fut["ret60"] = fut["px"] / gf["px"].shift(60) - 1.0
+    adj_ma20 = gf["_adj_idx"].transform(lambda s: s.rolling(20, min_periods=10).mean())
+    adj_ma60 = gf["_adj_idx"].transform(lambda s: s.rolling(60, min_periods=20).mean())
+    fut["above_ma20"] = fut["_adj_idx"] > adj_ma20
+    fut["above_ma60"] = fut["_adj_idx"] > adj_ma60
+    fut["ma20_up"] = adj_ma20.groupby(fut["fut_code"], observed=True).diff(5) > 0
+    fut["ma60_up"] = adj_ma60.groupby(fut["fut_code"], observed=True).diff(10) > 0
+    # 展示用均线按当日真实合约价锚定，确保图上 px 与 ma20 的上下位置与复权均线判定完全一致
+    fut["ma20"] = fut["px"] * (adj_ma20 / fut["_adj_idx"].replace(0, np.nan))
+    fut["ma60"] = fut["px"] * (adj_ma60 / fut["_adj_idx"].replace(0, np.nan))
+    fut["ret5"] = fut["_adj_idx"] / gf["_adj_idx"].shift(5) - 1.0
+    fut["ret10"] = fut["_adj_idx"] / gf["_adj_idx"].shift(10) - 1.0
+    fut["ret20"] = fut["_adj_idx"] / gf["_adj_idx"].shift(20) - 1.0
+    fut["ret60"] = fut["_adj_idx"] / gf["_adj_idx"].shift(60) - 1.0
+    # 1~2 年绝对价位分位保持使用真实价格 px（反映相对生产成本的物理价格区间，避免多年展期收益漂移）
     fut["pct_1y"] = gf["px"].transform(lambda s: s.rolling(250, min_periods=40).rank(pct=True))
     fut["pct_2y"] = gf["px"].transform(lambda s: s.rolling(500, min_periods=40).rank(pct=True))
-    fut["dist_ma20"] = fut["px"] / fut["ma20"].replace(0, np.nan) - 1.0
-    fut["dist_ma60"] = fut["px"] / fut["ma60"].replace(0, np.nan) - 1.0
+    fut["dist_ma20"] = fut["_adj_idx"] / adj_ma20.replace(0, np.nan) - 1.0
+    fut["dist_ma60"] = fut["_adj_idx"] / adj_ma60.replace(0, np.nan) - 1.0
     fut["fut_name"] = fut["fut_code"].map(lambda k: meta_by_code[k]["name"])
     fut["fut_group"] = fut["fut_code"].map(lambda k: meta_by_code[k]["group"])
     fut["unit"] = fut["fut_code"].map(lambda k: meta_by_code[k].get("unit", ""))
