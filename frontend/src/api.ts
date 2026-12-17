@@ -834,7 +834,15 @@ function withReplay(params?: Record<string, unknown>): Record<string, unknown> |
   };
 }
 
+/** [kind('s'|'b'|'c'|'n'), id, shortCode, name, pinyinInitials, sub] */
+export type SearchIndexItem = [string, string, string, string, string, string];
+
+export interface SearchIndexResp {
+  items: SearchIndexItem[];
+}
+
 export const api = {
+  searchIndex: () => get<SearchIndexResp>("/api/search/index"),
   status: (signal?: AbortSignal) => get<MetaStatus>("/api/meta/status", undefined, signal),
   radar: (p?: Record<string, unknown>, signal?: AbortSignal) => get<Radar>("/api/radar", p, signal),
   boards: (p: Record<string, unknown>, signal?: AbortSignal) => get<ListResponse<BoardRow>>("/api/rankings/boards", p, signal),

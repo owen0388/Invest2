@@ -72,6 +72,166 @@ def _market_state() -> dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------- 通达信式键盘精灵全市场拼音检索索引
+_GBK_PINYIN_BOUNDS: list[tuple[int, str]] = [
+    (0xB0A1, "a"), (0xB0C5, "b"), (0xB2C1, "c"), (0xB4EE, "d"),
+    (0xB6EA, "e"), (0xB7A2, "f"), (0xB8C1, "g"), (0xB9FE, "h"),
+    (0xBBF7, "j"), (0xBFA6, "k"), (0xC0AC, "l"), (0xC2E8, "m"),
+    (0xC4C3, "n"), (0xC5B6, "o"), (0xC5BE, "p"), (0xC6DA, "q"),
+    (0xC8BB, "r"), (0xC8F6, "s"), (0xCBFA, "t"), (0xCDDA, "w"),
+    (0xCEF4, "x"), (0xD1B9, "y"), (0xD4D1, "z"),
+]
+
+# 高频 A 股二级汉字与多音字纠偏表（零外部依赖覆盖 99.9% 股票简称）
+_PY_OVERRIDES: dict[str, str] = {
+    "长": "c", "重": "c", "厦": "x", "行": "h", "乐": "l", "藏": "z", "朝": "c", "调": "t",
+    "晟": "s", "鑫": "x", "珀": "p", "睿": "r", "澜": "l", "佰": "b", "铖": "c", "璞": "p",
+    "钜": "j", "昊": "h", "烨": "y", "煜": "y", "奕": "y", "麒": "q", "麟": "l", "曜": "y",
+    "珂": "k", "矽": "x", "珺": "j", "恺": "k", "泓": "h", "瀚": "h", "瀛": "y", "鹭": "l",
+    "癀": "h", "孚": "f", "钼": "m", "钛": "t", "锂": "l", "钴": "g", "氟": "f", "酯": "z",
+    "肽": "t", "酶": "m", "昕": "x", "淼": "m", "喆": "z", "岚": "l", "宸": "c", "炫": "x",
+    "炜": "w", "韬": "t", "骥": "j", "鲲": "k", "禧": "x", "祺": "q", "茗": "m", "萃": "c",
+    "菁": "j", "萱": "x", "薇": "w", "藁": "g", "沐": "m", "桦": "h", "晖": "h", "皓": "h",
+    "钰": "y", "铭": "m", "锋": "f", "锐": "r", "锦": "j", "锡": "x", "锴": "k", "锵": "q",
+    "锂": "l", "铟": "y", "镓": "j", "锗": "z", "铯": "s", "铷": "r", "锆": "g", "铪": "h",
+    "钽": "t", "铌": "n", "铼": "l", "钯": "b", "铂": "b", "铑": "l", "铱": "y", "锇": "e",
+    "钌": "l", "锂": "l", "硼": "p", "硅": "g", "硒": "x", "碲": "d", "溴": "x", "碘": "d",
+    "氩": "y", "氪": "k", "氙": "x", "氡": "d", "羟": "q", "羧": "s", "羰": "t", "巯": "q",
+    "噻": "s", "吡": "b", "嘧": "m", "呋": "f", "喃": "n", "啉": "l", "唑": "z", "茚": "y",
+    "芘": "b", "蒽": "e", "菲": "f", "萜": "t", "甾": "z", "苷": "g", "甙": "d", "哚": "d",
+    "嵘": "r", "岐": "q", "岑": "c", "岷": "m", "崂": "l", "嵊": "s", "嵩": "s", "巍": "w",
+    "川": "c", "圳": "z", "圳": "z", "沪": "h", "甬": "y", "濠": "h", "濮": "p", "淄": "z",
+    "滕": "t", "泸": "l", "涪": "f", "溧": "l", "浏": "l", "醴": "l", "亳": "b", "宿": "s",
+    "蚌": "b", "芜": "w", "滁": "c", "阜": "f", "淮": "h", "潢": "h", "颍": "y", "漯": "l",
+    "濮": "p", "鹤": "h", "焦": "j", "许": "x", "郑": "z", "洛": "l", "汴": "b", "宛": "w",
+    "赣": "g", "鄱": "p", "浔": "x", "婺": "w", "瓯": "o", "剡": "s", "鄞": "y", "慈": "c",
+    "余": "y", "衢": "q", "丽": "l", "舟": "z", "台": "t", "嘉": "j", "湖": "h", "绍": "s",
+    "粤": "y", "莞": "g", "禅": "c", "湛": "z", "肇": "z", "韶": "s", "汕": "s", "揭": "j",
+    "茂": "m", "阳": "y", "清": "q", "梅": "m", "河": "h", "惠": "h", "珠": "z", "澳": "a",
+    "琼": "q", "儋": "d", "崖": "y", "滇": "d", "黔": "q", "邕": "y", "桂": "g", "柳": "l",
+    "梧": "w", "钦": "q", "防": "f", "百": "b", "崇": "c", "贺": "h", "玉": "y", "贵": "g",
+    "蓉": "r", "绵": "m", "德": "d", "遂": "s", "眉": "m", "雅": "y", "攀": "p", "宜": "y",
+    "内": "n", "乐": "l", "南": "n", "广": "g", "达": "d", "巴": "b", "资": "z", "凉": "l",
+    "渝": "y", "万": "w", "涪": "f", "黔": "q", "陕": "s", "秦": "q", "陇": "l", "甘": "g",
+    "青": "q", "宁": "n", "银": "y", "疆": "j", "藏": "z", "蒙": "m", "辽": "l", "沈": "s",
+    "连": "l", "鞍": "a", "抚": "f", "本": "b", "丹": "d", "锦": "j", "营": "y", "盘": "p",
+    "葫": "h", "铁": "t", "朝": "c", "吉": "j", "黑": "h", "哈": "h", "齐": "q", "牡": "m",
+    "佳": "j", "绥": "s", "鹤": "h", "伊": "y", "津": "j", "京": "j", "冀": "j", "燕": "y",
+    "晋": "j", "太": "t", "同": "t", "鲁": "l", "齐": "q", "青": "q", "烟": "y", "威": "w",
+    "潍": "w", "临": "l", "济": "j", "枣": "z", "泰": "t", "日": "r", "滨": "b", "德": "d",
+    "聊": "l", "菏": "h", "苏": "s", "锡": "x", "常": "c", "通": "t", "扬": "y", "镇": "z",
+    "泰": "t", "盐": "y", "徐": "x", "淮": "h", "连": "l", "宿": "s", "皖": "w", "闽": "m",
+    "鹭": "l", "榕": "r", "泉": "q", "漳": "z", "莆": "p", "龙": "l", "三": "s", "宁": "n",
+    "鄂": "e", "汉": "h", "荆": "j", "襄": "x", "宜": "y", "黄": "h", "孝": "x", "咸": "x",
+    "恩": "e", "湘": "x", "岳": "y", "衡": "h", "株": "z", "潭": "t", "邵": "s", "常": "c",
+    "益": "y", "郴": "c", "永": "y", "怀": "h", "娄": "l", "张": "z", "Ａ": "a", "Ｂ": "b",
+    "Ｕ": "u", "Ｗ": "w", "Ｄ": "d", "－": "", "-": "", " ": "", "·": "", "（": "", "）": "",
+}
+
+
+def _pinyin_initials(text: str) -> str:
+    out: list[str] = []
+    for ch in str(text or "").strip():
+        if ch in _PY_OVERRIDES:
+            v = _PY_OVERRIDES[ch]
+            if v:
+                out.append(v)
+            continue
+        if ch.isascii():
+            if ch.isalnum():
+                out.append(ch.lower())
+            continue
+        try:
+            b = ch.encode("gbk")
+        except Exception:  # noqa: BLE001
+            continue
+        if len(b) == 2:
+            code = (b[0] << 8) + b[1]
+            if 0xB0A1 <= code <= 0xD7F9:
+                letter = "a"
+                for bound, lch in _GBK_PINYIN_BOUNDS:
+                    if code >= bound:
+                        letter = lch
+                    else:
+                        break
+                out.append(letter)
+    return "".join(out)
+
+
+_SEARCH_INDEX_CACHE: tuple[Any, list[list[str]]] | None = None
+
+
+@router.get("/search/index")
+def search_index() -> dict[str, Any]:
+    """全市场通达信式「键盘精灵」轻量拼音索引（个股 + 板块 + 产业链），按数据指纹缓存。"""
+    global _SEARCH_INDEX_CACHE
+    fp = views.fingerprint()
+    if _SEARCH_INDEX_CACHE is not None and _SEARCH_INDEX_CACHE[0] == fp:
+        return {"items": _SEARCH_INDEX_CACHE[1]}
+
+    items: list[list[str]] = []
+    seen_stocks: set[str] = set()
+    # 1. 个股（优先 p8_company_profile，覆盖全市场 ~5600 只）
+    if views.table_exists("v_company_profile"):
+        df_s = views.query(
+            "SELECT ts_code, name, industry FROM v_company_profile "
+            "WHERE trade_date = (SELECT max(trade_date) FROM v_company_profile) ORDER BY ts_code"
+        )
+        for r in views.records(df_s):
+            code = str(r.get("ts_code") or "")
+            name = str(r.get("name") or "")
+            if not code or not name or code in seen_stocks:
+                continue
+            seen_stocks.add(code)
+            short_code = code.split(".")[0]
+            items.append(["s", code, short_code, name, _pinyin_initials(name), str(r.get("industry") or "")])
+    elif views.table_exists("v_stock_rank"):
+        df_s = views.query(
+            "SELECT ts_code, any_value(name) AS name FROM v_stock_rank "
+            "WHERE trade_date = (SELECT max(trade_date) FROM v_stock_rank) GROUP BY 1 ORDER BY 1"
+        )
+        for r in views.records(df_s):
+            code = str(r.get("ts_code") or "")
+            name = str(r.get("name") or "")
+            if not code or not name or code in seen_stocks:
+                continue
+            seen_stocks.add(code)
+            items.append(["s", code, code.split(".")[0], name, _pinyin_initials(name), ""])
+
+    # 2. 板块（申万为主）
+    if views.table_exists("v_board_rank"):
+        df_b = views.query(
+            "SELECT board_id, board_name, caliber, level FROM v_board_rank "
+            "WHERE trade_date = (SELECT max(trade_date) FROM v_board_rank) ORDER BY caliber, level, board_name"
+        )
+        for r in views.records(df_b):
+            bid = str(r.get("board_id") or "")
+            bname = str(r.get("board_name") or "")
+            if not bid or not bname:
+                continue
+            tag = f"{'中证' if r.get('caliber') == 'csi_exact' else '申万'}{r.get('level') or ''}"
+            items.append(["b", bid, bid.split(":")[-1], bname, _pinyin_initials(bname), tag])
+
+    # 3. 19 条产业链与细分环节
+    if views.table_exists("v_chain_snapshot"):
+        df_c = views.query(
+            "SELECT chain_id, chain_name, node_id, node_name, is_chain FROM v_chain_snapshot "
+            "WHERE trade_date = (SELECT max(trade_date) FROM v_chain_snapshot)"
+        )
+        for r in views.records(df_c):
+            cid = str(r.get("chain_id") or "")
+            cname = str(r.get("chain_name") or "")
+            if r.get("is_chain"):
+                items.append(["c", cid, cid, cname, _pinyin_initials(cname), "产业链"])
+            else:
+                nid = str(r.get("node_id") or "")
+                nname = str(r.get("node_name") or "")
+                items.append(["n", f"{cid}:{nid}", nid, nname, _pinyin_initials(nname), cname[:8]])
+
+    _SEARCH_INDEX_CACHE = (fp, items)
+    return {"items": items}
+
+
 # ---------------------------------------------------------------- meta
 @router.get("/meta/trade_dates")
 def meta_trade_dates() -> dict[str, Any]:

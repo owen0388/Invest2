@@ -1,9 +1,10 @@
 /** 模块 0（首页）：每日机会与风险驾驶舱（纯板块口径）。透明 5+4 规则 + 7 年实证节奏并列分区。 */
-import { computed, defineComponent, onMounted, ref } from "vue";
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref, toRefs } from "vue";
 import { api } from "../api";
 import type { Cockpit, CockpitBoard, CockpitStats, ZoneStat } from "../api";
 import MarketRegimeBar from "../components/MarketRegimeBar";
 import { navigate } from "../lib/router";
+import { cockpitState } from "../lib/viewState";
 
 const STYLE_LABEL: Record<string, string> = {
   cyclical: "周期",
@@ -30,12 +31,8 @@ export default defineComponent({
     const data = ref<Cockpit | null>(null);
     const stats = ref<CockpitStats | null>(null);
     const error = ref("");
-    const caliber = ref("sw_upper_bound");
-    const level = ref("L2");
-    const style = ref("");
-    const execOnly = ref(false);
-    const open = ref<Record<string, boolean>>({});
-    const showAll = ref<Record<string, boolean>>({});
+    const { caliber, level, style, execOnly, open, showAll } = toRefs(cockpitState);
+    let shouldRestoreScroll = cockpitState.scrollY > 0;
 
     async function load() {
       error.value = "";
@@ -46,6 +43,11 @@ export default defineComponent({
           style: style.value || undefined,
           executable_only: execOnly.value ? true : undefined,
         });
+        if (shouldRestoreScroll) {
+          shouldRestoreScroll = false;
+          const y = cockpitState.scrollY;
+          window.requestAnimationFrame(() => window.scrollTo(0, y));
+        }
       } catch (e) {
         error.value = (e as Error).message;
       }
@@ -62,6 +64,9 @@ export default defineComponent({
     onMounted(() => {
       load();
       loadStats();
+    });
+    onBeforeUnmount(() => {
+      cockpitState.scrollY = window.scrollY;
     });
 
     function statOf(zone: string): ZoneStat | null {

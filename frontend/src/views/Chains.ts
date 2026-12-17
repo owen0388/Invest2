@@ -1,10 +1,11 @@
 /** 产业链机会总览：正在走强 / 刚刚启动 / 极低估安全垫 / 拥挤预警 / 上下游传导差。 */
-import { defineComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { defineComponent, onBeforeUnmount, onMounted, ref, toRefs, watch } from "vue";
 import { api, isAbortError } from "../api";
 import type { ChainNodeRow, ChainsOverview } from "../api";
 import MarketRegimeBar from "../components/MarketRegimeBar";
 import { navigate } from "../lib/router";
 import { pct } from "../lib/format";
+import { chainsState } from "../lib/viewState";
 
 const STYLE_LABEL: Record<string, string> = {
   growth: "成长",
@@ -27,8 +28,9 @@ export default defineComponent({
   setup() {
     const data = ref<ChainsOverview | null>(null);
     const error = ref("");
-    const style = ref("");
+    const { style } = toRefs(chainsState);
     let ac: AbortController | null = null;
+    let shouldRestoreScroll = chainsState.scrollY > 0;
 
     async function load() {
       if (ac) ac.abort();
@@ -39,13 +41,21 @@ export default defineComponent({
           { style: style.value || undefined },
           ac.signal,
         );
+        if (shouldRestoreScroll) {
+          shouldRestoreScroll = false;
+          const y = chainsState.scrollY;
+          window.requestAnimationFrame(() => window.scrollTo(0, y));
+        }
       } catch (e) {
         if (isAbortError(e)) return;
         error.value = (e as Error).message;
       }
     }
     onMounted(load);
-    onBeforeUnmount(() => ac?.abort());
+    onBeforeUnmount(() => {
+      chainsState.scrollY = window.scrollY;
+      ac?.abort();
+    });
     watch(style, load);
 
     function openChain(chainId: string) {

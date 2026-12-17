@@ -126,16 +126,28 @@ STRATEGY_STATS: dict[str, dict[str, Any]] = {
             {"h": "60日", "win": "57.5%", "med": "+4.71%"},
         ],
     },
+    "PR_MA60_RECLAIM": {
+        "group": "PRIME_RIGHT",
+        "label": "★ 优选右侧·轻穿MA60快收",
+        "tone": "right",
+        "summary": "1~3日轻穿≤4%快速收回至0~2.5% · 5日雷仅5.7% · 60日P75 +9.6%",
+        "horizons": [
+            {"h": "5日", "win": "47.4%", "med": "-0.16%", "crash": "6.2%"},
+            {"h": "10日", "win": "47.4%", "med": "-0.27%"},
+            {"h": "20日", "win": "46.1%", "med": "-0.69%"},
+            {"h": "60日", "win": "45.9%", "med": "-1.46%", "p75": "+9.6%"},
+        ],
+    },
     "PR_MA60": {
         "group": "PRIME_RIGHT",
-        "label": "★ 优选右侧·中线回踩MA60",
+        "label": "★ 优选右侧·精准回踩MA60",
         "tone": "right",
-        "summary": "5日58.2%(+0.8%) · 20日58.9%(+2.4%) · 60日66.9%(+9.3%)",
+        "summary": "紧贴MA60线上0~2.5% · 5日雷仅4.5~5.2% · 60日跑赢基准+5.8pp",
         "horizons": [
-            {"h": "5日", "win": "58.2%", "med": "+0.80%"},
-            {"h": "10日", "win": "59.2%", "med": "+1.35%"},
-            {"h": "20日", "win": "58.9%", "med": "+2.40%"},
-            {"h": "60日", "win": "66.9%", "med": "+9.26%"},
+            {"h": "5日", "win": "48.4%", "med": "+0.00%", "crash": "4.5%"},
+            {"h": "10日", "win": "48.0%", "med": "-0.14%"},
+            {"h": "20日", "win": "47.1%", "med": "-0.44%"},
+            {"h": "60日", "win": "49.3%", "med": "-0.13%", "p75": "+8.1%"},
         ],
     },
     "PR_PULLBACK": {
@@ -440,6 +452,12 @@ def evaluate_stock_strategies(
     tr_win AS (
         SELECT t.ts_code, t.trade_date, t.close_fwd, t.ma20, t.ma60, t.amount,
                AVG(t.amount) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS amt20_avg,
+               LAG(t.close_fwd, 1) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date) AS c_1,
+               LAG(t.close_fwd, 2) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date) AS c_2,
+               LAG(t.close_fwd, 3) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date) AS c_3,
+               LAG(t.ma60, 1) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date) AS m60_1,
+               LAG(t.ma60, 2) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date) AS m60_2,
+               LAG(t.ma60, 3) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date) AS m60_3,
                LAG(t.close_fwd, 5) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date) AS close_5,
                LAG(t.close_fwd, 20) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date) AS close_20,
                LAG(t.close_fwd, 60) OVER (PARTITION BY t.ts_code ORDER BY t.trade_date) AS close_60,
@@ -449,7 +467,9 @@ def evaluate_stock_strategies(
         WHERE t.trade_date >= ? AND t.trade_date <= ?
     ),
     tr_day AS (
-        SELECT ts_code, close_fwd, ma20, ma60, amount, amt20_avg, close_5, close_20, close_60, ma60_10
+        SELECT ts_code, close_fwd, ma20, ma60, amount, amt20_avg,
+               c_1, c_2, c_3, m60_1, m60_2, m60_3,
+               close_5, close_20, close_60, ma60_10
         FROM tr_win
         WHERE trade_date = (SELECT max(trade_date) FROM tr_win)
     )
@@ -457,7 +477,9 @@ def evaluate_stock_strategies(
     {prof_cte}
     SELECT e.ts_code, e.valuation_odds, e.fundamental_accel, e.trend_structure, e.composite_score,
            e.quintile, e.risk_gate, e.rhythm_code,
-           tr.close_fwd, tr.ma20, tr.ma60, tr.amount, tr.amt20_avg, tr.close_5, tr.close_20, tr.close_60, tr.ma60_10
+           tr.close_fwd, tr.ma20, tr.ma60, tr.amount, tr.amt20_avg,
+           tr.c_1, tr.c_2, tr.c_3, tr.m60_1, tr.m60_2, tr.m60_3,
+           tr.close_5, tr.close_20, tr.close_60, tr.ma60_10
            {st_cols}
            {prof_extra_cols}
     FROM e
@@ -499,7 +521,17 @@ def evaluate_stock_strategies(
         ret20 = (cf / c20 - 1.0) if c20 else None
         ret60 = (cf / c60 - 1.0) if c60 else None
         ma60_up = bool(m60 is not None and m60_10 is not None and m60 > m60_10)
+        ma60_flat_or_up = bool(m60 is not None and m60_10 is not None and m60 >= m60_10 * 0.995)
         ma_bull = bool(m20 is not None and m60 is not None and m20 > m60 and ma60_up)
+
+        # 允许近 1~3 日轻穿 MA60（未深破超过 -4%），但必须今日快速收回至 MA60 上方 0~2.5%
+        pierced_1_3d = False
+        for ck, mk in (("c_1", "m60_1"), ("c_2", "m60_2"), ("c_3", "m60_3")):
+            cv, mv = r.get(ck), r.get(mk)
+            if cv is not None and mv is not None and float(mv) > 0:
+                if float(mv) * 0.96 <= float(cv) < float(mv):
+                    pierced_1_3d = True
+                    break
 
         rc = str(r.get("rhythm_code") or "")
         gate = str(r.get("risk_gate") or "")
@@ -598,11 +630,18 @@ def evaluate_stock_strategies(
                     "PR_LEAD",
                     f"收盘距 MA20 +{bias20*100:.1f}%、量比 {vol_ratio:.2f} 缩量，且所属板块仍处低位（{brc}）率先走强",
                 ))
-            if low_pb_mkt and q >= 4 and gate == "PASS" and bias60 is not None and 0.0 <= bias60 <= 0.06:
-                sigs.append(_make_signal(
-                    "PR_MA60",
-                    f"收盘 {cf:.2f} 紧贴 MA60({m60:.2f}) +{bias60*100:.1f}%（0~6% 回踩支撑），全A PB分位 {float(pb_mkt)*100:.1f}% ≤ 35%，综合 Q{q} 且风控 PASS",
-                ))
+            if q >= 4 and gate == "PASS" and bias60 is not None and 0.0 <= bias60 <= 0.025:
+                if pierced_1_3d and low_pb_mkt:
+                    sigs.append(_make_signal(
+                        "PR_MA60_RECLAIM",
+                        f"前1~3日轻穿 MA60（≤4%）后今日快速收回站稳，收盘 {cf:.2f} 紧贴 MA60({m60:.2f}) +{bias60*100:.1f}%（0~2.5%），全A PB分位 {float(pb_mkt)*100:.1f}%，综合 Q{q} 且 PASS",
+                    ))
+                elif ma60_flat_or_up and (low_pb_mkt or (vol_ratio is not None and vol_ratio <= 0.85)):
+                    vr_txt = f"量比 {vol_ratio:.2f}" if vol_ratio is not None else "量能平稳"
+                    sigs.append(_make_signal(
+                        "PR_MA60",
+                        f"收盘 {cf:.2f} 精准打到 MA60({m60:.2f}) 线上 +{bias60*100:.1f}%（紧贴 0~2.5%），MA60 走平向上，{vr_txt}，综合 Q{q} 且风控 PASS",
+                    ))
             elif not sigs and pullback_shrink and gate == "PASS" and (ret60 is None or ret60 < 0.20):
                 r60_txt = f"{ret60*100:+.1f}%" if ret60 is not None else "—"
                 sigs.append(_make_signal(

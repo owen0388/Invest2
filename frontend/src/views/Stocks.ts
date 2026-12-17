@@ -1,5 +1,5 @@
 /** 模块 2-3：个股全榜（明确不设单一买入分）。 */
-import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref, toRefs, watch } from "vue";
 import { api, isAbortError } from "../api";
 import type { BoardRow, MarketRegime, StockRow } from "../api";
 import DataTable from "../components/DataTable";
@@ -8,6 +8,7 @@ import MarketRegimeBar from "../components/MarketRegimeBar";
 import { moneyFromQian, moneyFromWan, num, pct, roleList, roleNames, riskList, score, valueTone } from "../lib/format";
 import { navigate } from "../lib/router";
 import { isReplayMode, showFuture } from "../lib/replay";
+import { resetStocksState, stocksState } from "../lib/viewState";
 
 export default defineComponent({
   name: "StocksView",
@@ -18,19 +19,13 @@ export default defineComponent({
     const total = ref(0);
     const error = ref("");
     const boards = ref<BoardRow[]>([]);
-    const boardId = ref("");
-    const role = ref("");
-    const rhythm = ref("");
-    const riskOnly = ref(false);
-    const dedup = ref(true);
-    const qualityOnly = ref(false);
-    const keyword = ref("");
-    const sort = ref("ret20_pct");
-    const order = ref("desc");
-    const page = ref(1);
+    const {
+      boardId, role, rhythm, riskOnly, dedup, qualityOnly, keyword, sort, order, page,
+    } = toRefs(stocksState);
     const pageSize = 100;
     let ac: AbortController | null = null;
     let kwTimer: ReturnType<typeof setTimeout> | null = null;
+    let shouldRestoreScroll = stocksState.scrollY > 0;
 
     async function loadBoards() {
       try {
@@ -60,6 +55,11 @@ export default defineComponent({
         rows.value = res.rows;
         total.value = res.total;
         if (res.market_regime) marketRegime.value = res.market_regime;
+        if (shouldRestoreScroll) {
+          shouldRestoreScroll = false;
+          const y = stocksState.scrollY;
+          window.requestAnimationFrame(() => window.scrollTo(0, y));
+        }
       } catch (e) {
         if (isAbortError(e)) return;
         error.value = (e as Error).message;
@@ -69,9 +69,14 @@ export default defineComponent({
       void Promise.all([loadBoards(), load()]);
     });
     onBeforeUnmount(() => {
+      stocksState.scrollY = window.scrollY;
       ac?.abort();
       if (kwTimer) clearTimeout(kwTimer);
     });
+    function resetFilters() {
+      resetStocksState();
+      void load();
+    }
     watch([boardId, role, rhythm, riskOnly, dedup, qualityOnly, sort, order], () => {
       page.value = 1;
       void load();
@@ -93,6 +98,7 @@ export default defineComponent({
     }
     const stockRowKey = (r: Record<string, unknown>) => `${r.board_id ?? ""}@${r.ts_code ?? ""}`;
     function openCompany(key: unknown) {
+      stocksState.scrollY = window.scrollY;
       const s = String(key ?? "");
       const code = s.includes("@") ? s.split("@")[1] : s;
       if (code) navigate("company", code);
@@ -199,7 +205,7 @@ export default defineComponent({
 
     return {
       rows, total, marketRegime, error, boards, boardId, role, rhythm, riskOnly, dedup, qualityOnly, keyword, sort, order,
-      columns, load, leaderWarn, loadBoards, page, totalPages, goPage, stockRowKey, openCompany,
+      columns, load, resetFilters, leaderWarn, loadBoards, page, totalPages, goPage, stockRowKey, openCompany,
     };
   },
   template: `
@@ -244,7 +250,7 @@ export default defineComponent({
             <option value="">全部节奏 / 策略</option>
             <option value="GOLDEN_CAP_PRO">★ 黄金冰点 Pro（股息超大单/低估质优 · 20日74~77%）</option>
             <option value="PRIME_RIGHT_PRO">★ 优选右侧 Pro（多头均线/业绩加速/高股息 · 雷1.3%）</option>
-            <option value="PRIME_RIGHT">★ 优选右侧（缩量回踩/低位领涨/中线MA60）</option>
+            <option value="PRIME_RIGHT">★ 优选右侧（缩量回踩/低位领涨/精准回踩MA60）</option>
             <option value="DIVIDEND_DIP">★ 高股息深度低估买阴（红利压舱石 · 60日58.7%）</option>
             <option value="PANIC_PULLBACK">★ 强趋势大盘急跌倒车接人（20日58.3%）</option>
             <option value="PEAD_ACCEL">★ PEAD财报双加速波段（60日P75 +17%）</option>
@@ -278,6 +284,7 @@ export default defineComponent({
           <input v-model="keyword" placeholder="代码或名称" @keyup.enter="load" />
         </label>
         <button class="btn" @click="load">查询</button>
+        <button class="btn ghost" type="button" @click="resetFilters">重置筛选</button>
       </div>
 
       <div class="panel">

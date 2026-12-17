@@ -3,6 +3,7 @@ import { computed, defineComponent, onMounted, onUnmounted, ref } from "vue";
 import { api } from "./api";
 import type { MetaStatus } from "./api";
 import StatusBar from "./components/StatusBar";
+import KeyboardWizard, { openKeyboardWizard } from "./components/KeyboardWizard";
 import { MORE_NAV, PRIMARY_NAV, useRoute } from "./lib/router";
 import type { RouteName } from "./lib/router";
 import {
@@ -47,7 +48,7 @@ const VIEWS = {
 
 export default defineComponent({
   name: "App",
-  components: { StatusBar },
+  components: { StatusBar, KeyboardWizard },
   setup() {
     const { route, navigate } = useRoute();
     const status = ref<MetaStatus | null>(null);
@@ -119,7 +120,7 @@ export default defineComponent({
 
     return {
       route, navigate, status, error, current, viewProps, PRIMARY_NAV, MORE_NAV,
-      moreOpen, isMoreActive, activeMoreLabel, toggleMore, goMore,
+      moreOpen, isMoreActive, activeMoreLabel, toggleMore, goMore, openKeyboardWizard,
       replayDate, showFuture, isReplayMode, minReplayDate, maxReplayDate,
       replayPresets, replayKey, onDateInput, setReplayDate, stepReplay, resetReplay,
     };
@@ -154,7 +155,12 @@ export default defineComponent({
             </div>
           </div>
         </nav>
-        <div style="display:flex;align-items:center;gap:6px;margin-left:auto;font-size:12px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-left:auto;font-size:12px;">
+          <button type="button" class="btn ghost kw-trigger"
+                  title="任意页面直接敲股票拼音首字母或代码即可直达（如 gzmt / zwjd / 600519）"
+                  @click.stop="openKeyboardWizard('')">
+            ⌨ 敲字母找股
+          </button>
           <span class="muted">历史回放</span>
           <input type="date"
                  :value="replayDate || maxReplayDate"
@@ -191,6 +197,8 @@ export default defineComponent({
       <main class="content">
         <component :is="current" v-bind="viewProps" :key="replayKey" />
       </main>
+
+      <KeyboardWizard />
 
       <footer class="footer">
         <span>数据全部来自本地数据湖（Layer 1–5），接口只读；影子账本仅由调度脚本追加。</span>
