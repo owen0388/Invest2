@@ -141,7 +141,7 @@ export default defineComponent({
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;">
-            <span class="muted">实证胜率 &amp; 中位数涨幅：</span>
+            <span class="muted">择时事件 · 绝对收益胜率（涨跌幅&gt;0）：</span>
             <span v-for="(hz, i) in sig.horizons" :key="i" class="tag"
                   style="background:#fff;border-color:rgba(21,128,61,0.28);font-weight:600;">
               {{ hz.h }} 胜率 {{ hz.win }} · 中位 {{ hz.med }}<template v-if="hz.crash"> · 踩雷 {{ hz.crash }}</template><template v-if="hz.p75"> · P75 {{ hz.p75 }}</template>
@@ -152,7 +152,7 @@ export default defineComponent({
 
       <div v-if="empirical.tech_telemetry"
            style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 8px;font-size:11.5px;">
-        <span class="muted">技术/量价遥测：</span>
+        <span class="muted">技术/业绩遥测：</span>
         <span v-if="empirical.tech_telemetry.bias20 !== null && empirical.tech_telemetry.bias20 !== undefined" class="tag">
           距MA20 {{ fmtSignedPct(empirical.tech_telemetry.bias20, 1) }}
         </span>
@@ -168,6 +168,15 @@ export default defineComponent({
         </span>
         <span v-if="empirical.tech_telemetry.roe !== null && empirical.tech_telemetry.roe !== undefined" class="tag">
           ROE {{ empirical.tech_telemetry.roe.toFixed(1) }}%
+        </span>
+        <span v-if="empirical.tech_telemetry.q_op_qoq !== null && empirical.tech_telemetry.q_op_qoq !== undefined" class="tag">
+          单季营利环比 {{ (empirical.tech_telemetry.q_op_qoq >= 0 ? '+' : '') + empirical.tech_telemetry.q_op_qoq.toFixed(1) }}%
+        </span>
+        <span v-if="empirical.tech_telemetry.np_slope !== null && empirical.tech_telemetry.np_slope !== undefined" class="tag">
+          扣非斜率 {{ (empirical.tech_telemetry.np_slope >= 0 ? '+' : '') + empirical.tech_telemetry.np_slope.toFixed(1) }}pp
+        </span>
+        <span v-if="empirical.tech_telemetry.gm_qoq !== null && empirical.tech_telemetry.gm_qoq !== undefined" class="tag">
+          毛利环比 {{ (empirical.tech_telemetry.gm_qoq >= 0 ? '+' : '') + empirical.tech_telemetry.gm_qoq.toFixed(1) }}pp
         </span>
       </div>
 
@@ -185,6 +194,9 @@ export default defineComponent({
         </div>
 
         <div style="display:flex;flex-direction:column;gap:8px;">
+          <div class="muted" style="font-size:11.5px;line-height:1.4;">
+            <strong>静态分档超额基准</strong>（仅按当前「{{ empirical.quintile_label }} + {{ empirical.risk_gate }}」统计跑赢同期全市场中位数的<strong>超额胜率</strong>，<u>不含上方冰点/右侧择时事件</u>，因此与上方绝对胜率口径不同）
+          </div>
           <div class="kpi-row" style="margin:0;">
             <div class="kpi">
               <span class="kpi-label">历史相似状态样本</span>

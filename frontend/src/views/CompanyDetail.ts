@@ -74,6 +74,15 @@ export default defineComponent({
         tone: (r) => ((r.np_yoy as number) >= 0 ? "up" : "down"),
       },
       {
+        key: "q_op_qoq", label: "单季营利环比", align: "right",
+        format: (r) => (r.q_op_qoq === null || r.q_op_qoq === undefined ? "–" : `${Number(r.q_op_qoq) >= 0 ? "+" : ""}${Number(r.q_op_qoq).toFixed(1)}%`),
+        tone: (r) => ((r.q_op_qoq as number) >= 0 ? "up" : "down"),
+      },
+      {
+        key: "gm", label: "毛利率", align: "right",
+        format: (r) => (r.gm === null || r.gm === undefined ? "–" : `${Number(r.gm).toFixed(1)}%`),
+      },
+      {
         key: "roe", label: "年化 ROE", align: "right",
         format: (r) => (r.roe === null || r.roe === undefined ? "–" : `${Number(r.roe).toFixed(1)}%`),
       },

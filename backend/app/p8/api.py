@@ -31,7 +31,7 @@ ETF_SORT = {
 }
 STOCK_SORT = {
     "ret20", "ret20_pct", "dd20", "pb_pct", "ep_pct", "amt_pct", "circ_mv",
-    "elastic_np_pct", "ts_code",
+    "elastic_np_pct", "ts_code", "composite_score", "valuation_odds", "fundamental_accel", "dv_ratio",
 }
 
 
@@ -750,7 +750,11 @@ def rankings_stocks(
         where.append("role_tags LIKE ?")
         params.append(f"%{role}%")
 
-    STRATEGY_FILTERS = {"GOLDEN_CAP_PRO", "PRIME_RIGHT", "PRIME_RIGHT_PRO", "DIVIDEND_DIP", "PANIC_PULLBACK", "PEAD_ACCEL"}
+    STRATEGY_FILTERS = {
+        "GOLDEN_CAP_PRO", "PRIME_RIGHT", "PRIME_RIGHT_PRO",
+        "PR_S5", "PR_LEAD", "PR_MA60", "PR_MA60_RECLAIM", "PR_PULLBACK",
+        "DIVIDEND_DIP", "PANIC_PULLBACK", "PEAD_ACCEL", "QOQ_INFLECTION",
+    }
     strat_sig_map: dict[str, list[dict[str, Any]]] | None = None
     if rhythm in STRATEGY_FILTERS:
         strat_sig_map, _ = strategies.evaluate_stock_strategies(
@@ -791,27 +795,68 @@ def rankings_stocks(
         where.append("(ts_code LIKE ? OR coalesce(name, '') LIKE ?)")
         params.extend([f"%{keyword}%", f"%{keyword}%"])
 
+    emp_join_tbl = "v_empirical_stock_hist" if (is_replay and eff_date and views.table_exists("v_empirical_stock_hist")) else (
+        "v_empirical_stock" if views.table_exists("v_empirical_stock") else ""
+    )
     if dedup and not board_id and views.table_exists(view):
         cond_sql = (" AND " + " AND ".join(where)) if where else ""
-        base_sql = (
-            f"SELECT * EXCLUDE (_rn) FROM ("
-            f"  SELECT *, row_number() OVER ("
-            f"    PARTITION BY ts_code ORDER BY "
-            f"      CASE WHEN board_id LIKE 'sw:801%' THEN 0 WHEN board_id LIKE 'sw:%' THEN 1 ELSE 2 END, "
-            f"      board_id DESC"
-            f"  ) AS _rn "
-            f"  FROM {view} WHERE trade_date = (SELECT max(trade_date) FROM {view}){cond_sql}"
-            f") t WHERE _rn = 1"
-        )
-        total = int(views.query(f"SELECT count(*) AS n FROM ({base_sql}) c", params)["n"].iloc[0])
+        if emp_join_tbl:
+            e_dt_cond = "trade_date = ?" if (is_replay and eff_date and emp_join_tbl == "v_empirical_stock_hist") else f"trade_date = (SELECT max(trade_date) FROM {emp_join_tbl})"
+            e_params = [eff_date] if (is_replay and eff_date and emp_join_tbl == "v_empirical_stock_hist") else []
+            base_sql = (
+                f"WITH base_s AS ("
+                f"  SELECT * EXCLUDE (_rn) FROM ("
+                f"    SELECT *, row_number() OVER ("
+                f"      PARTITION BY ts_code ORDER BY "
+                f"        CASE WHEN board_id LIKE 'sw:801%' THEN 0 WHEN board_id LIKE 'sw:%' THEN 1 ELSE 2 END, "
+                f"        board_id DESC"
+                f"    ) AS _rn "
+                f"    FROM {view} WHERE trade_date = (SELECT max(trade_date) FROM {view}){cond_sql}"
+                f"  ) t WHERE _rn = 1"
+                f"), emp_s AS ("
+                f"  SELECT ts_code, valuation_odds, fundamental_accel, composite_score FROM {emp_join_tbl} WHERE {e_dt_cond}"
+                f") SELECT base_s.*, emp_s.valuation_odds, emp_s.fundamental_accel, emp_s.composite_score "
+                f"FROM base_s LEFT JOIN emp_s USING (ts_code)"
+            )
+            all_p = [*params, *e_params]
+        else:
+            base_sql = (
+                f"SELECT * EXCLUDE (_rn) FROM ("
+                f"  SELECT *, row_number() OVER ("
+                f"    PARTITION BY ts_code ORDER BY "
+                f"      CASE WHEN board_id LIKE 'sw:801%' THEN 0 WHEN board_id LIKE 'sw:%' THEN 1 ELSE 2 END, "
+                f"      board_id DESC"
+                f"  ) AS _rn "
+                f"  FROM {view} WHERE trade_date = (SELECT max(trade_date) FROM {view}){cond_sql}"
+                f") t WHERE _rn = 1"
+            )
+            all_p = list(params)
+        total = int(views.query(f"SELECT count(*) AS n FROM ({base_sql}) c", all_p)["n"].iloc[0])
         df_res = views.query(
             f"SELECT * FROM ({base_sql}) q ORDER BY {sort} {order} NULLS LAST LIMIT ? OFFSET ?",
-            [*params, limit, offset],
+            [*all_p, limit, offset],
         )
         rows = views.records(df_res)
     else:
-        rows, total = _rank_query(view, where=where, params=params, sort=sort,
-                                  order=order, limit=limit, offset=offset)
+        if emp_join_tbl and sort in ("composite_score", "valuation_odds", "fundamental_accel"):
+            cond_sql = (" AND " + " AND ".join(where)) if where else ""
+            e_dt_cond = "trade_date = ?" if (is_replay and eff_date and emp_join_tbl == "v_empirical_stock_hist") else f"trade_date = (SELECT max(trade_date) FROM {emp_join_tbl})"
+            e_params = [eff_date] if (is_replay and eff_date and emp_join_tbl == "v_empirical_stock_hist") else []
+            base_sql = (
+                f"WITH base_s AS (SELECT * FROM {view} WHERE trade_date = (SELECT max(trade_date) FROM {view}){cond_sql}), "
+                f"emp_s AS (SELECT ts_code, valuation_odds, fundamental_accel, composite_score FROM {emp_join_tbl} WHERE {e_dt_cond}) "
+                f"SELECT base_s.*, emp_s.valuation_odds, emp_s.fundamental_accel, emp_s.composite_score FROM base_s LEFT JOIN emp_s USING (ts_code)"
+            )
+            all_p = [*params, *e_params]
+            total = int(views.query(f"SELECT count(*) AS n FROM ({base_sql}) c", all_p)["n"].iloc[0])
+            df_res = views.query(
+                f"SELECT * FROM ({base_sql}) q ORDER BY {sort} {order} NULLS LAST LIMIT ? OFFSET ?",
+                [*all_p, limit, offset],
+            )
+            rows = views.records(df_res)
+        else:
+            rows, total = _rank_query(view, where=where, params=params, sort=sort,
+                                      order=order, limit=limit, offset=offset)
     if rows:
         scodes = sorted({str(r["ts_code"]) for r in rows if r.get("ts_code")})
         emap: dict[str, dict[str, Any]] = {}

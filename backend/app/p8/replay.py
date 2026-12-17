@@ -727,6 +727,7 @@ def build_action_brief(anchor: str, is_replay: bool, market_regime: dict[str, An
     div_cands: list[dict[str, Any]] = []
     panic_cands: list[dict[str, Any]] = []
     pead_cands: list[dict[str, Any]] = []
+    qoq_cands: list[dict[str, Any]] = []
 
     for code, sigs in s_sig_all.items():
         if not _is_quality(code):
@@ -741,7 +742,7 @@ def build_action_brief(anchor: str, is_replay: bool, market_regime: dict[str, An
         for s in sigs:
             grp = s["group"]
             if grp in ("PRIME_RIGHT", "PRIME_RIGHT_PRO"):
-                prio = 0 if grp == "PRIME_RIGHT_PRO" else (1 if s["code"] == "PR_S5" else 2 if s["code"] == "PR_LEAD" else 3 if s["code"] == "PR_MA60" else 4)
+                prio = 0 if grp == "PRIME_RIGHT_PRO" else (1 if s["code"] == "PR_S5" else 2 if s["code"] == "PR_LEAD" else 3 if s["code"] in ("PR_MA60", "PR_MA60_RECLAIM") else 4)
                 pr_cands.append({**base_item, "prio": prio, "prime_right_tag": s["label"], "prime_right_horizons": s["summary"]})
             elif grp == "GOLDEN_CAP_PRO":
                 gc_pro_cands.append({**base_item, "tag": s["label"], "summary": s["summary"]})
@@ -751,6 +752,8 @@ def build_action_brief(anchor: str, is_replay: bool, market_regime: dict[str, An
                 panic_cands.append({**base_item, "tag": s["label"], "summary": s["summary"]})
             elif grp == "PEAD_ACCEL":
                 pead_cands.append({**base_item, "tag": s["label"], "summary": s["summary"]})
+            elif grp == "QOQ_INFLECTION":
+                qoq_cands.append({**base_item, "tag": s["label"], "summary": s["summary"]})
 
     # 去重同一只股票保留优先级最高的右侧形态
     seen_pr: set[str] = set()
@@ -867,6 +870,16 @@ def build_action_brief(anchor: str, is_replay: bool, market_regime: dict[str, An
             "tone": "right",
             "items": [{"kind": "company", "id": x["ts_code"], "name": x["name"], "sub": f"Q{x['quintile']}"} for x in pead_cands[:4]],
             "total": len(pead_cands),
+        })
+    if qoq_cands:
+        qoq_cands.sort(key=lambda x: -x["score"])
+        strategy_radar.append({
+            "key": "QOQ_INFLECTION",
+            "title": "★ 业绩环比与斜率拐点（周期/全A · 120日60~63%）",
+            "stats": qoq_cands[0]["summary"],
+            "tone": "left",
+            "items": [{"kind": "company", "id": x["ts_code"], "name": x["name"], "sub": f"Q{x['quintile']}"} for x in qoq_cands[:4]],
+            "total": len(qoq_cands),
         })
 
     return {

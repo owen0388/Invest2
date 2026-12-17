@@ -48,7 +48,7 @@ function defaultStates(): AllViewStates {
       dedup: true,
       qualityOnly: true,
       keyword: "",
-      sort: "ret20_pct",
+      sort: "composite_score",
       order: "desc",
       page: 1,
       scrollY: 0,

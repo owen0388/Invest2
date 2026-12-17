@@ -112,6 +112,22 @@ def run_one_day(
         except Exception as exc:  # noqa: BLE001 - 排雷辅助表异常不阻断主行情链路
             result["datasets"][dataset] = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
 
+    # 季报自动保鲜：若当年已过季报窗口（4/8/10 月后）且 fin_indicator 落后，自动增量补齐当年季报（VIP 接口约 5 秒）
+    try:
+        from app.db.lake import read_dataset
+
+        yr_s = day[:4]
+        mm = int(day[5:7])
+        want_q = f"{yr_s}-09-30" if mm >= 11 else (f"{yr_s}-06-30" if mm >= 9 else (f"{yr_s}-03-31" if mm >= 5 else ""))
+        if want_q:
+            fi = read_dataset("fin_indicator", "normalized", start=f"{yr_s}-01-01", date_col="end_date")
+            has_q = (not fi.empty) and (fi["end_date"].astype(str) == want_q).sum() >= 1000
+            if not has_q:
+                for fds in ("fin_indicator", "fin_cashflow"):
+                    result["datasets"][fds] = engine.run(fds, f"{yr_s}0101", day.replace("-", ""), force=True).to_dict()
+    except Exception as exc:  # noqa: BLE001
+        result["fin_catchup_error"] = f"{type(exc).__name__}: {exc}"
+
     from app.sync.reference import rebuild_delist_info, rebuild_st_intervals, snapshot_sw_members as snap
 
     result["snapshot"] = snap(day)

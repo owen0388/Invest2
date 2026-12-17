@@ -195,7 +195,7 @@ def _build_fin_lookup(codes: set[str], anchor: str) -> dict[str, list[dict[str, 
     ind["ann_date"] = ind["ann_date"].astype(str)
     ind = ind[ind["ann_date"] <= anchor]
     ind = ind.sort_values(["ts_code", "end_date", "ann_date"]).drop_duplicates(["ts_code", "end_date"], keep="last")
-    for c in ("or_yoy", "dt_netprofit_yoy", "netprofit_yoy", "roe_yearly", "debt_to_assets", "profit_dedt"):
+    for c in ("or_yoy", "dt_netprofit_yoy", "netprofit_yoy", "roe_yearly", "debt_to_assets", "profit_dedt", "q_op_qoq", "q_dt_roe", "grossprofit_margin"):
         if c in ind.columns:
             ind[c] = _num(ind[c])
         else:
@@ -226,6 +226,8 @@ def _build_fin_lookup(codes: set[str], anchor: str) -> dict[str, list[dict[str, 
                 "ann_date": str(r.get("ann_date") or ""),
                 "rev_yoy": None if pd.isna(r["or_yoy"]) else round(float(r["or_yoy"]), 1),
                 "np_yoy": None if pd.isna(np_yoy) else round(float(np_yoy), 1),
+                "q_op_qoq": None if pd.isna(r["q_op_qoq"]) else round(float(r["q_op_qoq"]), 1),
+                "gm": None if pd.isna(r["grossprofit_margin"]) else round(float(r["grossprofit_margin"]), 1),
                 "roe": None if pd.isna(r["roe_yearly"]) else round(float(r["roe_yearly"]), 1),
                 "debt_ratio": None if pd.isna(r["debt_to_assets"]) else round(float(r["debt_to_assets"]), 1),
                 "ocf": cf_map.get((str(code), ed)),
@@ -279,11 +281,26 @@ def build_counter_evidence(
                 "detail": f"{latest['end_date']} 营收同比 {latest['rev_yoy']:+.1f}%，基本面尚未验证高景气。",
             })
         if latest.get("np_yoy") is not None and latest["np_yoy"] < -20:
-            items.append({
-                "level": "high",
-                "title": "最新期扣非净利大幅下滑",
-                "detail": f"{latest['end_date']} 扣非净利同比 {latest['np_yoy']:+.1f}%，警惕业绩证伪。",
-            })
+            qoq = latest.get("q_op_qoq")
+            prev_np = fin_rows[1].get("np_yoy") if len(fin_rows) >= 2 else None
+            slope = (float(latest["np_yoy"]) - float(prev_np)) if prev_np is not None else None
+            if (qoq is not None and float(qoq) >= 30) or (slope is not None and slope >= 20):
+                extra = []
+                if qoq is not None:
+                    extra.append(f"单季营业利润环比 {float(qoq):+.1f}%")
+                if slope is not None:
+                    extra.append(f"同比斜率改善 {slope:+.1f}pp")
+                items.append({
+                    "level": "medium",
+                    "title": "扣非同比仍负·但环比/斜率现改善迹象",
+                    "detail": f"{latest['end_date']} 扣非净利同比 {latest['np_yoy']:+.1f}%（{'，'.join(extra)}，需结合估值辨别是否底部拐点）。",
+                })
+            else:
+                items.append({
+                    "level": "high",
+                    "title": "最新期扣非净利大幅下滑",
+                    "detail": f"{latest['end_date']} 扣非净利同比 {latest['np_yoy']:+.1f}%，警惕业绩证伪。",
+                })
         if latest.get("debt_ratio") is not None and latest["debt_ratio"] > 65:
             items.append({
                 "level": "medium",
@@ -519,8 +536,18 @@ def build_company_snapshots(
 
         latest_ann = str(fin_rows[0].get("ann_date") or "") if fin_rows else ""
         rev_accel = None
-        if len(fin_rows) >= 2 and fin_rows[0].get("rev_yoy") is not None and fin_rows[1].get("rev_yoy") is not None:
-            rev_accel = round(float(fin_rows[0]["rev_yoy"]) - float(fin_rows[1]["rev_yoy"]), 1)
+        np_slope = None
+        gm_qoq = None
+        np_turn_pos = False
+        q_op_qoq = fin_rows[0].get("q_op_qoq") if fin_rows else None
+        if len(fin_rows) >= 2:
+            if fin_rows[0].get("rev_yoy") is not None and fin_rows[1].get("rev_yoy") is not None:
+                rev_accel = round(float(fin_rows[0]["rev_yoy"]) - float(fin_rows[1]["rev_yoy"]), 1)
+            if fin_rows[0].get("np_yoy") is not None and fin_rows[1].get("np_yoy") is not None:
+                np_slope = round(float(fin_rows[0]["np_yoy"]) - float(fin_rows[1]["np_yoy"]), 1)
+                np_turn_pos = bool(float(fin_rows[1]["np_yoy"]) < 0 and float(fin_rows[0]["np_yoy"]) > 0)
+            if fin_rows[0].get("gm") is not None and fin_rows[1].get("gm") is not None:
+                gm_qoq = round(float(fin_rows[0]["gm"]) - float(fin_rows[1]["gm"]), 2)
         m5_v, m20_v, e5_v = mf_lookup.get(code, (None, None, None))
 
         profile_rows.append({
@@ -544,6 +571,10 @@ def build_company_snapshots(
             "pe_pct_3y": pe_pct_3y,
             "latest_ann_date": latest_ann,
             "rev_accel": rev_accel,
+            "q_op_qoq": q_op_qoq,
+            "np_slope": np_slope,
+            "gm_qoq": gm_qoq,
+            "np_turn_pos": np_turn_pos,
             "mf5": m5_v,
             "mf20": m20_v,
             "elg5": e5_v,

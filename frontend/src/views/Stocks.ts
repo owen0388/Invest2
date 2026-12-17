@@ -160,6 +160,18 @@ export default defineComponent({
         tone: (r) => (riskList(r.risk_tags as string).length ? "warn-cell" : ""),
       },
       {
+        key: "composite_score", label: "综合赔率", align: "right", width: "74px",
+        hint: "7年实证4维综合分（0-100，越高赔率越优；右侧池首选排序）",
+        format: (r) => (r.composite_score === null || r.composite_score === undefined ? "–" : Number(r.composite_score).toFixed(1)),
+        tone: (r) => ((r.composite_score as number) >= 70 ? "ok" : (r.composite_score as number) <= 30 ? "warn-cell" : ""),
+      },
+      {
+        key: "valuation_odds", label: "综合估值", align: "right", width: "74px",
+        hint: "BP 50% + EP 25% + 自身3年PB低位 25%（越高越便宜；冰点池首选排序，60日首尾差+17.5%）",
+        format: (r) => (r.valuation_odds === null || r.valuation_odds === undefined ? "–" : Number(r.valuation_odds).toFixed(1)),
+        tone: (r) => ((r.valuation_odds as number) >= 70 ? "tone-cheap" : (r.valuation_odds as number) <= 25 ? "tone-expensive" : ""),
+      },
+      {
         key: "ret20", label: "20日涨跌", align: "right",
         format: (r) => pct(r.ret20 as number), tone: (r) => ((r.ret20 as number) >= 0 ? "up" : "down"),
       },
@@ -249,8 +261,14 @@ export default defineComponent({
           <select v-model="rhythm">
             <option value="">全部节奏 / 策略</option>
             <option value="GOLDEN_CAP_PRO">★ 黄金冰点 Pro（股息超大单/低估质优 · 20日74~77%）</option>
+            <option value="QOQ_INFLECTION">★ 业绩环比与斜率拐点（周期/全A · 120日60~63%）</option>
             <option value="PRIME_RIGHT_PRO">★ 优选右侧 Pro（多头均线/业绩加速/高股息 · 雷1.3%）</option>
-            <option value="PRIME_RIGHT">★ 优选右侧（缩量回踩/低位领涨/精准回踩MA60）</option>
+            <option value="PR_S5">★ 优选右侧·缩量回踩低估（0~3%+缩量+估值结构≥70）</option>
+            <option value="PR_LEAD">★ 优选右侧·低位板块领涨（板块低位+个股缩量）</option>
+            <option value="PR_MA60">★ 优选右侧·精准回踩MA60（紧贴线上0~2.5%）</option>
+            <option value="PR_MA60_RECLAIM">★ 优选右侧·轻穿MA60快收（1~3日轻穿快速收回）</option>
+            <option value="PR_PULLBACK">★ 优选右侧·缩量回踩非高位（60日&lt;20%+PASS）</option>
+            <option value="PRIME_RIGHT">★ 优选右侧（以上全部合并）</option>
             <option value="DIVIDEND_DIP">★ 高股息深度低估买阴（红利压舱石 · 60日58.7%）</option>
             <option value="PANIC_PULLBACK">★ 强趋势大盘急跌倒车接人（20日58.3%）</option>
             <option value="PEAD_ACCEL">★ PEAD财报双加速波段（60日P75 +17%）</option>
@@ -264,6 +282,10 @@ export default defineComponent({
         </label>
         <label>排序
           <select v-model="sort">
+            <option value="composite_score">4维实证综合分（推荐·右侧首选）</option>
+            <option value="valuation_odds">综合估值赔率（推荐·冰点抄底首选）</option>
+            <option value="fundamental_accel">景气加速度（营收/扣非/ROE）</option>
+            <option value="dv_ratio">股息率 (TTM)</option>
             <option value="ret20_pct">20日涨幅分位</option>
             <option value="pb_pct">PB分位</option>
             <option value="ep_pct">EP分位</option>

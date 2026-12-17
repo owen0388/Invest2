@@ -111,6 +111,9 @@ export interface StockRow extends Envelope {
   strategy_label?: string | null;
   strategy_summary?: string | null;
   strategy_signals?: StrategySignal[];
+  valuation_odds?: number | null;
+  fundamental_accel?: number | null;
+  composite_score?: number | null;
   board_sync_tag?: string | null;
   board_sync_tone?: string | null;
   fwd5_ret?: number | null;
@@ -505,6 +508,9 @@ export interface TechTelemetry {
   ma60_up: boolean;
   dv_ttm: number | null;
   roe: number | null;
+  q_op_qoq?: number | null;
+  np_slope?: number | null;
+  gm_qoq?: number | null;
   mf5: number | null;
   elg5: number | null;
 }
