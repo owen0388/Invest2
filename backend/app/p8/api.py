@@ -2422,3 +2422,11 @@ def commodity_detail(
             fut_code, days=days, stock_code=stock_code, as_of=asof, show_future=show_future,
         )
     )
+
+
+@router.get("/shadow/strategies")
+def shadow_strategies(limit: int = Query(default=120, ge=20, le=500)) -> dict[str, Any]:
+    """主力策略前瞻活体影子账本（双轨去重 + 买卖单边显式成本 + T+1 开盘真实净收益）。"""
+    from . import strategy_shadow
+
+    return _envelope(strategy_shadow.strategy_shadow_summary(limit=limit))

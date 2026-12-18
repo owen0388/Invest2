@@ -488,6 +488,17 @@ export interface StrategyHorizon {
   p75?: string;
 }
 
+export interface StrategyT1Audit {
+  dedup_n: number;
+  raw_n: number;
+  cost_note: string;
+  overall: string;
+  regime_key: string;
+  regime_label: string;
+  regime_text: string;
+  regime_fit: "best" | "good" | "caution" | "warn";
+}
+
 export interface StrategySignal {
   code: string;
   group: string;
@@ -496,6 +507,33 @@ export interface StrategySignal {
   reason: string;
   summary: string;
   horizons: StrategyHorizon[];
+  t1_audit?: StrategyT1Audit | null;
+  bounce_warning?: string | null;
+  realtime_only?: boolean;
+}
+
+export interface StrategyShadowSummaryRow {
+  strategy_code: string;
+  strategy_label: string;
+  kind: string;
+  raw_triggers: number;
+  dedup_entries: number;
+  d5: { n: number; win: number | null; med: number | null };
+  d20: { n: number; win: number | null; med: number | null };
+  d60: { n: number; win: number | null; med: number | null };
+}
+
+export interface StrategyShadowResp extends Envelope {
+  version: string;
+  cooldown_days: number;
+  cost_spec: Record<string, Record<string, number>>;
+  start_date?: string;
+  latest_date?: string;
+  days: number;
+  raw_total: number;
+  dedup_total: number;
+  by_strategy: StrategyShadowSummaryRow[];
+  rows: Record<string, unknown>[];
 }
 
 export interface TechTelemetry {
@@ -1055,6 +1093,8 @@ export const api = {
     get<BoardDetail>(`/api/boards/${encodeURIComponent(id)}`, withReplay(days ? { days } : undefined), signal),
   shadow: (signal?: AbortSignal) =>
     get<{ rows: Record<string, unknown>[]; total: number; label?: string; note?: string }>("/api/shadow/ledger", undefined, signal),
+  shadowStrategies: (limit = 120, signal?: AbortSignal) =>
+    get<StrategyShadowResp>("/api/shadow/strategies", { limit }, signal),
   methodology: (signal?: AbortSignal) => get<Methodology>("/api/methodology", undefined, signal),
   cockpit: (p?: Record<string, unknown>, signal?: AbortSignal) => get<Cockpit>("/api/cockpit", withReplay(p), signal),
   cockpitStats: (signal?: AbortSignal) => get<CockpitStats>("/api/cockpit/stats", undefined, signal),

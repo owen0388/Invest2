@@ -566,6 +566,13 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
             "risk_flags_json": json.dumps(flags, ensure_ascii=False),
             "rhythm_code": rc,
             "rhythm_label": rm["label"],
+            "dv_pit": None if pd.isna(r.get("dv_pit")) else round(float(r["dv_pit"]), 3),
+            "elg5_pit": None if pd.isna(r.get("elg5")) else round(float(r["elg5"]), 1),
+            "mf5_pit": None if pd.isna(r.get("mf5")) else round(float(r["mf5"]), 1),
+            "pe_pit": None if pd.isna(r.get("pe_ttm")) else round(float(r["pe_ttm"]), 2),
+            "pb_pct_pit": None if pd.isna(r.get("pb_pct_3y")) else round(float(r["pb_pct_3y"]), 4),
+            "roe_pit": None if pd.isna(r.get("roe_yearly")) else round(float(r["roe_yearly"]), 2),
+            "debt_pit": None if pd.isna(r.get("debt_to_assets")) else round(float(r["debt_to_assets"]), 2),
             **odds,
         })
 
@@ -628,13 +635,13 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
     bwd = bwd[(bwd["trade_date"] <= anchor) & (bwd["ts_code"].isin(code_set))][
         ["trade_date", "ts_code", "close_bwd"]
     ].drop_duplicates(["trade_date", "ts_code"], keep="last")
-    basic_cols = [c for c in ["trade_date", "ts_code", "pb", "pe_ttm", "turnover_rate_f", "turnover_rate", "circ_mv"] if c in basic.columns]
+    basic_cols = [c for c in ["trade_date", "ts_code", "pb", "pe_ttm", "dv_ttm", "dv_ratio", "turnover_rate_f", "turnover_rate", "circ_mv"] if c in basic.columns]
     basic = basic[(basic["trade_date"] <= anchor) & (basic["ts_code"].isin(code_set))][basic_cols].drop_duplicates(
         ["trade_date", "ts_code"], keep="last"
     )
 
     df = bwd.merge(basic, on=["trade_date", "ts_code"], how="left")
-    # 接入个股资金流（moneyflow），用于识别「黄金冰点·资金吸筹」
+    # 接入个股资金流（moneyflow），用于识别「黄金冰点·资金吸筹」与 PIT 超大单净流入
     try:
         mf = read_dataset("moneyflow", "normalized", start="2019-06-01", end=anchor, date_col="trade_date")
     except Exception:  # noqa: BLE001
@@ -649,17 +656,20 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         mf_s["main_net"] = (mf_s["buy_lg_amount"].fillna(0) + mf_s["buy_elg_amount"].fillna(0)) - (
             mf_s["sell_lg_amount"].fillna(0) + mf_s["sell_elg_amount"].fillna(0)
         )
+        mf_s["elg_net"] = mf_s["buy_elg_amount"].fillna(0) - mf_s["sell_elg_amount"].fillna(0)
         mf_s = mf_s.drop_duplicates(["trade_date", "ts_code"], keep="last")
-        df = df.merge(mf_s[["trade_date", "ts_code", "net_mf_amount", "main_net"]], on=["trade_date", "ts_code"], how="left")
+        df = df.merge(mf_s[["trade_date", "ts_code", "net_mf_amount", "main_net", "elg_net"]], on=["trade_date", "ts_code"], how="left")
     else:
         df["net_mf_amount"] = np.nan
         df["main_net"] = np.nan
+        df["elg_net"] = np.nan
     df = df.sort_values(["ts_code", "trade_date"]).reset_index(drop=True)
-    for c in ("close_bwd", "pb", "pe_ttm", "turnover_rate_f", "turnover_rate", "circ_mv"):
+    for c in ("close_bwd", "pb", "pe_ttm", "dv_ttm", "dv_ratio", "turnover_rate_f", "turnover_rate", "circ_mv"):
         if c in df.columns:
             df[c] = _num(df[c])
         else:
             df[c] = np.nan
+    df["dv_pit"] = df["dv_ttm"].where(df["dv_ttm"].notna(), df["dv_ratio"])
     df["turn"] = df["turnover_rate_f"].where(df["turnover_rate_f"].notna(), df["turnover_rate"])
 
     # 价格动量、均线、波动、换手、回撤、自身 3 年滚动估值/换手分位（向量化，严格无前视）
@@ -680,6 +690,7 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
     df["bias20"] = df["close_bwd"] / df["ma20"].replace(0, np.nan) - 1.0
     df["mf5"] = grp["net_mf_amount"].transform(lambda s: s.rolling(5, min_periods=3).sum())
     df["main5"] = grp["main_net"].transform(lambda s: s.rolling(5, min_periods=3).sum())
+    df["elg5"] = grp["elg_net"].transform(lambda s: s.rolling(5, min_periods=3).sum())
 
     # 3 年（~720 交易日）滚动自身分位 + 横截面 BP/EP
     def _roll_pct(s: pd.Series, win: int = 720, min_p: int = 60) -> pd.Series:
@@ -701,7 +712,12 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
         for c in ("or_yoy", "dt_netprofit_yoy", "netprofit_yoy", "roe_yearly", "debt_to_assets"):
             ind[c] = _num(ind[c]) if c in ind.columns else np.nan
         ind["np_yoy"] = ind["dt_netprofit_yoy"].where(ind["dt_netprofit_yoy"].notna(), ind["netprofit_yoy"])
-        ind = ind.sort_values(["ts_code", "end_date", "ann_date"]).drop_duplicates(["ts_code", "end_date"], keep="last")
+        # 严格 PIT：同报告期多条记录时优先取首次披露（ann_date 升序、update_flag='0' 优先），避免事后更正覆盖历史
+        if "update_flag" in ind.columns:
+            ind["_uflag"] = ind["update_flag"].astype(str)
+            ind = ind.sort_values(["ts_code", "end_date", "ann_date", "_uflag"]).drop_duplicates(["ts_code", "end_date"], keep="first")
+        else:
+            ind = ind.sort_values(["ts_code", "end_date", "ann_date"]).drop_duplicates(["ts_code", "end_date"], keep="first")
         ind["rev_accel"] = ind.groupby("ts_code", observed=True)["or_yoy"].diff()
         ind["ann_dt"] = pd.to_datetime(ind["ann_date"], errors="coerce")
         ind = ind.dropna(subset=["ann_dt"]).sort_values(["ann_dt", "ts_code"])
@@ -910,6 +926,13 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
             "risk_flags_json": json.dumps(flags, ensure_ascii=False),
             "rhythm_code": rc,
             "rhythm_label": rm["label"],
+            "dv_pit": None if pd.isna(r.get("dv_pit")) else round(float(r["dv_pit"]), 3),
+            "elg5_pit": None if pd.isna(r.get("elg5")) else round(float(r["elg5"]), 1),
+            "mf5_pit": None if pd.isna(r.get("mf5")) else round(float(r["mf5"]), 1),
+            "pe_pit": None if pd.isna(r.get("pe_ttm")) else round(float(r["pe_ttm"]), 2),
+            "pb_pct_pit": None if pd.isna(r.get("pb_pct_3y")) else round(float(r["pb_pct_3y"]), 4),
+            "roe_pit": None if pd.isna(r.get("roe_yearly")) else round(float(r["roe_yearly"]), 2),
+            "debt_pit": None if pd.isna(r.get("debt_to_assets")) else round(float(r["debt_to_assets"]), 2),
             **odds,
         })
 
@@ -1138,6 +1161,13 @@ def build_chain_empirical(
             "risk_flags_json": json.dumps(flags, ensure_ascii=False),
             "rhythm_code": rc,
             "rhythm_label": rm["label"],
+            "dv_pit": None if pd.isna(r.get("dv_pit")) else round(float(r["dv_pit"]), 3),
+            "elg5_pit": None if pd.isna(r.get("elg5")) else round(float(r["elg5"]), 1),
+            "mf5_pit": None if pd.isna(r.get("mf5")) else round(float(r["mf5"]), 1),
+            "pe_pit": None if pd.isna(r.get("pe_ttm")) else round(float(r["pe_ttm"]), 2),
+            "pb_pct_pit": None if pd.isna(r.get("pb_pct_3y")) else round(float(r["pb_pct_3y"]), 4),
+            "roe_pit": None if pd.isna(r.get("roe_yearly")) else round(float(r["roe_yearly"]), 2),
+            "debt_pit": None if pd.isna(r.get("debt_to_assets")) else round(float(r["debt_to_assets"]), 2),
             **odds,
         })
 
@@ -1216,27 +1246,34 @@ def _score_extra_market_stocks(
     bwd["close_bwd"] = _num(bwd["close_bwd"])
     bwd = bwd.sort_values(["ts_code", "trade_date"]).drop_duplicates(["ts_code", "trade_date"], keep="last")
 
-    bcols = [c for c in ["trade_date", "ts_code", "pb", "pe_ttm", "turnover_rate_f", "turnover_rate"] if c in basic.columns]
+    bcols = [c for c in ["trade_date", "ts_code", "pb", "pe_ttm", "dv_ttm", "dv_ratio", "turnover_rate_f", "turnover_rate"] if c in basic.columns]
     basic = basic[basic["ts_code"].isin(code_set)][bcols].copy()
     basic["trade_date"] = basic["trade_date"].astype(str)
-    for c in ("pb", "pe_ttm", "turnover_rate_f", "turnover_rate"):
+    for c in ("pb", "pe_ttm", "dv_ttm", "dv_ratio", "turnover_rate_f", "turnover_rate"):
         basic[c] = _num(basic[c]) if c in basic.columns else np.nan
+    basic["dv_pit"] = basic["dv_ttm"].where(basic["dv_ttm"].notna(), basic["dv_ratio"])
     basic["turn"] = basic["turnover_rate_f"].where(basic["turnover_rate_f"].notna(), basic["turnover_rate"])
     basic = basic.sort_values(["ts_code", "trade_date"]).drop_duplicates(["ts_code", "trade_date"], keep="last")
 
-    df = bwd.merge(basic[["trade_date", "ts_code", "pb", "pe_ttm", "turn"]], on=["trade_date", "ts_code"], how="left")
+    df = bwd.merge(basic[["trade_date", "ts_code", "pb", "pe_ttm", "dv_pit", "turn"]], on=["trade_date", "ts_code"], how="left")
     try:
         mf_x = read_dataset("moneyflow", "normalized", start=start_2y, end=anchor, date_col="trade_date")
     except Exception:  # noqa: BLE001
         mf_x = pd.DataFrame()
     if not mf_x.empty and "net_mf_amount" in mf_x.columns:
-        mf_x = mf_x[mf_x["ts_code"].isin(code_set)][["trade_date", "ts_code", "net_mf_amount"]].copy()
+        mf_keep = [c for c in ["trade_date", "ts_code", "net_mf_amount", "buy_elg_amount", "sell_elg_amount"] if c in mf_x.columns]
+        mf_x = mf_x[mf_x["ts_code"].isin(code_set)][mf_keep].copy()
         mf_x["trade_date"] = mf_x["trade_date"].astype(str)
         mf_x["net_mf_amount"] = _num(mf_x["net_mf_amount"])
+        if "buy_elg_amount" in mf_x.columns and "sell_elg_amount" in mf_x.columns:
+            mf_x["elg_net"] = _num(mf_x["buy_elg_amount"]).fillna(0) - _num(mf_x["sell_elg_amount"]).fillna(0)
+        else:
+            mf_x["elg_net"] = np.nan
         mf_x = mf_x.drop_duplicates(["trade_date", "ts_code"], keep="last")
-        df = df.merge(mf_x, on=["trade_date", "ts_code"], how="left")
+        df = df.merge(mf_x[["trade_date", "ts_code", "net_mf_amount", "elg_net"]], on=["trade_date", "ts_code"], how="left")
     else:
         df["net_mf_amount"] = np.nan
+        df["elg_net"] = np.nan
     df = df.sort_values(["ts_code", "trade_date"]).reset_index(drop=True)
 
     g = df.groupby("ts_code", observed=True)
@@ -1252,6 +1289,7 @@ def _score_extra_market_stocks(
     df["vol20"] = g["ret1"].transform(lambda s: s.rolling(20, min_periods=10).std())
     df["turn20"] = g["turn"].transform(lambda s: s.rolling(20, min_periods=10).mean())
     df["mf5"] = g["net_mf_amount"].transform(lambda s: s.rolling(5, min_periods=3).sum())
+    df["elg5"] = g["elg_net"].transform(lambda s: s.rolling(5, min_periods=3).sum())
     df["bp"] = np.where(df["pb"] > 0, 1.0 / df["pb"], np.nan)
     df["ep"] = np.where(df["pe_ttm"] > 0, 1.0 / df["pe_ttm"], np.nan)
     # 用近 250 日滚动自身分位（速度极快，适合全市场 5,400 只）
@@ -1276,7 +1314,12 @@ def _score_extra_market_stocks(
         for c in ("or_yoy", "dt_netprofit_yoy", "netprofit_yoy", "roe_yearly", "debt_to_assets"):
             ind[c] = _num(ind[c]) if c in ind.columns else np.nan
         ind["np_yoy"] = ind["dt_netprofit_yoy"].where(ind["dt_netprofit_yoy"].notna(), ind["netprofit_yoy"])
-        ind = ind.sort_values(["ts_code", "end_date", "ann_date"]).drop_duplicates(["ts_code", "end_date"], keep="last")
+        # 严格 PIT：同报告期多条记录时优先取首次披露（ann_date 升序、update_flag='0' 优先），避免事后更正覆盖历史
+        if "update_flag" in ind.columns:
+            ind["_uflag"] = ind["update_flag"].astype(str)
+            ind = ind.sort_values(["ts_code", "end_date", "ann_date", "_uflag"]).drop_duplicates(["ts_code", "end_date"], keep="first")
+        else:
+            ind = ind.sort_values(["ts_code", "end_date", "ann_date"]).drop_duplicates(["ts_code", "end_date"], keep="first")
         ind["rev_accel"] = ind.groupby("ts_code", observed=True)["or_yoy"].diff()
         ind["ann_dt"] = pd.to_datetime(ind["ann_date"], errors="coerce")
         ind = ind.dropna(subset=["ann_dt"]).sort_values(["ann_dt", "ts_code"])
@@ -1366,14 +1409,23 @@ def _score_extra_market_stocks(
         mf_ok=(df["mf5"] > 0),
     )
 
+    df["elg5_pit"] = df["elg5"]
+    df["mf5_pit"] = df["mf5"]
+    df["pe_pit"] = df["pe_ttm"]
+    df["pb_pct_pit"] = df["pb_pct_3y"]
+    df["roe_pit"] = df["roe_yearly"]
+    df["debt_pit"] = df["debt_to_assets"]
     hist_cols = [
         "trade_date", "ts_code", "valuation_odds", "fundamental_accel",
         "trend_structure", "chain_resonance", "composite_score",
         "quintile", "risk_gate", "risk_flag_count", "risk_mask", "rhythm_code",
+        "dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pct_pit", "roe_pit", "debt_pit",
     ]
     hist_df = df[hist_cols].copy()
     for c in ("valuation_odds", "fundamental_accel", "trend_structure", "chain_resonance", "composite_score"):
         hist_df[c] = hist_df[c].round(1).astype("float32")
+    for c in ("dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pct_pit", "roe_pit", "debt_pit"):
+        hist_df[c] = hist_df[c].astype("float32")
     hist_df["quintile"] = hist_df["quintile"].astype("int8")
     hist_df["risk_flag_count"] = hist_df["risk_flag_count"].astype("int8")
 
@@ -1445,6 +1497,13 @@ def _score_extra_market_stocks(
             "risk_flags_json": json.dumps(flags, ensure_ascii=False),
             "rhythm_code": rc,
             "rhythm_label": rm["label"],
+            "dv_pit": None if pd.isna(r.get("dv_pit")) else round(float(r["dv_pit"]), 3),
+            "elg5_pit": None if pd.isna(r.get("elg5")) else round(float(r["elg5"]), 1),
+            "mf5_pit": None if pd.isna(r.get("mf5")) else round(float(r["mf5"]), 1),
+            "pe_pit": None if pd.isna(r.get("pe_ttm")) else round(float(r["pe_ttm"]), 2),
+            "pb_pct_pit": None if pd.isna(r.get("pb_pct_3y")) else round(float(r["pb_pct_3y"]), 4),
+            "roe_pit": None if pd.isna(r.get("roe_yearly")) else round(float(r["roe_yearly"]), 2),
+            "debt_pit": None if pd.isna(r.get("debt_to_assets")) else round(float(r["debt_to_assets"]), 2),
             **odds,
         })
     return pd.DataFrame(rows), hist_df
@@ -1474,10 +1533,18 @@ def build_empirical_snapshots(
     # 扩充全市场 p8_stock_rank 个股最新实证分位、风险闸门与历史序列
     stock_hist_frames: list[pd.DataFrame] = []
     if not stock_panel.empty:
+        stock_panel = stock_panel.copy()
+        stock_panel["elg5_pit"] = stock_panel["elg5"]
+        stock_panel["mf5_pit"] = stock_panel["mf5"]
+        stock_panel["pe_pit"] = stock_panel["pe_ttm"]
+        stock_panel["pb_pct_pit"] = stock_panel["pb_pct_3y"]
+        stock_panel["roe_pit"] = stock_panel["roe_yearly"]
+        stock_panel["debt_pit"] = stock_panel["debt_to_assets"]
         sh_cols = [
             "trade_date", "ts_code", "valuation_odds", "fundamental_accel",
             "trend_structure", "chain_resonance", "composite_score",
             "quintile", "risk_gate", "risk_flag_count", "risk_mask", "rhythm_code",
+            "dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pct_pit", "roe_pit", "debt_pit",
         ]
         if min_write_year is not None:
             core_hist = stock_panel[stock_panel["trade_date"] >= f"{min_write_year}-01-01"][sh_cols].copy()
@@ -1486,6 +1553,8 @@ def build_empirical_snapshots(
             core_hist = stock_panel[stock_panel["trade_date"].isin(keep_d)][sh_cols].copy()
         for c in ("valuation_odds", "fundamental_accel", "trend_structure", "chain_resonance", "composite_score"):
             core_hist[c] = core_hist[c].round(1).astype("float32")
+        for c in ("dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pct_pit", "roe_pit", "debt_pit"):
+            core_hist[c] = core_hist[c].astype("float32")
         core_hist["quintile"] = core_hist["quintile"].astype("int8")
         core_hist["risk_flag_count"] = core_hist["risk_flag_count"].astype("int8")
         stock_hist_frames.append(core_hist)

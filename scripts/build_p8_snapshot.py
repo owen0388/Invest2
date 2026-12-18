@@ -99,6 +99,13 @@ def main() -> int:
         zstats = zone_stats(persist=True)
         print(f"[p8] 区间账本: 回填 {zone_bf.get('filled', 0)} 格 / 冻结 {zone_shadow.get('status')} "
               f"/ 样本 {zstats.get('samples', 0)} 天 {zstats.get('days', 0)}")
+        # 主力策略前瞻活体账本（双轨去重 + 买卖单边显式成本 + T+1真实开盘价回填）
+        from app.p8.strategy_shadow import backfill_strategy_shadow, freeze_strategy_shadow
+
+        s_bf = backfill_strategy_shadow()
+        s_fz = freeze_strategy_shadow(meta.get("anchor_date"))
+        print(f"[p8] 策略账本: 回填 {s_bf.get('filled', 0)} 格 / 冻结 {s_fz.get('status')} "
+              f"(原始+{s_fz.get('appended', 0)} / 独立去重+{s_fz.get('dedup_entries', s_fz.get('dedup_count', 0))})")
 
     spec = {
         "p8_board_rank": ("research", "trade_date"),

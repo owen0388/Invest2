@@ -377,16 +377,105 @@ def _is_cyclical_industry(industry: str) -> bool:
     return any(k in s for k in _CYCLICAL_KEYWORDS)
 
 
-def _make_signal(code: str, reason: str) -> dict[str, Any]:
+# 独立第二种方法交叉验证（20日冷却去重独立事件 + 次日真实开盘价买入剔除涨停 - 显式买卖单边成本 0.106%/0.156% + 分宏观环境）
+T1_AUDIT_BY_GROUP: dict[str, dict[str, Any]] = {
+    "GOLDEN_CAP_PRO": {
+        "dedup_n": 2043,
+        "raw_n": 6959,
+        "overall": "T+1开盘净收：20日 71.4%(+8.2%/超额+4.3%) · 60日 74.0%(+10.1%/超额+7.7%)",
+        "by_regime": {
+            "BULL": {"label": "牛市", "text": "20日 42.4%(超额+4.4%) · 60日 54.6%(超额+11.0%) · 须严防个股雷", "fit": "caution"},
+            "RANGE": {"label": "震荡市", "text": "20日 87.7%(+11.9%) · 60日 77.3%(+9.5%/超额+10.3%) · 极佳", "fit": "best"},
+            "BEAR": {"label": "熊市", "text": "20日 71.2%(+7.7%) · 60日 75.4%(+12.6%/超额+5.9%) · 主力武器", "fit": "best"},
+            "BEAR_LOW_VOL": {"label": "地量低估熊市(当下)", "text": "20日 70.8%(+7.7%) · 60日 84.2%(+16.8%/超额+5.1%) · 当下最强", "fit": "best"},
+        },
+    },
+    "DIVIDEND_DIP": {
+        "dedup_n": 2336,
+        "raw_n": 9410,
+        "overall": "T+1开盘净收：5日踩雷仅 4.2% · 熊市60日跑赢大盘 +3.7%（全天候防守底仓）",
+        "by_regime": {
+            "BULL": {"label": "牛市", "text": "5日雷仅3.0% · 20日 53.4% · 稳健防守", "fit": "good"},
+            "RANGE": {"label": "震荡市", "text": "5日雷4.0% · 60日 54.5%(+1.6%)", "fit": "good"},
+            "BEAR": {"label": "熊市", "text": "5日雷5.6% · 60日 51.9%(超额+3.7%) · 熊市抗跌", "fit": "good"},
+            "BEAR_LOW_VOL": {"label": "地量低估熊市(当下)", "text": "5日雷4.7% · 60日 55.5%(+1.7%/超额+0.7%)", "fit": "good"},
+        },
+    },
+    "PRIME_RIGHT": {
+        "dedup_n": 23521,
+        "raw_n": 76328,
+        "overall": "T+1开盘净收：5日雷9.6% · 顺大势工具（2025暖市20日胜60%，空头地量仅34%）",
+        "by_regime": {
+            "BULL": {"label": "牛市", "text": "5日雷8.3% · 20日 48.4%（叠加低估20日52.1%·雷3.1%）", "fit": "good"},
+            "RANGE": {"label": "震荡市", "text": "5日雷8.6% · 60日 48.9%(超额+0.9%) · 宜挑缩量低估", "fit": "good"},
+            "BEAR": {"label": "熊市", "text": "20日仅 41.1%(-1.9%) · 熊市右侧回踩易变破位，建议降权控仓", "fit": "warn"},
+            "BEAR_LOW_VOL": {"label": "地量低估熊市(当下)", "text": "⚠ 当下20日仅 34.0%(-3.3%/跑输-1.9%) · 建议暂封存，等放量转震荡再用", "fit": "warn"},
+        },
+    },
+    "PRIME_RIGHT_PRO": {
+        "dedup_n": 4498,
+        "raw_n": 14800,
+        "overall": "T+1开盘净收：5日踩雷仅 2.8%~7.3% · 震荡/牛市低波复利，地量熊市宜降权",
+        "by_regime": {
+            "BULL": {"label": "牛市", "text": "5日雷仅3.1% · 20日 52.1% · 稳健", "fit": "good"},
+            "RANGE": {"label": "震荡市", "text": "5日雷仅2.8% · 60日 50.4%(超额+1.4%)", "fit": "good"},
+            "BEAR": {"label": "熊市", "text": "20日 40.1% · 60日超额+1.4% · 须控仓", "fit": "caution"},
+            "BEAR_LOW_VOL": {"label": "地量低估熊市(当下)", "text": "⚠ 地量熊市20日仅 30.7% · 建议暂以低位冰点为主、右侧等放量", "fit": "warn"},
+        },
+    },
+}
+
+
+def _resolve_regime_bucket(market_regime: dict[str, Any] | None) -> str:
+    if not market_regime:
+        return "RANGE"
+    code = str(market_regime.get("mkt_regime_code") or "RANGE").upper()
+    vol = market_regime.get("amt_pct250")
+    pb = market_regime.get("pb_pct750")
+    if code == "BEAR" and vol is not None and pb is not None and float(vol) <= 0.20 and float(pb) <= 0.35:
+        return "BEAR_LOW_VOL"
+    return code if code in ("BULL", "RANGE", "BEAR") else "RANGE"
+
+
+def _make_signal(
+    code: str,
+    reason: str,
+    *,
+    market_regime: dict[str, Any] | None = None,
+    ret5: float | None = None,
+    realtime_only: bool = False,
+) -> dict[str, Any]:
     spec = STRATEGY_STATS[code]
+    grp = spec["group"]
+    audit_src = T1_AUDIT_BY_GROUP.get(grp)
+    t1_audit = None
+    if audit_src:
+        rb = _resolve_regime_bucket(market_regime)
+        reg_info = (audit_src.get("by_regime") or {}).get(rb)
+        t1_audit = {
+            "dedup_n": audit_src["dedup_n"],
+            "raw_n": audit_src["raw_n"],
+            "cost_note": "T+1开盘买 · 买0.106%+卖0.156% · 20日去重",
+            "overall": audit_src["overall"],
+            "regime_key": rb,
+            "regime_label": reg_info["label"] if reg_info else rb,
+            "regime_text": reg_info["text"] if reg_info else "",
+            "regime_fit": reg_info["fit"] if reg_info else "good",
+        }
+    bounce_warning = None
+    if grp == "GOLDEN_CAP_PRO" and ret5 is not None and ret5 >= 0.06:
+        bounce_warning = f"⚠ 近5日已连弹 {ret5*100:+.1f}% · 短线获利盘较重，防追高可等回踩MA20再分批"
     return {
         "code": code,
-        "group": spec["group"],
+        "group": grp,
         "label": spec["label"],
         "tone": spec["tone"],
         "reason": reason,
         "summary": spec["summary"],
         "horizons": spec["horizons"],
+        "t1_audit": t1_audit,
+        "bounce_warning": bounce_warning,
+        "realtime_only": bool(realtime_only),
     }
 
 
@@ -446,8 +535,10 @@ def evaluate_stock_strategies(
 
     返回 ``(signals_by_code, telemetry_by_code)``。
     """
-    emp_tbl = "v_empirical_stock_hist" if is_replay else "v_empirical_stock"
-    b_tbl = "v_empirical_board_hist" if is_replay else "v_empirical_board"
+    # 统一从 v_empirical_stock_hist 与 v_empirical_board_hist 读取纯 PIT 截面，
+    # 从架构上确保「实时模式」与「历史回放模式」消费 100% 相同的 PIT 特征与通用风险闸门，消除双源漂移。
+    emp_tbl = "v_empirical_stock_hist" if views.table_exists("v_empirical_stock_hist") else "v_empirical_stock"
+    b_tbl = "v_empirical_board_hist" if views.table_exists("v_empirical_board_hist") else "v_empirical_board"
     if not (views.table_exists(emp_tbl) and views.table_exists("v_company_trend")):
         return {}, {}
 
@@ -457,11 +548,11 @@ def evaluate_stock_strategies(
     except Exception:  # noqa: BLE001
         return {}, {}
 
-    date_clause = "trade_date = ?" if is_replay else f"trade_date = (SELECT max(trade_date) FROM {emp_tbl})"
-    b_date_clause = "trade_date = ?" if is_replay else f"trade_date = (SELECT max(trade_date) FROM {b_tbl})"
+    date_clause = "trade_date = ?"
+    b_date_clause = "trade_date = ?"
 
     e_where = [date_clause]
-    params: list[Any] = [anchor] if is_replay else []
+    params: list[Any] = [anchor]
     if ts_codes:
         ph = ",".join("?" for _ in ts_codes)
         e_where.append(f"ts_code IN ({ph})")
@@ -474,7 +565,7 @@ def evaluate_stock_strategies(
     params.extend([start_cut, anchor])
     has_sr = views.table_exists("v_stock_rank") and views.table_exists(b_tbl)
     has_prof = views.table_exists("v_company_profile")
-    if has_sr and is_replay:
+    if has_sr:
         params.append(anchor)
 
     # 动态检测 v_company_profile 是否有扩展列（向后兼容未重跑前的旧快照）
@@ -510,9 +601,17 @@ def evaluate_stock_strategies(
         st_join = ""
         st_cols = ", NULL AS name, NULL AS circ_mv, NULL AS amt20, '' AS risk_tags, NULL AS sr_roe, NULL AS sr_np_yoy, NULL AS sr_pe, NULL AS sr_dv, NULL AS board_rhythm"
 
+    # 动态检测 emp_tbl 是否含逐日 PIT 扩展列（dv_pit / elg5_pit / mf5_pit / pe_pit / pb_pct_pit / roe_pit / debt_pit）
+    emp_cols_avail = set(views.query(f"SELECT * FROM {emp_tbl} LIMIT 0").columns)
+    pit_sel_parts = []
+    for c in ("dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pct_pit", "roe_pit", "debt_pit"):
+        pit_sel_parts.append(c if c in emp_cols_avail else f"NULL AS {c}")
+    pit_e_cols = ", " + ", ".join(pit_sel_parts)
+    pit_out_cols = ", " + ", ".join(f"e.{c}" for c in ("dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pct_pit", "roe_pit", "debt_pit"))
+
     sql = f"""
     WITH e AS (
-        SELECT ts_code, valuation_odds, fundamental_accel, trend_structure, composite_score, quintile, risk_gate, rhythm_code
+        SELECT ts_code, valuation_odds, fundamental_accel, trend_structure, composite_score, quintile, risk_gate, rhythm_code{pit_e_cols}
         FROM {emp_tbl}
         WHERE {' AND '.join(e_where)}
     ),
@@ -543,7 +642,7 @@ def evaluate_stock_strategies(
     {st_cte}
     {prof_cte}
     SELECT e.ts_code, e.valuation_odds, e.fundamental_accel, e.trend_structure, e.composite_score,
-           e.quintile, e.risk_gate, e.rhythm_code,
+           e.quintile, e.risk_gate, e.rhythm_code{pit_out_cols},
            tr.close_fwd, tr.ma20, tr.ma60, tr.amount, tr.amt20_avg,
            tr.c_1, tr.c_2, tr.c_3, tr.m60_1, tr.m60_2, tr.m60_3,
            tr.close_5, tr.close_20, tr.close_60, tr.ma60_10
@@ -607,17 +706,30 @@ def evaluate_stock_strategies(
         ts = float(r.get("trend_structure") or 0.0)
         brc = str(r.get("board_rhythm") or "")
 
-        # 财报与股息/资金字段（仅实盘使用 profile；回放模式保持纯 PIT）
-        rev_yoy = np_yoy = roe = debt_ratio = rev_acc = dv = pe = pb_pct = mf5 = mf20 = elg5 = None
+        # 1) 逐日 PIT 字段（实时与回放走完全同一条 PIT 数据路径，保证同口径可验证）
+        dv = float(r["dv_pit"]) if r.get("dv_pit") is not None else None
+        elg5 = float(r["elg5_pit"]) if r.get("elg5_pit") is not None else None
+        mf5 = float(r["mf5_pit"]) if r.get("mf5_pit") is not None else None
+        pe = float(r["pe_pit"]) if r.get("pe_pit") is not None else None
+        pb_pct = float(r["pb_pct_pit"]) if r.get("pb_pct_pit") is not None else None
+        roe = float(r["roe_pit"]) if r.get("roe_pit") is not None else None
+        debt_ratio = float(r["debt_pit"]) if r.get("debt_pit") is not None else None
+
+        # 2) 仅实时辅助字段（依赖 profile 单季细分/最新公告，明确标记 realtime_only，不声称与回放同口径）
+        rev_yoy = np_yoy = rev_acc = mf20 = None
         q_dedt = q_dedt_qoq = q_dedt_yoy = q_dedt_slope = gm_qoq = None
         q_dedt_turn = False
         ind_name = str(r.get("industry") or "")
         ann_date = ""
         days_since_ann: int | None = None
+        has_pit_schema = "dv_pit" in emp_cols_avail
         if not is_replay:
-            rev_yoy, np_yoy, roe, debt_ratio, ann_from_json, rev_acc_json = _parse_latest_fin(r.get("fin_json"))
-            if roe is None and r.get("sr_roe") is not None:
-                roe = float(r["sr_roe"])
+            rev_yoy, np_yoy, roe_p, debt_p, ann_from_json, rev_acc_json = _parse_latest_fin(r.get("fin_json"))
+            if not has_pit_schema:
+                if roe is None:
+                    roe = roe_p if roe_p is not None else (float(r["sr_roe"]) if r.get("sr_roe") is not None else None)
+                if debt_ratio is None:
+                    debt_ratio = debt_p
             if np_yoy is None and r.get("sr_np_yoy") is not None:
                 np_yoy = float(r["sr_np_yoy"])
             rev_acc = float(r["rev_accel"]) if r.get("rev_accel") is not None else rev_acc_json
@@ -633,19 +745,26 @@ def evaluate_stock_strategies(
                     days_since_ann = (t_dt - date.fromisoformat(ann_date[:10])).days
                 except Exception:  # noqa: BLE001
                     days_since_ann = None
-            dv_raw = r.get("dv_ttm") if r.get("dv_ttm") is not None else r.get("sr_dv")
-            dv = float(dv_raw) if dv_raw is not None else None
-            pe_raw = r.get("prof_pe") if r.get("prof_pe") is not None else r.get("sr_pe")
-            pe = float(pe_raw) if pe_raw is not None else None
-            pb_pct = float(r["pb_pct_3y"]) if r.get("pb_pct_3y") is not None else None
-            mf5 = float(r["mf5"]) if r.get("mf5") is not None else None
+            if not has_pit_schema:
+                if dv is None:
+                    dv_raw = r.get("dv_ttm") if r.get("dv_ttm") is not None else r.get("sr_dv")
+                    dv = float(dv_raw) if dv_raw is not None else None
+                if pe is None:
+                    pe_raw = r.get("prof_pe") if r.get("prof_pe") is not None else r.get("sr_pe")
+                    pe = float(pe_raw) if pe_raw is not None else None
+                if pb_pct is None and r.get("pb_pct_3y") is not None:
+                    pb_pct = float(r["pb_pct_3y"])
+                if mf5 is None and r.get("mf5") is not None:
+                    mf5 = float(r["mf5"])
+                if elg5 is None and r.get("elg5") is not None:
+                    elg5 = float(r["elg5"])
             mf20 = float(r["mf20"]) if r.get("mf20") is not None else None
-            elg5 = float(r["elg5"]) if r.get("elg5") is not None else None
 
         telemetry_map[code] = {
             "close": round(cf, 2),
             "ma20": round(m20, 2) if m20 else None,
             "ma60": round(m60, 2) if m60 else None,
+            "ret5": round(ret5, 4) if ret5 is not None else None,
             "bias20": round(bias20, 4) if bias20 is not None else None,
             "bias60": round(bias60, 4) if bias60 is not None else None,
             "vol_ratio": round(vol_ratio, 2) if vol_ratio is not None else None,
@@ -669,23 +788,25 @@ def evaluate_stock_strategies(
 
         sigs: list[dict[str, Any]] = []
 
-        # 1) 黄金冰点 Pro
+        # 1) 黄金冰点 Pro（实时与回放走完全统一的 PIT 特征路径）
         if rc == "GOLDEN_CAPITULATION":
-            if (not is_replay) and dv is not None and dv >= 2.5 and elg5 is not None and elg5 > 0:
+            if dv is not None and dv >= 2.5 and elg5 is not None and elg5 > 0:
                 sigs.append(_make_signal(
                     "GC_PRO_DIV_ELG",
                     f"黄金冰点 + 股息率 {dv:.2f}% ≥ 2.5% + 近5日超大单净流入 +{elg5:.0f}万，安全垫与机构托底共振",
+                    market_regime=market_regime, ret5=ret5,
                 ))
-            elif low_pb_mkt and ((roe is not None and roe >= 8.0) or (is_replay and float(r.get("fundamental_accel") or 0) >= 60)):
-                roe_txt = f"ROE {roe:.1f}% ≥ 8%" if roe is not None else "基本面分位 ≥ 60"
+            elif low_pb_mkt and roe is not None and roe >= 8.0:
                 sigs.append(_make_signal(
                     "GC_PRO_LOWPB_ROE",
-                    f"黄金冰点 + 全A PB分位 {float(pb_mkt)*100:.1f}% ≤ 35% + {roe_txt}，大周期低估质优共振",
+                    f"黄金冰点 + 全A PB分位 {float(pb_mkt)*100:.1f}% ≤ 35% + ROE {roe:.1f}% ≥ 8%，大周期低估质优共振",
+                    market_regime=market_regime, ret5=ret5,
                 ))
-            elif (not is_replay) and dv is not None and dv >= 2.5:
+            elif dv is not None and dv >= 2.5:
                 sigs.append(_make_signal(
                     "GC_PRO_DIV",
                     f"黄金冰点 + 股息率 {dv:.2f}% ≥ 2.5%，现金分红构筑下跌硬底，5日踩雷率腰斩至 9.6%",
+                    market_regime=market_regime, ret5=ret5,
                 ))
 
         # 2) 优选右侧 & 优选右侧 Pro
@@ -697,43 +818,47 @@ def evaluate_stock_strategies(
             if pullback_shrink and vo >= 70.0 and ts >= 70.0:
                 base_r = f"收盘 {cf:.2f} 紧贴 MA20({m20:.2f}) +{bias20*100:.1f}%（0~3%），量比 {vol_ratio:.2f} ≤ 0.85 缩量，估值分位 {vo:.0f} / 结构分位 {ts:.0f}"
                 if ma_bull:
-                    sigs.append(_make_signal("PR_PRO_MA60_UP", f"{base_r}，且 MA20({m20:.2f}) > MA60({m60:.2f})、MA60 向上多头排列"))
-                elif (not is_replay) and np_yoy is not None and np_yoy >= 15.0 and rev_acc is not None and rev_acc > 0:
-                    sigs.append(_make_signal("PR_PRO_ACCEL", f"{base_r}，且扣非同比 +{np_yoy:.1f}%、营收加速 +{rev_acc:.1f}pp"))
-                elif (not is_replay) and dv is not None and dv >= 2.5:
-                    sigs.append(_make_signal("PR_PRO_DIV", f"{base_r}，且股息率 {dv:.2f}% ≥ 2.5% 提供中长线复利安全垫"))
-                elif (not is_replay) and mf20 is not None and mf20 > 0 and mf5 is not None and mf5 > 0:
-                    sigs.append(_make_signal("PR_PRO_MF20", f"{base_r}，且近5日/20日主力资金持续净流入"))
+                    sigs.append(_make_signal("PR_PRO_MA60_UP", f"{base_r}，且 MA20({m20:.2f}) > MA60({m60:.2f})、MA60 向上多头排列", market_regime=market_regime))
+                elif dv is not None and dv >= 2.5:
+                    sigs.append(_make_signal("PR_PRO_DIV", f"{base_r}，且股息率 {dv:.2f}% ≥ 2.5% 提供中长线复利安全垫", market_regime=market_regime))
                 else:
-                    sigs.append(_make_signal("PR_S5", base_r))
+                    sigs.append(_make_signal("PR_S5", base_r, market_regime=market_regime))
+                # 仅实时辅助子标签独立追加，绝不短路 PIT 分支，保证实时与回放 PIT 集合 100% 一致
+                if (not is_replay) and np_yoy is not None and np_yoy >= 15.0 and rev_acc is not None and rev_acc > 0:
+                    sigs.append(_make_signal("PR_PRO_ACCEL", f"{base_r}，且扣非同比 +{np_yoy:.1f}%、营收加速 +{rev_acc:.1f}pp", market_regime=market_regime, realtime_only=True))
+                if (not is_replay) and mf20 is not None and mf20 > 0 and mf5 is not None and mf5 > 0:
+                    sigs.append(_make_signal("PR_PRO_MF20", f"{base_r}，且近5日/20日主力资金持续净流入", market_regime=market_regime, realtime_only=True))
             elif pullback_shrink and brc in ("LEFT_TRIAL", "CAPITULATION", "GOLDEN_CAPITULATION", "BEAR_WEAK"):
                 sigs.append(_make_signal(
                     "PR_LEAD",
                     f"收盘距 MA20 +{bias20*100:.1f}%、量比 {vol_ratio:.2f} 缩量，且所属板块仍处低位（{brc}）率先走强",
+                    market_regime=market_regime,
                 ))
             if q >= 4 and gate == "PASS" and bias60 is not None and 0.0 <= bias60 <= 0.025:
                 if pierced_1_3d and low_pb_mkt:
                     sigs.append(_make_signal(
                         "PR_MA60_RECLAIM",
                         f"前1~3日轻穿 MA60（≤4%）后今日快速收回站稳，收盘 {cf:.2f} 紧贴 MA60({m60:.2f}) +{bias60*100:.1f}%（0~2.5%），全A PB分位 {float(pb_mkt)*100:.1f}%，综合 Q{q} 且 PASS",
+                        market_regime=market_regime,
                     ))
                 elif ma60_flat_or_up and (low_pb_mkt or (vol_ratio is not None and vol_ratio <= 0.85)):
                     vr_txt = f"量比 {vol_ratio:.2f}" if vol_ratio is not None else "量能平稳"
                     sigs.append(_make_signal(
                         "PR_MA60",
                         f"收盘 {cf:.2f} 精准打到 MA60({m60:.2f}) 线上 +{bias60*100:.1f}%（紧贴 0~2.5%），MA60 走平向上，{vr_txt}，综合 Q{q} 且风控 PASS",
+                        market_regime=market_regime,
                     ))
             elif not sigs and pullback_shrink and gate == "PASS" and (ret60 is None or ret60 < 0.20):
                 r60_txt = f"{ret60*100:+.1f}%" if ret60 is not None else "—"
                 sigs.append(_make_signal(
                     "PR_PULLBACK",
                     f"收盘距 MA20 +{bias20*100:.1f}%、量比 {vol_ratio:.2f} 缩量，60日涨幅 {r60_txt} < 20% 非高位且风控 PASS",
+                    market_regime=market_regime,
                 ))
 
-        # 3) 高股息深度低估买阴（红利全天候压舱石）
+        # 3) 高股息深度低估买阴（实时与回放走完全统一的 PIT 特征路径）
         if (
-            not is_replay
-            and dv is not None and dv >= 4.0
+            dv is not None and dv >= 4.0
             and pe is not None and 1.0 <= pe <= 18.0
             and roe is not None and roe >= 8.0
             and (debt_ratio is None or debt_ratio < 75.0)
@@ -745,28 +870,30 @@ def evaluate_stock_strategies(
             sigs.append(_make_signal(
                 "DIVIDEND_DIP",
                 f"股息率 {dv:.2f}% ≥ 4%、PE {pe:.1f}、ROE {roe:.1f}%、PB 3年分位 {pb_pct*100:.0f}% ≤ 30%，近20日阴跌 {ret20*100:+.1f}% 且{mf_txt}",
+                market_regime=market_regime,
             ))
 
-        # 4) 强趋势大盘急跌倒车接人
+        # 4) 强趋势大盘急跌倒车接人（统一 PIT 路径）
         if (
             mkt_ret5 is not None and mkt_ret5 <= -0.035
             and bias60 is not None and bias60 > 0 and ma60_up
             and ret5 is not None and -0.10 <= ret5 <= -0.03
-            and ((roe is not None and roe >= 10.0 and pe is not None and pe > 0) or (is_replay and float(r.get("fundamental_accel") or 0) >= 65))
+            and roe is not None and roe >= 10.0 and pe is not None and pe > 0
         ):
-            if (not is_replay) and mf5 is not None and mf5 > 0 and pb_pct is not None and pb_pct <= 0.60:
+            if mf5 is not None and mf5 > 0 and pb_pct is not None and pb_pct <= 0.60:
                 sigs.append(_make_signal(
                     "PANIC_PULLBACK_PRO",
                     f"全A(000985)近5日急跌 {mkt_ret5*100:+.1f}% ≤ -3.5%，该股稳站向上 MA60({m60:.2f}) 之上、ROE {roe:.1f}%，错杀 {ret5*100:+.1f}% 但近5日主力逆势净流入",
+                    market_regime=market_regime,
                 ))
             else:
-                roe_txt = f"ROE {roe:.1f}%" if roe is not None else "基本面强"
                 sigs.append(_make_signal(
                     "PANIC_PULLBACK",
-                    f"全A(000985)近5日急跌 {mkt_ret5*100:+.1f}% ≤ -3.5%，该股稳站向上 MA60({m60:.2f}) 之上（{roe_txt}），随大盘错杀回撤 {ret5*100:+.1f}%",
+                    f"全A(000985)近5日急跌 {mkt_ret5*100:+.1f}% ≤ -3.5%，该股稳站向上 MA60({m60:.2f}) 之上（ROE {roe:.1f}%），随大盘错杀回撤 {ret5*100:+.1f}%",
+                    market_regime=market_regime,
                 ))
 
-        # 5) PEAD 财报双加速波段（财报发布后 1~15 天内窗口）
+        # 5) PEAD 财报双加速波段（仅实时辅助）
         if (
             not is_replay
             and days_since_ann is not None and 0 <= days_since_ann <= 15
@@ -780,11 +907,11 @@ def evaluate_stock_strategies(
         ):
             pead_base = f"财报({ann_date})落地 {days_since_ann} 日内，扣非 +{np_yoy:.1f}% / 营收 +{rev_yoy:.1f}%（加速 +{rev_acc:.1f}pp），ROE {roe:.1f}%，PB分位 {pb_pct*100:.0f}%"
             if bias20 is not None and -0.02 <= bias20 <= 0.04 and vol_ratio is not None and vol_ratio <= 0.90:
-                sigs.append(_make_signal("PEAD_ACCEL_PULLBACK", f"{pead_base}，且缩量回踩 MA20({bias20*100:+.1f}%，量比 {vol_ratio:.2f})"))
+                sigs.append(_make_signal("PEAD_ACCEL_PULLBACK", f"{pead_base}，且缩量回踩 MA20({bias20*100:+.1f}%，量比 {vol_ratio:.2f})", market_regime=market_regime, realtime_only=True))
             else:
-                sigs.append(_make_signal("PEAD_ACCEL", f"{pead_base}，近20日涨幅仅 {ret20*100:+.1f}% 未过热"))
+                sigs.append(_make_signal("PEAD_ACCEL", f"{pead_base}，近20日涨幅仅 {ret20*100:+.1f}% 未过热", market_regime=market_regime, realtime_only=True))
 
-        # 6) 真·单季扣非环比与增速斜率拐点（由 profit_dedt 同年相减反算，剔除非经常性损益与少数股东干扰）
+        # 6) 真·单季扣非环比与增速斜率拐点（仅实时辅助）
         if (not is_replay) and q_dedt is not None and q_dedt > 1e7 and q_dedt_qoq is not None and (ret20 is None or ret20 < 0.15):
             is_cyc = _is_cyclical_industry(ind_name)
             qd_yi = q_dedt / 1e8
@@ -792,26 +919,31 @@ def evaluate_stock_strategies(
                 sigs.append(_make_signal(
                     "QOQ_CYC_TURN",
                     f"周期股({ind_name})真单季扣非 {qd_yi:.2f}亿，单季扣非同比由负转正（{q_dedt_yoy:+.1f}%）且真单季环比 {q_dedt_qoq:+.1f}% ≥ 20%",
+                    market_regime=market_regime, realtime_only=True,
                 ))
             elif q_dedt_turn and q_dedt_qoq >= 20.0 and vo >= 65.0:
                 sigs.append(_make_signal(
                     "QOQ_ALL_TURN",
                     f"真单季扣非 {qd_yi:.2f}亿，单季扣非同比由负转正（{q_dedt_yoy:+.1f}%）、真单季环比 {q_dedt_qoq:+.1f}% ≥ 20%，综合估值 {vo:.0f} ≥ 65",
+                    market_regime=market_regime, realtime_only=True,
                 ))
             elif is_cyc and q_dedt_slope is not None and q_dedt_slope >= 25.0 and q_dedt_qoq >= 20.0 and vo >= 70.0:
                 sigs.append(_make_signal(
                     "QOQ_CYC_SLOPE",
                     f"周期股({ind_name})真单季扣非 {qd_yi:.2f}亿，单季同比斜率 {q_dedt_slope:+.1f}pp、真环比 {q_dedt_qoq:+.1f}%，综合估值 {vo:.0f} ≥ 70",
+                    market_regime=market_regime, realtime_only=True,
                 ))
             elif q_dedt_slope is not None and q_dedt_slope >= 20.0 and q_dedt_qoq >= 30.0 and gm_qoq is not None and gm_qoq >= 1.0 and vo >= 65.0:
                 sigs.append(_make_signal(
                     "QOQ_ACCEL_VAL",
                     f"真单季扣非 {qd_yi:.2f}亿，真环比 {q_dedt_qoq:+.1f}%、单季同比斜率 {q_dedt_slope:+.1f}pp、毛利扩 +{gm_qoq:.1f}pp，估值 {vo:.0f}",
+                    market_regime=market_regime, realtime_only=True,
                 ))
             elif q_dedt_yoy is not None and q_dedt_yoy < 0 and q_dedt_qoq >= 40.0 and gm_qoq is not None and gm_qoq >= 1.0 and vo >= 65.0:
                 sigs.append(_make_signal(
                     "QOQ_BOTTOM_REV",
                     f"真单季扣非 {qd_yi:.2f}亿（单季同比仍负 {q_dedt_yoy:+.1f}%），但真环比暴增 {q_dedt_qoq:+.1f}%、毛利扩 +{gm_qoq:.1f}pp，估值 {vo:.0f}",
+                    market_regime=market_regime, realtime_only=True,
                 ))
 
         if strategy_filter:

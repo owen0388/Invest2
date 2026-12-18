@@ -137,15 +137,35 @@ export default defineComponent({
               <span class="zone-pill" :class="'zone-' + (sig.tone || 'right')" style="font-weight:700;">
                 {{ sig.label }}
               </span>
+              <span v-if="sig.realtime_only" class="tag" style="font-size:10.5px;color:#64748b;">仅实时辅助</span>
               <span style="font-size:12.5px;font-weight:600;">触发依据：{{ sig.reason }}</span>
             </div>
           </div>
+          <div v-if="sig.bounce_warning"
+               style="padding:5px 9px;border-radius:6px;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-size:12px;font-weight:600;">
+            {{ sig.bounce_warning }}
+          </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;">
-            <span class="muted">择时事件 · 绝对收益胜率（涨跌幅&gt;0）：</span>
+            <span class="muted">日频收盘事件统计：</span>
             <span v-for="(hz, i) in sig.horizons" :key="i" class="tag"
                   style="background:#fff;border-color:rgba(21,128,61,0.28);font-weight:600;">
               {{ hz.h }} 胜率 {{ hz.win }} · 中位 {{ hz.med }}<template v-if="hz.crash"> · 踩雷 {{ hz.crash }}</template><template v-if="hz.p75"> · P75 {{ hz.p75 }}</template>
             </span>
+          </div>
+          <div v-if="sig.t1_audit"
+               style="padding:6px 10px;border-radius:6px;font-size:11.5px;display:flex;flex-direction:column;gap:3px;"
+               :style="{
+                 background: sig.t1_audit.regime_fit === 'warn' ? '#fef2f2' : sig.t1_audit.regime_fit === 'caution' ? '#fffbeb' : '#f0fdf4',
+                 border: '1px solid ' + (sig.t1_audit.regime_fit === 'warn' ? '#fca5a5' : sig.t1_audit.regime_fit === 'caution' ? '#fcd34d' : '#bbf7d0'),
+               }">
+            <div>
+              <strong>独立 T+1 实盘验真</strong>
+              <span class="muted">（独立 {{ sig.t1_audit.dedup_n }} 事件 / 原始 {{ sig.t1_audit.raw_n }} 次 · {{ sig.t1_audit.cost_note }}）：</span>
+              <span>{{ sig.t1_audit.overall }}</span>
+            </div>
+            <div :style="{ color: sig.t1_audit.regime_fit === 'warn' ? '#b91c1c' : sig.t1_audit.regime_fit === 'caution' ? '#b45309' : '#166534', fontWeight: 600 }">
+              当前宏观【{{ sig.t1_audit.regime_label }}】适配：{{ sig.t1_audit.regime_text }}
+            </div>
           </div>
         </div>
       </div>
