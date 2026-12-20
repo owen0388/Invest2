@@ -202,6 +202,9 @@ export default defineComponent({
               <span class="comm-sig-badge" :class="sigBadgeCls(data.commodity.fut_signal_tone)" style="margin-left:8px;vertical-align:middle;">
                 {{ data.commodity.fut_signal_label }}
               </span>
+              <span v-if="data.commodity.phys_label" class="comm-sig-badge" :class="sigBadgeCls(data.commodity.phys_tone)" style="margin-left:6px;vertical-align:middle;" :title="data.commodity.phys_summary || ''">
+                供需：{{ data.commodity.phys_label }}
+              </span>
             </h1>
             <p class="sub">
               {{ data.commodity.fut_group }} · 传导逻辑：{{ data.commodity.impact_note }} · 锚点 {{ data.anchor_date }}
@@ -234,6 +237,19 @@ export default defineComponent({
           <div class="kpi">
             <span class="kpi-label">均线周期结构</span>
             <strong>{{ data.commodity.ma_state }}</strong>
+          </div>
+          <div class="kpi" :title="data.commodity.phys_summary || ''">
+            <span class="kpi-label">官方仓单水位 / 近远月月差</span>
+            <strong>
+              {{ data.commodity.wsr_pct_1y !== null && data.commodity.wsr_pct_1y !== undefined ? fmtPct0(data.commodity.wsr_pct_1y) : '无仓单' }}
+              <small :class="retCls(data.commodity.basis_pct)"> / {{ fmtPct(data.commodity.basis_pct, 2) }}</small>
+            </strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">物理供需定级</span>
+            <strong :style="{ color: data.commodity.phys_code === 'TIGHT' ? '#059669' : (data.commodity.phys_code === 'OVERSUPPLY' ? '#d97706' : 'inherit') }">
+              {{ data.commodity.phys_label || '中性分歧' }}
+            </strong>
           </div>
           <div class="kpi">
             <span class="kpi-label">三层验真映射股</span>
@@ -275,6 +291,9 @@ export default defineComponent({
             <div class="comm-inspect-left">
               <strong>{{ isHistorical ? '⏱ 历史回看' : '当前最新' }} {{ activePoint.trade_date }}</strong>
               <span>期货 <b>{{ fmtPx(activePoint.px) }}</b>（2y分位 <b>{{ fmtPct0(activePoint.pct_2y) }}</b> · {{ activePoint.ma_state }} · 20d <b :class="retCls(activePoint.ret20)">{{ fmtPct(activePoint.ret20) }}</b>）</span>
+              <span v-if="activePoint.phys_summary">
+                ｜ 供需 <b :style="{ color: activePoint.phys_code === 'TIGHT' ? '#059669' : (activePoint.phys_code === 'OVERSUPPLY' ? '#d97706' : 'inherit') }">{{ activePoint.phys_label }}</b>（{{ activePoint.phys_summary }}）
+              </span>
               <span v-if="data.active_stock && activePoint.stock_close_fwd !== null">
                 ｜ {{ data.active_stock.stock_name }} <b>{{ activePoint.stock_close_fwd.toFixed(2) }}</b>（估{{ activePoint.stock_valuation !== null && activePoint.stock_valuation !== undefined ? activePoint.stock_valuation.toFixed(0) : '–' }} · {{ activePoint.stock_rhythm_label || '–' }}）
               </span>

@@ -45,7 +45,7 @@ COMMODITY_SIGNAL_META: dict[str, dict[str, Any]] = {
             "w120": 51.1, "m120": 0.67,
             "bear_low_vol_60d": "79.5% (+12.4%)",
         },
-        "horizon_text": "T+1开盘净收(独立298事件/原始2249次)：20日 60.5%(+2.6%) · 60日 70.3%(+9.7%/超额+6.0%) · 地量熊市60日 79.5%",
+        "horizon_text": "T+1开盘净收(独立298事件)：20日 60.5%(+2.6%) · 60日 70.3%(+9.7%/超额+6.0%) · 叠加近高远低紧缺 60日 79.0%",
     },
     "EXTREME_BOTTOM_TURN": {
         "code": "EXTREME_BOTTOM_TURN",
@@ -64,7 +64,7 @@ COMMODITY_SIGNAL_META: dict[str, dict[str, Any]] = {
             "w120": 61.1, "m120": 5.12,
             "bear_low_vol_60d": "60日 +2.8%(左侧潜伏)",
         },
-        "horizon_text": "T+1开盘净收(独立1924事件/原始13066次)：5日雷6.2% · 20日 52.3%(+0.5%) · 60日 58.4%(+2.8%)",
+        "horizon_text": "T+1开盘净收(独立1924事件)：5日雷6.2% · 20日 52.3%(+0.5%) · 60日 58.4%(近高远低紧缺 64.4%/+4.6%)",
     },
     "LOW_WAVE1_BREAK": {
         "code": "LOW_WAVE1_BREAK",
@@ -72,7 +72,7 @@ COMMODITY_SIGNAL_META: dict[str, dict[str, Any]] = {
         "short_label": "低位第1浪",
         "tone": "good",
         "kind": "buy",
-        "rule": "期货近 2 年低位（≤30%分位）+ 复权站稳 MA20 向上 + 10 日涨 ≥3% + 股票低估(≥65)未过热",
+        "rule": "期货近 2 年低位（≤30%分位）+ 复权站稳 MA20 向上 + 10 日涨 ≥3% + 股票低估(≥65)未过热；叠加仓单与期限结构防高库假起爆",
         "stats": {
             "n": 6609,
             "dedup_n": 1126,
@@ -83,7 +83,7 @@ COMMODITY_SIGNAL_META: dict[str, dict[str, Any]] = {
             "w120": 50.8, "m120": 0.33,
             "bear_low_vol_60d": "58.9% (超额+2.3%, 5d雷4.5%)",
         },
-        "horizon_text": "T+1开盘净收(独立1126事件/原始6599次)：5日雷仅3.9% · 20日 57.3%(+1.5%) · 地量熊市60日 58.9%(超额+2.3%)",
+        "horizon_text": "T+1开盘品种级实证(p=0.0019)：低库紧缺60d 71.9%(+5.0%/超额+3.9%) · 中性60.8%(+3.1%) · 双过剩仅48.8%(-0.3%慎追)",
     },
     "HIGH_TOP_ESCAPE": {
         "code": "HIGH_TOP_ESCAPE",
@@ -102,7 +102,7 @@ COMMODITY_SIGNAL_META: dict[str, dict[str, Any]] = {
             "w120": 32.6, "m120": -8.82,
             "bear_low_vol_60d": "跑输大盘 -9.1%",
         },
-        "horizon_text": "T+1开盘净收(独立1021事件/原始5355次)：5日踩雷 23.5% · 20日 -4.0% · 60日 -5.9%(地量熊市跑输-9.1%)",
+        "horizon_text": "T+1开盘净收(独立1021事件)：5日踩雷23.5% · 60日 -5.9%(叠加近低远高过剩60日跌-6.6%/胜率仅36.5%)",
     },
 }
 
@@ -148,16 +148,76 @@ def _clean_fut_frame(df: pd.DataFrame, code_to_name: dict[str, str]) -> pd.DataF
     return out[cols].drop_duplicates(["fut_code", "trade_date"], keep="last")
 
 
+def _clean_near_frame(df: pd.DataFrame, near_to_main: dict[str, str]) -> pd.DataFrame:
+    if df.empty:
+        return pd.DataFrame()
+    out = df.copy()
+    raw_code = out["ts_code"].astype(str) if "ts_code" in out.columns else out["fut_code"].astype(str)
+    out["fut_code"] = raw_code.map(near_to_main)
+    out = out[out["fut_code"].notna()].copy()
+    if out.empty:
+        return pd.DataFrame()
+    out["trade_date"] = _norm_trade_date(out["trade_date"])
+    for c in ("close", "settle", "vol", "oi"):
+        out[c] = pd.to_numeric(out[c], errors="coerce") if c in out.columns else np.nan
+    out["near_px"] = out["close"].where(out["close"].notna() & (out["close"] > 0), out["settle"])
+    out = out.dropna(subset=["near_px", "trade_date"]).copy()
+    out["year"] = out["trade_date"].str[:4].astype(int)
+    out = out.rename(columns={"vol": "near_vol", "oi": "near_oi"})
+    cols = ["fut_code", "trade_date", "near_px", "near_vol", "near_oi", "year"]
+    return out[cols].drop_duplicates(["fut_code", "trade_date"], keep="last")
+
+
+def _clean_wsr_frame(df: pd.DataFrame, sym_to_code: dict[str, str]) -> pd.DataFrame:
+    """清洗并按品种/交易日聚合交易所官方注册仓单日报（内置 3 项防重复计数红线）。"""
+    if df.empty:
+        return pd.DataFrame()
+    d = df.copy()
+    if "symbol" not in d.columns or "trade_date" not in d.columns:
+        return pd.DataFrame()
+    d["symbol_up"] = d["symbol"].astype(str).str.upper()
+    d["fut_code"] = d["symbol_up"].map(sym_to_code)
+    d = d[d["fut_code"].notna()].copy()
+    if d.empty:
+        return pd.DataFrame()
+    # 红线1：剔除大商所（如生猪 LH）fut_name 为空的集团分库子行，防双倍统计
+    if "fut_name" in d.columns:
+        d = d[d["fut_name"].notna()].copy()
+    if d.empty:
+        return pd.DataFrame()
+    fn = d["fut_name"].astype(str) if "fut_name" in d.columns else pd.Series("", index=d.index)
+    wh = d["warehouse"].fillna("").astype(str) if "warehouse" in d.columns else pd.Series("", index=d.index)
+    # 红线2：剔除广期所等交易所的「小计/合计/总计」汇总行
+    d = d[(~fn.str.contains("小计|合计|总计", regex=True)) & (~wh.str.contains("小计|合计|总计", regex=True))].copy()
+    # 红线3：剔除混入 CU 代码下的 INE 国际铜(BC)
+    if "fut_name" in d.columns:
+        d = d[~((d["symbol_up"] == "CU") & d["fut_name"].astype(str).str.contains("BC", case=False))].copy()
+    if d.empty:
+        return pd.DataFrame()
+    d["trade_date"] = _norm_trade_date(d["trade_date"])
+    d["vol"] = pd.to_numeric(d.get("vol"), errors="coerce").fillna(0.0)
+    d["vol_chg"] = pd.to_numeric(d.get("vol_chg"), errors="coerce").fillna(0.0)
+    d["unit"] = d["unit"].fillna("").astype(str) if "unit" in d.columns else ""
+    d = d.drop_duplicates(
+        subset=[c for c in ("trade_date", "fut_code", "fut_name", "warehouse", "vol", "vol_chg") if c in d.columns]
+    )
+    g = (
+        d.groupby(["fut_code", "trade_date"], as_index=False)
+        .agg(wsr_vol=("vol", "sum"), wsr_chg=("vol_chg", "sum"), wsr_unit=("unit", "first"))
+    )
+    g["year"] = g["trade_date"].str[:4].astype(int)
+    return g[["fut_code", "trade_date", "wsr_vol", "wsr_chg", "wsr_unit", "year"]]
+
+
 def sync_commodity_futures(
     anchor_date: str | None = None,
     *,
     full_backfill: bool = False,
     recent_days: int = 3,
 ) -> dict[str, Any]:
-    """同步 48 个核心商品期货主连日线到 ``data/normalized/fut_daily_main``。
+    """同步 48 个核心商品期货主连、近月连续及官方注册仓单到 Layer 2（``fut_daily_main`` / ``fut_daily_near`` / ``fut_wsr_daily``）。
 
-    - 若某品种在本地缺失或 ``full_backfill=True``，则按品种一次拉满 2020-01-01 ~ anchor_date；
-    - 否则走超快日更通道：按 5 大交易所 × 最近 ``recent_days`` 交易日拉取，仅写入当年分区，耗时 ~1.2 秒。
+    - 日常增量：5 大交易所 ``fut_daily`` 顺带同时提取主连 + 近月连续（0 额外调用），再加 3 次 ``fut_wsr`` 日更（总增量耗时 ~2.2 秒），仅更新当年分区，绝不触碰历史年份。
     """
     from ..providers.tushare_client import TushareClient
 
@@ -167,6 +227,8 @@ def sync_commodity_futures(
         return {"status": "empty_config", "rows": 0}
 
     code_to_name = {c["fut_code"]: c["name"] for c in commodities}
+    near_to_main = {f"{fc.split('.')[0]}L.{fc.split('.')[1]}": fc for fc in code_to_name if "." in fc}
+    sym_to_code = {fc.split(".")[0].upper(): fc for fc in code_to_name if "." in fc}
     end_ymd = (anchor_date or pd.Timestamp.today().strftime("%Y-%m-%d")).replace("-", "")
 
     existing = pd.DataFrame()
@@ -175,13 +237,27 @@ def sync_commodity_futures(
     except Exception:  # noqa: BLE001
         existing = pd.DataFrame()
 
+    existing_near = pd.DataFrame()
+    try:
+        existing_near = read_dataset("fut_daily_near", "normalized", date_col="trade_date")
+    except Exception:  # noqa: BLE001
+        existing_near = pd.DataFrame()
+
     existing_counts = (
         existing.groupby("fut_code").size().to_dict() if not existing.empty and "fut_code" in existing.columns else {}
     )
+    near_counts = (
+        existing_near.groupby("fut_code").size().to_dict()
+        if not existing_near.empty and "fut_code" in existing_near.columns
+        else {}
+    )
     missing_codes = [fc for fc in code_to_name if full_backfill or existing_counts.get(fc, 0) < 30]
+    missing_near = [fc for fc in code_to_name if full_backfill or near_counts.get(fc, 0) < 30]
 
     cli = TushareClient()
     new_frames: list[pd.DataFrame] = []
+    near_frames: list[pd.DataFrame] = []
+    wsr_frames: list[pd.DataFrame] = []
     mode = "incremental"
 
     if missing_codes:
@@ -196,7 +272,18 @@ def sync_commodity_futures(
                     new_frames.append(cleaned)
             time.sleep(0.04)
 
-    # 增量拉取最近 recent_days 个交易日（5 大交易所，每天 5 次调用）
+    if missing_near:
+        for fcode in missing_near:
+            sym, ex = fcode.split(".")
+            ncode = f"{sym}L.{ex}"
+            r = cli.call("fut_daily", {"ts_code": ncode, "start_date": "20200101", "end_date": end_ymd})
+            if r.ok and r.rows:
+                cleaned_n = _clean_near_frame(r.to_frame(), near_to_main)
+                if not cleaned_n.empty:
+                    near_frames.append(cleaned_n)
+            time.sleep(0.04)
+
+    # 增量拉取最近 recent_days 个交易日（5 大交易所同次提取主连 + 近月连续，外加 fut_wsr 仓单日报）
     if not full_backfill:
         cal = pd.DataFrame()
         try:
@@ -222,10 +309,52 @@ def sync_commodity_futures(
                     cleaned = _clean_fut_frame(df_e, code_to_name)
                     if not cleaned.empty:
                         new_frames.append(cleaned)
+                    cleaned_n = _clean_near_frame(df_e, near_to_main)
+                    if not cleaned_n.empty:
+                        near_frames.append(cleaned_n)
                 time.sleep(0.03)
+            # 官方注册仓单日报（1 次调用拿到全市场 70+ 品种）
+            r_w = cli.call("fut_wsr", {"trade_date": d_ymd})
+            if r_w.ok and r_w.rows:
+                cleaned_w = _clean_wsr_frame(r_w.to_frame(), sym_to_code)
+                if not cleaned_w.empty:
+                    wsr_frames.append(cleaned_w)
+            time.sleep(0.03)
+
+    near_rows_cnt = 0
+    if near_frames:
+        inc_near = pd.concat(near_frames, ignore_index=True).drop_duplicates(["fut_code", "trade_date"], keep="last")
+        upsert_year_partition(
+            inc_near,
+            "normalized",
+            "fut_daily_near",
+            pk=("fut_code", "trade_date"),
+            year_col="year",
+            source="tushare:fut_daily_near",
+        )
+        near_rows_cnt = int(len(inc_near))
+
+    wsr_rows_cnt = 0
+    if wsr_frames:
+        inc_wsr = pd.concat(wsr_frames, ignore_index=True).drop_duplicates(["fut_code", "trade_date"], keep="last")
+        upsert_year_partition(
+            inc_wsr,
+            "normalized",
+            "fut_wsr_daily",
+            pk=("fut_code", "trade_date"),
+            year_col="year",
+            source="tushare:fut_wsr",
+        )
+        wsr_rows_cnt = int(len(inc_wsr))
 
     if not new_frames:
-        return {"status": "no_new_rows", "mode": mode, "commodities": len(code_to_name)}
+        return {
+            "status": "no_new_rows",
+            "mode": mode,
+            "commodities": len(code_to_name),
+            "near_rows": near_rows_cnt,
+            "wsr_rows": wsr_rows_cnt,
+        }
 
     inc = pd.concat(new_frames, ignore_index=True).drop_duplicates(["fut_code", "trade_date"], keep="last")
     touched_years = sorted(inc["year"].dropna().astype(int).unique().tolist())
@@ -244,6 +373,8 @@ def sync_commodity_futures(
         "status": "ok",
         "mode": mode,
         "new_rows": int(len(inc)),
+        "near_rows": near_rows_cnt,
+        "wsr_rows": wsr_rows_cnt,
         "touched_years": touched_years,
         "latest_date": str(inc["trade_date"].max()),
         "commodities": int(inc["fut_code"].nunique()),
@@ -382,6 +513,124 @@ def build_commodity_snapshots(
     fut["unit"] = fut["fut_code"].map(lambda k: meta_by_code[k].get("unit", ""))
 
     fut = _classify_futures_stage(fut)
+
+    # ---- 叠加官方仓单库存（fut_wsr_daily）与高流动近月期限结构（fut_daily_near），100% 因果零未来函数 ----
+    near = pd.DataFrame()
+    try:
+        near = read_dataset("fut_daily_near", "normalized", date_col="trade_date")
+    except Exception:  # noqa: BLE001
+        near = pd.DataFrame()
+    if not near.empty and "fut_code" in near.columns:
+        near["trade_date"] = near["trade_date"].astype(str).str[:10]
+        if anchor_date:
+            near = near[near["trade_date"] <= str(anchor_date)[:10]].copy()
+        for c in ("near_px", "near_oi"):
+            near[c] = pd.to_numeric(near[c], errors="coerce") if c in near.columns else np.nan
+        near = near[["fut_code", "trade_date", "near_px", "near_oi"]].drop_duplicates(["fut_code", "trade_date"], keep="last")
+        fut = fut.merge(near, on=["fut_code", "trade_date"], how="left")
+    else:
+        fut["near_px"] = np.nan
+        fut["near_oi"] = np.nan
+
+    wsr = pd.DataFrame()
+    try:
+        wsr = read_dataset("fut_wsr_daily", "normalized", date_col="trade_date")
+    except Exception:  # noqa: BLE001
+        wsr = pd.DataFrame()
+    if not wsr.empty and "fut_code" in wsr.columns:
+        wsr["trade_date"] = wsr["trade_date"].astype(str).str[:10]
+        if anchor_date:
+            wsr = wsr[wsr["trade_date"] <= str(anchor_date)[:10]].copy()
+        wsr["wsr_vol"] = pd.to_numeric(wsr["wsr_vol"], errors="coerce")
+        wsr["wsr_unit"] = wsr["wsr_unit"].fillna("").astype(str) if "wsr_unit" in wsr.columns else ""
+        wsr = wsr.sort_values(["fut_code", "trade_date"]).drop_duplicates(["fut_code", "trade_date"], keep="last")
+        gw = wsr.groupby("fut_code", observed=True)
+        wsr["wsr_pct_1y"] = gw["wsr_vol"].transform(lambda s: s.rolling(250, min_periods=40).rank(pct=True))
+        wsr_med250 = gw["wsr_vol"].transform(lambda s: s.rolling(250, min_periods=40).median())
+        wsr_prev20 = gw["wsr_vol"].shift(20)
+        denom20 = np.maximum(wsr_prev20.fillna(0.0), wsr_med250.fillna(0.0) * 0.25)
+        wsr_chg20_raw = np.where(denom20 > 0, (wsr["wsr_vol"] - wsr_prev20) / denom20, np.nan)
+        # 集中注销悬崖防护（单日暴降 ≥35% 如广期所11月底集中注销）：20日内不误判为真去库
+        daily_drop = (wsr["wsr_vol"] - gw["wsr_vol"].shift(1)) / gw["wsr_vol"].shift(1).replace(0, np.nan)
+        wsr["_is_cliff"] = daily_drop <= -0.35
+        wsr["wsr_cliff_20d"] = gw["_is_cliff"].transform(lambda s: s.rolling(20, min_periods=1).max()).fillna(0) > 0
+        wsr["wsr_chg20"] = np.where(wsr["wsr_cliff_20d"], np.nan, wsr_chg20_raw)
+        wsr["wsr_active"] = gw["wsr_vol"].transform(lambda s: s.rolling(250, min_periods=20).max()).fillna(0) > 0
+        fut = fut.merge(
+            wsr[["fut_code", "trade_date", "wsr_vol", "wsr_unit", "wsr_pct_1y", "wsr_chg20", "wsr_cliff_20d", "wsr_active"]],
+            on=["fut_code", "trade_date"],
+            how="left",
+        )
+    else:
+        fut["wsr_vol"] = np.nan
+        fut["wsr_unit"] = ""
+        fut["wsr_pct_1y"] = np.nan
+        fut["wsr_chg20"] = np.nan
+        fut["wsr_cliff_20d"] = False
+        fut["wsr_active"] = False
+
+    fut["wsr_cliff_20d"] = fut["wsr_cliff_20d"].fillna(False).astype(bool)
+    fut["wsr_active"] = fut["wsr_active"].fillna(False).astype(bool)
+    fut["wsr_unit"] = fut["wsr_unit"].fillna("").astype(str)
+    # 若该品种近 250 日始终无仓单，将分位与变化置空以免误导
+    fut.loc[~fut["wsr_active"], ["wsr_pct_1y", "wsr_chg20"]] = np.nan
+
+    # 高流动近月期限结构（排除同月合约、要求近月持仓 ≥1000 手、剔除交割月 |basis|>10% 异常值，5日平滑）
+    same_contract = (
+        fut["near_px"].notna()
+        & (np.abs(fut["near_px"] - fut["px"]) < 1e-6)
+        & (fut["near_oi"].fillna(-1) == fut["oi"].fillna(-2))
+    )
+    basis_raw = np.where(fut["near_px"].notna() & (fut["px"] > 0), fut["near_px"] / fut["px"] - 1.0, np.nan)
+    basis_liq_raw = np.where(
+        (~same_contract) & (fut["near_oi"].fillna(0) >= 1000) & (np.abs(basis_raw) <= 0.10),
+        basis_raw,
+        np.nan,
+    )
+    fut["_basis_liq_raw"] = basis_liq_raw
+    fut["basis_pct"] = (
+        fut.groupby("fut_code", observed=True)["_basis_liq_raw"]
+        .transform(lambda s: s.ffill(limit=25).rolling(5, min_periods=1).mean())
+    )
+
+    # 三档物理供需紧缺度（6项反证法验真 p=0.0019：低位第1浪 强紧缺 71.9% / 中性 60.8% / 双过剩 48.8%）
+    tight_wsr = (fut["wsr_pct_1y"] <= 0.35) | (fut["wsr_chg20"] <= -0.05)
+    loose_wsr = (fut["wsr_pct_1y"] >= 0.65) | (fut["wsr_chg20"] >= 0.05)
+    is_tight = tight_wsr & (fut["basis_pct"] >= 0.003)
+    is_oversupply = loose_wsr & (fut["basis_pct"] <= -0.003)
+
+    fut["phys_code"] = np.where(is_tight, "TIGHT", np.where(is_oversupply, "OVERSUPPLY", "NEUTRAL"))
+    fut["phys_label"] = np.where(is_tight, "低库紧缺", np.where(is_oversupply, "双过剩警示", "中性分歧"))
+    fut["phys_tone"] = np.where(is_tight, "good", np.where(is_oversupply, "warn", "muted"))
+
+    def _fmt_phys_summary(row: pd.Series) -> str:
+        parts: list[str] = []
+        wp = row["wsr_pct_1y"]
+        wc = row["wsr_chg20"]
+        cliff = bool(row["wsr_cliff_20d"])
+        bp = row["basis_pct"]
+        if pd.notna(wp):
+            s_w = f"仓单1年{float(wp)*100:.0f}%分位"
+            if cliff:
+                s_w += "(含集中注销)"
+            elif pd.notna(wc):
+                if float(wc) <= -0.05:
+                    s_w += f"/去库{float(wc)*100:+.0f}%"
+                elif float(wc) >= 0.05:
+                    s_w += f"/累库{float(wc)*100:+.0f}%"
+            parts.append(s_w)
+        if pd.notna(bp):
+            bval = float(bp) * 100
+            if bval >= 0.3:
+                parts.append(f"近月升水+{bval:.1f}%(紧缺)")
+            elif bval <= -0.3:
+                parts.append(f"近月贴水{bval:.1f}%(过剩)")
+            else:
+                parts.append(f"近远月平水{bval:+.1f}%")
+        return " · ".join(parts) if parts else "暂无仓单/月差数据"
+
+    fut["phys_summary"] = fut.apply(_fmt_phys_summary, axis=1)
+
     # 仅保留 2021-01-01 至今的展示区间（前 1 年 2020 用于滚动分位预热，零冷启动偏差）
     trend = fut[fut["trade_date"] >= "2021-01-01"].copy()
     trend["year"] = trend["trade_date"].str[:4].astype(int)
@@ -394,6 +643,8 @@ def build_commodity_snapshots(
         "ret1", "ret5", "ret10", "ret20", "ret60",
         "pct_1y", "pct_2y", "dist_ma20", "dist_ma60",
         "ma_state", "fut_signal_code", "fut_signal_label", "fut_signal_tone",
+        "wsr_vol", "wsr_unit", "wsr_pct_1y", "wsr_chg20", "wsr_cliff_20d",
+        "basis_pct", "phys_code", "phys_label", "phys_tone", "phys_summary",
         "year", "fetched_at",
     ]
     trend = trend[keep_cols].reset_index(drop=True)

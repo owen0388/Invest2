@@ -894,6 +894,8 @@ export interface CommodityPairSignal {
   proof: string;
   horizon_text: string;
   stats?: CommoditySignalStats;
+  phys_code?: string;
+  oversupply_warn?: boolean;
 }
 
 export interface CommodityStockItem {
@@ -944,6 +946,16 @@ export interface CommodityItem {
   fut_signal_code: string;
   fut_signal_label: string;
   fut_signal_tone: string;
+  wsr_vol?: number | null;
+  wsr_unit?: string;
+  wsr_pct_1y?: number | null;
+  wsr_chg20?: number | null;
+  wsr_cliff_20d?: boolean;
+  basis_pct?: number | null;
+  phys_code?: string;
+  phys_label?: string;
+  phys_tone?: string;
+  phys_summary?: string;
   vol?: number | null;
   oi?: number | null;
   stocks?: CommodityStockItem[];
@@ -978,6 +990,11 @@ export interface CommodityRadarHit {
   rhythm_label: string | null;
   fwd5_ret?: number | null;
   fwd20_ret?: number | null;
+  phys_code?: string;
+  phys_label?: string;
+  phys_tone?: string;
+  phys_summary?: string;
+  oversupply_warn?: boolean;
   proof: string;
 }
 
@@ -1010,6 +1027,16 @@ export interface CommoditySeriesPoint {
   fut_signal_code: string | null;
   fut_signal_label: string | null;
   fut_signal_tone: string | null;
+  wsr_vol?: number | null;
+  wsr_unit?: string | null;
+  wsr_pct_1y?: number | null;
+  wsr_chg20?: number | null;
+  wsr_cliff_20d?: boolean;
+  basis_pct?: number | null;
+  phys_code?: string | null;
+  phys_label?: string | null;
+  phys_tone?: string | null;
+  phys_summary?: string | null;
   stock_close: number | null;
   stock_close_fwd: number | null;
   stock_ret20: number | null;
@@ -1051,6 +1078,14 @@ export interface LinkedCommodity {
   fut_signal_code: string;
   fut_signal_label: string;
   fut_signal_tone: string;
+  wsr_vol?: number | null;
+  wsr_unit?: string;
+  wsr_pct_1y?: number | null;
+  basis_pct?: number | null;
+  phys_code?: string;
+  phys_label?: string;
+  phys_tone?: string;
+  phys_summary?: string;
   signals: CommodityPairSignal[];
 }
 

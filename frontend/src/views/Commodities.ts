@@ -15,6 +15,8 @@ const RADAR_ORDER = [
 const SIGNAL_FILTERS = [
   { key: "", label: "全部品种" },
   { key: "BUY_SIG", label: "★ 今日有买点共振" },
+  { key: "TIGHT", label: "🔥 低库紧缺" },
+  { key: "OVERSUPPLY", label: "⚠ 双过剩警示" },
   { key: "WARN_SIG", label: "🚨 今日有逃顶警报" },
   { key: "LOW20", label: "2年极低位 (≤20%)" },
   { key: "HIGH80", label: "2年极高位 (≥80%)" },
@@ -88,6 +90,10 @@ export default defineComponent({
                 || c.fut_signal_code === "EXTREME_BOTTOM_TURN"
                 || c.fut_signal_code === "LOW_WAVE1_BREAK";
               if (!hit) return false;
+            } else if (sf === "TIGHT") {
+              if (c.phys_code !== "TIGHT") return false;
+            } else if (sf === "OVERSUPPLY") {
+              if (c.phys_code !== "OVERSUPPLY") return false;
             } else if (sf === "WARN_SIG") {
               const codes = c.pair_signal_codes || [];
               if (!codes.includes("HIGH_TOP_ESCAPE") && c.fut_signal_code !== "HIGH_TOP_ESCAPE") return false;
@@ -234,6 +240,9 @@ export default defineComponent({
                    :title="h.proof">
                 <div class="comm-hit-left">
                   <span class="comm-hit-fut">{{ h.fut_name }} <small class="muted">2y {{ fmtPct0(h.fut_pct_2y) }}</small></span>
+                  <span v-if="h.phys_label" class="comm-mini-tag" :class="sigBadgeCls(h.phys_tone || 'muted')" :title="h.phys_summary || ''">
+                    {{ h.oversupply_warn ? '⚠ 双过剩慎追' : h.phys_label }}
+                  </span>
                   <span class="comm-hit-arrow">→</span>
                   <a class="comm-hit-stock" @click.stop="openCompany(h.ts_code)">{{ h.stock_name }}</a>
                   <span v-if="hitSigBadge(h)" class="comm-mini-tag">{{ hitSigBadge(h) }}</span>
@@ -339,6 +348,14 @@ export default defineComponent({
                          background: pctBarColor(c.pct_2y),
                        }" />
                 </div>
+              </div>
+
+              <!-- 显性仓单库存 + 期限结构（物理供需温度计） -->
+              <div v-if="c.phys_summary" class="comm-gauge-meta" style="margin-top:6px;font-size:11.5px;align-items:center;gap:6px;">
+                <span class="comm-mini-tag" :class="sigBadgeCls(c.phys_tone || 'muted')">{{ c.phys_label || '中性分歧' }}</span>
+                <span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" :title="c.phys_summary">
+                  {{ c.phys_summary }}
+                </span>
               </div>
 
               <!-- 映射周期股列表 -->

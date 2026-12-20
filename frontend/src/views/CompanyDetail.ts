@@ -243,7 +243,12 @@ export default defineComponent({
                     相关 r={{ cm.corr_20d.toFixed(2) }}
                   </span>
                 </div>
-                <span class="comm-sig-badge" :class="sigBadgeCls(cm.fut_signal_tone)">{{ cm.fut_signal_label }}</span>
+                <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                  <span v-if="cm.phys_label" class="comm-sig-badge" :class="sigBadgeCls(cm.phys_tone)" :title="cm.phys_summary || ''">
+                    {{ cm.phys_label }}
+                  </span>
+                  <span class="comm-sig-badge" :class="sigBadgeCls(cm.fut_signal_tone)">{{ cm.fut_signal_label }}</span>
+                </div>
               </div>
               <div class="comm-company-metrics">
                 <span>主连 <b>{{ cm.px !== null ? (cm.px >= 1000 ? cm.px.toFixed(0) : cm.px.toFixed(2)) : '–' }}</b> {{ cm.unit }}</span>
@@ -251,6 +256,7 @@ export default defineComponent({
                 <span :class="retCls(cm.ret20)">20日 {{ pct(cm.ret20) }}</span>
                 <span :class="retCls(cm.ret60)">60日 {{ pct(cm.ret60) }}</span>
                 <span class="muted">{{ cm.ma_state }}</span>
+                <span v-if="cm.phys_summary" class="muted" style="font-size:11.5px;">｜ {{ cm.phys_summary }}</span>
               </div>
               <div v-if="cm.signals.length" class="comm-company-sigs">
                 <span v-for="sig in cm.signals" :key="sig.code"

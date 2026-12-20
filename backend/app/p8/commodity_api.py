@@ -36,6 +36,10 @@ def _evaluate_pair_signals(
     sigs: list[dict[str, Any]] = []
 
     # 1. 高位逃顶警报（最高优先级）
+    phys_code = str(f_row.get("phys_code") or "NEUTRAL")
+    phys_label = str(f_row.get("phys_label") or "")
+    phys_summary = str(f_row.get("phys_summary") or "")
+    phys_note = f" ｜ 供需:{phys_label}({phys_summary})" if phys_label and phys_summary else ""
     if (
         pct2y is not None and float(pct2y) >= 0.75
         and (not above_ma20)
@@ -54,10 +58,12 @@ def _evaluate_pair_signals(
             "kind": meta["kind"],
             "proof": (
                 f"期货2年分位 {float(pct2y)*100:.0f}% 跌破MA20（10日 {float(f_ret10)*100:+.1f}%）"
-                f" + 个股高位（20日 {(s_ret20 or 0)*100:+.1f}% / 60日 {(s_ret60 or 0)*100:+.1f}%）"
+                f" + 个股高位（20日 {(s_ret20 or 0)*100:+.1f}% / 60日 {(s_ret60 or 0)*100:+.1f}%）{phys_note}"
             ),
             "horizon_text": meta["horizon_text"],
             "stats": meta["stats"],
+            "phys_code": phys_code,
+            "oversupply_warn": False,
         })
 
     # 2. 股期双冰点共振
@@ -74,10 +80,12 @@ def _evaluate_pair_signals(
             "kind": meta["kind"],
             "proof": (
                 f"个股触发{RHYTHM_META.get(rc, {}).get('label', '冰点')}"
-                f" + 关联期货处于2年低位 {float(pct2y)*100:.0f}% 分位"
+                f" + 关联期货处于2年低位 {float(pct2y)*100:.0f}% 分位{phys_note}"
             ),
             "horizon_text": meta["horizon_text"],
             "stats": meta["stats"],
+            "phys_code": phys_code,
+            "oversupply_warn": phys_code == "OVERSUPPLY",
         })
 
     # 3. 期货低位第1浪起爆
@@ -93,14 +101,16 @@ def _evaluate_pair_signals(
             "code": meta["code"],
             "label": meta["label"],
             "short_label": meta["short_label"],
-            "tone": meta["tone"],
+            "tone": "warn" if phys_code == "OVERSUPPLY" else meta["tone"],
             "kind": meta["kind"],
             "proof": (
                 f"期货2年低位 {float(pct2y)*100:.0f}% 站稳MA20向上（10日 {float(f_ret10)*100:+.1f}%）"
-                f" + 股票估值分位 {float(val):.0f} 且未过热"
+                f" + 股票估值分位 {float(val):.0f} 且未过热{phys_note}"
             ),
             "horizon_text": meta["horizon_text"],
             "stats": meta["stats"],
+            "phys_code": phys_code,
+            "oversupply_warn": phys_code == "OVERSUPPLY",
         })
 
     # 4. 商品极寒底反转
@@ -118,10 +128,12 @@ def _evaluate_pair_signals(
             "kind": meta["kind"],
             "proof": (
                 f"期货2年极寒 {float(pct2y)*100:.0f}% 分位且5日转阳 {float(f_ret5)*100:+.1f}%"
-                f" + 股票估值分位 {float(val):.0f}"
+                f" + 股票估值分位 {float(val):.0f}{phys_note}"
             ),
             "horizon_text": meta["horizon_text"],
             "stats": meta["stats"],
+            "phys_code": phys_code,
+            "oversupply_warn": phys_code == "OVERSUPPLY",
         })
 
     return sigs
@@ -298,6 +310,16 @@ def list_commodities_payload(
                 "fut_signal_code": str(f_row.get("fut_signal_code") or "NEUTRAL"),
                 "fut_signal_label": str(f_row.get("fut_signal_label") or "常态震荡"),
                 "fut_signal_tone": str(f_row.get("fut_signal_tone") or "muted"),
+                "wsr_vol": f_row.get("wsr_vol"),
+                "wsr_unit": str(f_row.get("wsr_unit") or ""),
+                "wsr_pct_1y": f_row.get("wsr_pct_1y"),
+                "wsr_chg20": f_row.get("wsr_chg20"),
+                "wsr_cliff_20d": bool(f_row.get("wsr_cliff_20d")) if f_row.get("wsr_cliff_20d") is not None else False,
+                "basis_pct": f_row.get("basis_pct"),
+                "phys_code": str(f_row.get("phys_code") or "NEUTRAL"),
+                "phys_label": str(f_row.get("phys_label") or "中性分歧"),
+                "phys_tone": str(f_row.get("phys_tone") or "muted"),
+                "phys_summary": str(f_row.get("phys_summary") or ""),
                 "vol": f_row.get("vol"),
                 "oi": f_row.get("oi"),
                 "stocks": [],
@@ -356,6 +378,11 @@ def list_commodities_payload(
                 "rhythm_label": st.get("rhythm_label"),
                 "fwd5_ret": st.get("fwd5_ret"),
                 "fwd20_ret": st.get("fwd20_ret"),
+                "phys_code": str(f_row.get("phys_code") or "NEUTRAL"),
+                "phys_label": str(f_row.get("phys_label") or "中性分歧"),
+                "phys_tone": str(f_row.get("phys_tone") or "muted"),
+                "phys_summary": str(f_row.get("phys_summary") or ""),
+                "oversupply_warn": bool(sig.get("oversupply_warn")),
                 "proof": sig["proof"],
             })
 
@@ -420,19 +447,13 @@ def commodity_detail_payload(
     end_date = None if (is_replay and show_future) else (eff_date if is_replay else None)
     if end_date:
         df_t = views.query(
-            "SELECT trade_date, px, ma20, ma60, above_ma20, above_ma60, ma20_up, "
-            "ret1, ret5, ret10, ret20, ret60, pct_1y, pct_2y, dist_ma20, ma_state, "
-            "fut_signal_code, fut_signal_label, fut_signal_tone, vol, oi, fut_name, fut_group, unit "
-            "FROM v_commodity_trend WHERE fut_code = ? AND trade_date <= ? "
+            "SELECT * FROM v_commodity_trend WHERE fut_code = ? AND trade_date <= ? "
             "ORDER BY trade_date DESC LIMIT ?",
             [code, end_date, days],
         )
     else:
         df_t = views.query(
-            "SELECT trade_date, px, ma20, ma60, above_ma20, above_ma60, ma20_up, "
-            "ret1, ret5, ret10, ret20, ret60, pct_1y, pct_2y, dist_ma20, ma_state, "
-            "fut_signal_code, fut_signal_label, fut_signal_tone, vol, oi, fut_name, fut_group, unit "
-            "FROM v_commodity_trend WHERE fut_code = ? "
+            "SELECT * FROM v_commodity_trend WHERE fut_code = ? "
             "ORDER BY trade_date DESC LIMIT ?",
             [code, days],
         )
@@ -527,6 +548,16 @@ def commodity_detail_payload(
             "fut_signal_code": f_row.get("fut_signal_code"),
             "fut_signal_label": f_row.get("fut_signal_label"),
             "fut_signal_tone": f_row.get("fut_signal_tone"),
+            "wsr_vol": f_row.get("wsr_vol"),
+            "wsr_unit": f_row.get("wsr_unit"),
+            "wsr_pct_1y": f_row.get("wsr_pct_1y"),
+            "wsr_chg20": f_row.get("wsr_chg20"),
+            "wsr_cliff_20d": bool(f_row.get("wsr_cliff_20d")) if f_row.get("wsr_cliff_20d") is not None else False,
+            "basis_pct": f_row.get("basis_pct"),
+            "phys_code": f_row.get("phys_code"),
+            "phys_label": f_row.get("phys_label"),
+            "phys_tone": f_row.get("phys_tone"),
+            "phys_summary": f_row.get("phys_summary"),
             "stock_close": sr.get("close_fwd") if sr else None,
             "stock_close_fwd": sr.get("close_fwd") if sr else None,
             "stock_ret20": sr.get("s_ret20") if sr else None,
@@ -562,6 +593,16 @@ def commodity_detail_payload(
             "fut_signal_code": latest_f.get("fut_signal_code"),
             "fut_signal_label": latest_f.get("fut_signal_label"),
             "fut_signal_tone": latest_f.get("fut_signal_tone"),
+            "wsr_vol": latest_f.get("wsr_vol"),
+            "wsr_unit": str(latest_f.get("wsr_unit") or ""),
+            "wsr_pct_1y": latest_f.get("wsr_pct_1y"),
+            "wsr_chg20": latest_f.get("wsr_chg20"),
+            "wsr_cliff_20d": bool(latest_f.get("wsr_cliff_20d")) if latest_f.get("wsr_cliff_20d") is not None else False,
+            "basis_pct": latest_f.get("basis_pct"),
+            "phys_code": str(latest_f.get("phys_code") or "NEUTRAL"),
+            "phys_label": str(latest_f.get("phys_label") or "中性分歧"),
+            "phys_tone": str(latest_f.get("phys_tone") or "muted"),
+            "phys_summary": str(latest_f.get("phys_summary") or ""),
         },
         "active_stock": active_stock_info,
         "stocks": stocks,
@@ -634,6 +675,14 @@ def get_stock_linked_commodities(ts_code: str, anchor_date: str | None) -> list[
             "fut_signal_code": str(f_row.get("fut_signal_code") or "NEUTRAL"),
             "fut_signal_label": str(f_row.get("fut_signal_label") or "常态震荡"),
             "fut_signal_tone": str(f_row.get("fut_signal_tone") or "muted"),
+            "wsr_vol": f_row.get("wsr_vol"),
+            "wsr_unit": str(f_row.get("wsr_unit") or ""),
+            "wsr_pct_1y": f_row.get("wsr_pct_1y"),
+            "basis_pct": f_row.get("basis_pct"),
+            "phys_code": str(f_row.get("phys_code") or "NEUTRAL"),
+            "phys_label": str(f_row.get("phys_label") or "中性分歧"),
+            "phys_tone": str(f_row.get("phys_tone") or "muted"),
+            "phys_summary": str(f_row.get("phys_summary") or ""),
             "signals": pair_sigs,
         })
     return out
