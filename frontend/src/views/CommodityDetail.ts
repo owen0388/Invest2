@@ -202,8 +202,8 @@ export default defineComponent({
               <span class="comm-sig-badge" :class="sigBadgeCls(data.commodity.fut_signal_tone)" style="margin-left:8px;vertical-align:middle;">
                 {{ data.commodity.fut_signal_label }}
               </span>
-              <span v-if="data.commodity.phys_label" class="comm-sig-badge" :class="sigBadgeCls(data.commodity.phys_tone)" style="margin-left:6px;vertical-align:middle;" :title="data.commodity.phys_summary || ''">
-                供需：{{ data.commodity.phys_label }}
+              <span v-if="data.commodity.phys_label" class="comm-sig-badge" :class="sigBadgeCls(data.commodity.phys_tone)" style="margin-left:6px;vertical-align:middle;" :title="(data.commodity.phys_summary || '') + ' ｜ 全行业厂库/社库: ' + (data.commodity.industry_inventory_label || '未接入(未知)')">
+                可交割/近端：{{ data.commodity.phys_label }}
               </span>
             </h1>
             <p class="sub">
@@ -238,17 +238,25 @@ export default defineComponent({
             <span class="kpi-label">均线周期结构</span>
             <strong>{{ data.commodity.ma_state }}</strong>
           </div>
-          <div class="kpi" :title="data.commodity.phys_summary || ''">
-            <span class="kpi-label">官方仓单水位 / 近远月月差</span>
+          <div class="kpi" :title="data.inventory_methodology?.wsr_pct_1y_spec || ''">
+            <span class="kpi-label">交易所可交割仓单(1年分位)</span>
             <strong>
               {{ data.commodity.wsr_pct_1y !== null && data.commodity.wsr_pct_1y !== undefined ? fmtPct0(data.commodity.wsr_pct_1y) : '无仓单' }}
-              <small :class="retCls(data.commodity.basis_pct)"> / {{ fmtPct(data.commodity.basis_pct, 2) }}</small>
+              <small class="muted"> · {{ data.commodity.deliverable_inventory_label || '–' }}</small>
             </strong>
           </div>
-          <div class="kpi">
-            <span class="kpi-label">物理供需定级</span>
+          <div class="kpi" :title="data.inventory_methodology?.basis_pct_spec || ''">
+            <span class="kpi-label">近远月定价(近月/主力-1)</span>
+            <strong :class="retCls(data.commodity.basis_pct)">
+              {{ fmtPct(data.commodity.basis_pct, 2) }}
+              <small class="muted"> · {{ data.commodity.near_term_pricing_label || '–' }}</small>
+            </strong>
+          </div>
+          <div class="kpi" :title="data.inventory_methodology?.industry_inventory_spec || ''">
+            <span class="kpi-label">联合定级 / 全行业总库存</span>
             <strong :style="{ color: data.commodity.phys_code === 'TIGHT' ? '#059669' : (data.commodity.phys_code === 'OVERSUPPLY' ? '#d97706' : 'inherit') }">
-              {{ data.commodity.phys_label || '中性分歧' }}
+              {{ data.commodity.phys_label || '中性/分歧' }}
+              <small class="muted"> / 行业库:{{ data.commodity.industry_inventory_state || 'UNKNOWN' }}</small>
             </strong>
           </div>
           <div class="kpi">
@@ -291,8 +299,8 @@ export default defineComponent({
             <div class="comm-inspect-left">
               <strong>{{ isHistorical ? '⏱ 历史回看' : '当前最新' }} {{ activePoint.trade_date }}</strong>
               <span>期货 <b>{{ fmtPx(activePoint.px) }}</b>（2y分位 <b>{{ fmtPct0(activePoint.pct_2y) }}</b> · {{ activePoint.ma_state }} · 20d <b :class="retCls(activePoint.ret20)">{{ fmtPct(activePoint.ret20) }}</b>）</span>
-              <span v-if="activePoint.phys_summary">
-                ｜ 供需 <b :style="{ color: activePoint.phys_code === 'TIGHT' ? '#059669' : (activePoint.phys_code === 'OVERSUPPLY' ? '#d97706' : 'inherit') }">{{ activePoint.phys_label }}</b>（{{ activePoint.phys_summary }}）
+              <span v-if="activePoint.phys_summary" :title="'全行业厂库/社库: ' + (activePoint.industry_inventory_label || '未接入(未知)')">
+                ｜ 可交割/近端 <b :style="{ color: activePoint.phys_code === 'TIGHT' ? '#059669' : (activePoint.phys_code === 'OVERSUPPLY' ? '#d97706' : 'inherit') }">{{ activePoint.phys_label }}</b>（{{ activePoint.phys_summary }} · 行业库{{ activePoint.industry_inventory_state || 'UNKNOWN' }}）
               </span>
               <span v-if="data.active_stock && activePoint.stock_close_fwd !== null">
                 ｜ {{ data.active_stock.stock_name }} <b>{{ activePoint.stock_close_fwd.toFixed(2) }}</b>（估{{ activePoint.stock_valuation !== null && activePoint.stock_valuation !== undefined ? activePoint.stock_valuation.toFixed(0) : '–' }} · {{ activePoint.stock_rhythm_label || '–' }}）

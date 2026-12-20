@@ -8,7 +8,12 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from ..research.commodity import COMMODITY_SIGNAL_META, load_commodity_config
+from ..research.commodity import (
+    COMMODITY_INVENTORY_METHODOLOGY,
+    COMMODITY_SIGNAL_VERSION,
+    get_commodity_signal_meta,
+    load_commodity_config,
+)
 from ..research.empirical import RHYTHM_META
 from . import discipline as dc
 from . import replay as rp
@@ -18,10 +23,12 @@ from . import views
 def _evaluate_pair_signals(
     f_row: dict[str, Any],
     s_row: dict[str, Any] | None,
+    signal_meta: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """基于 5 年实证规则判定单对 (期货, 映射周期股) 当日触发的共振/逃顶信号。"""
+    """基于版本化实证规则判定单对 (期货, 映射周期股) 当日触发的共振/逃顶信号。"""
     if not s_row:
         return []
+    smeta = signal_meta if signal_meta is not None else get_commodity_signal_meta()
     pct2y = f_row.get("pct_2y")
     above_ma20 = bool(f_row.get("above_ma20"))
     ma20_up = bool(f_row.get("ma20_up"))
@@ -39,7 +46,7 @@ def _evaluate_pair_signals(
     phys_code = str(f_row.get("phys_code") or "NEUTRAL")
     phys_label = str(f_row.get("phys_label") or "")
     phys_summary = str(f_row.get("phys_summary") or "")
-    phys_note = f" ｜ 供需:{phys_label}({phys_summary})" if phys_label and phys_summary else ""
+    phys_note = f" ｜ 可交割/近端:{phys_label}({phys_summary})" if phys_label and phys_summary else ""
     if (
         pct2y is not None and float(pct2y) >= 0.75
         and (not above_ma20)
@@ -49,7 +56,7 @@ def _evaluate_pair_signals(
             or (s_ret60 is not None and float(s_ret60) > 0.15)
         )
     ):
-        meta = COMMODITY_SIGNAL_META["HIGH_TOP_ESCAPE"]
+        meta = smeta["HIGH_TOP_ESCAPE"]
         sigs.append({
             "code": meta["code"],
             "label": meta["label"],
@@ -62,6 +69,7 @@ def _evaluate_pair_signals(
             ),
             "horizon_text": meta["horizon_text"],
             "stats": meta["stats"],
+            "signal_version": meta.get("signal_version", COMMODITY_SIGNAL_VERSION),
             "phys_code": phys_code,
             "oversupply_warn": False,
         })
@@ -71,7 +79,7 @@ def _evaluate_pair_signals(
         rc in ("CAPITULATION", "GOLDEN_CAPITULATION")
         and pct2y is not None and float(pct2y) <= 0.30
     ):
-        meta = COMMODITY_SIGNAL_META["DOUBLE_ICE"]
+        meta = smeta["DOUBLE_ICE"]
         sigs.append({
             "code": meta["code"],
             "label": meta["label"],
@@ -84,6 +92,7 @@ def _evaluate_pair_signals(
             ),
             "horizon_text": meta["horizon_text"],
             "stats": meta["stats"],
+            "signal_version": meta.get("signal_version", COMMODITY_SIGNAL_VERSION),
             "phys_code": phys_code,
             "oversupply_warn": phys_code == "OVERSUPPLY",
         })
@@ -96,7 +105,7 @@ def _evaluate_pair_signals(
         and val is not None and float(val) >= 65.0
         and rc != "SHORT_OVERHEAT"
     ):
-        meta = COMMODITY_SIGNAL_META["LOW_WAVE1_BREAK"]
+        meta = smeta["LOW_WAVE1_BREAK"]
         sigs.append({
             "code": meta["code"],
             "label": meta["label"],
@@ -109,6 +118,7 @@ def _evaluate_pair_signals(
             ),
             "horizon_text": meta["horizon_text"],
             "stats": meta["stats"],
+            "signal_version": meta.get("signal_version", COMMODITY_SIGNAL_VERSION),
             "phys_code": phys_code,
             "oversupply_warn": phys_code == "OVERSUPPLY",
         })
@@ -119,7 +129,7 @@ def _evaluate_pair_signals(
         and f_ret5 is not None and float(f_ret5) > 0.005
         and val is not None and float(val) >= 60.0
     ):
-        meta = COMMODITY_SIGNAL_META["EXTREME_BOTTOM_TURN"]
+        meta = smeta["EXTREME_BOTTOM_TURN"]
         sigs.append({
             "code": meta["code"],
             "label": meta["label"],
@@ -132,6 +142,7 @@ def _evaluate_pair_signals(
             ),
             "horizon_text": meta["horizon_text"],
             "stats": meta["stats"],
+            "signal_version": meta.get("signal_version", COMMODITY_SIGNAL_VERSION),
             "phys_code": phys_code,
             "oversupply_warn": phys_code == "OVERSUPPLY",
         })
@@ -232,15 +243,18 @@ def list_commodities_payload(
     show_future: bool = False,
 ) -> dict[str, Any]:
     """构建 GET /api/commodities 完整响应。"""
+    signal_meta = get_commodity_signal_meta()
     if not views.table_exists("v_commodity_trend") or not views.table_exists("v_commodity_map"):
         return {
             "anchor_date": None,
             "is_replay": False,
             "show_future": False,
+            "signal_version": COMMODITY_SIGNAL_VERSION,
+            "inventory_methodology": COMMODITY_INVENTORY_METHODOLOGY,
             "total_commodities": 0,
             "total_links": 0,
-            "signal_meta": COMMODITY_SIGNAL_META,
-            "radar": {k: [] for k in COMMODITY_SIGNAL_META},
+            "signal_meta": signal_meta,
+            "radar": {k: [] for k in signal_meta},
             "groups": [],
             "commodities": [],
             "benchmark_disclaimer": dc.BENCHMARK_DISCLAIMER,
@@ -276,7 +290,7 @@ def list_commodities_payload(
 
     # 组装每个商品及其映射周期股
     by_code: dict[str, dict[str, Any]] = {}
-    radar: dict[str, list[dict[str, Any]]] = {k: [] for k in COMMODITY_SIGNAL_META}
+    radar: dict[str, list[dict[str, Any]]] = {k: [] for k in signal_meta}
 
     for mr in map_rows:
         fc = str(mr["fut_code"])
@@ -316,10 +330,17 @@ def list_commodities_payload(
                 "wsr_chg20": f_row.get("wsr_chg20"),
                 "wsr_cliff_20d": bool(f_row.get("wsr_cliff_20d")) if f_row.get("wsr_cliff_20d") is not None else False,
                 "basis_pct": f_row.get("basis_pct"),
+                "deliverable_inventory_state": str(f_row.get("deliverable_inventory_state") or "NO_RECEIPT_DATA"),
+                "deliverable_inventory_label": str(f_row.get("deliverable_inventory_label") or "无交易所注册仓单"),
+                "near_term_pricing_state": str(f_row.get("near_term_pricing_state") or "ILLIQUID_OR_SAME"),
+                "near_term_pricing_label": str(f_row.get("near_term_pricing_label") or "同月或低流动未定"),
+                "industry_inventory_state": str(f_row.get("industry_inventory_state") or "UNKNOWN"),
+                "industry_inventory_label": str(f_row.get("industry_inventory_label") or "未接入(未知)"),
                 "phys_code": str(f_row.get("phys_code") or "NEUTRAL"),
-                "phys_label": str(f_row.get("phys_label") or "中性分歧"),
+                "phys_label": str(f_row.get("phys_label") or "中性/分歧"),
                 "phys_tone": str(f_row.get("phys_tone") or "muted"),
                 "phys_summary": str(f_row.get("phys_summary") or ""),
+                "signal_version": str(f_row.get("signal_version") or COMMODITY_SIGNAL_VERSION),
                 "vol": f_row.get("vol"),
                 "oi": f_row.get("oi"),
                 "stocks": [],
@@ -328,7 +349,7 @@ def list_commodities_payload(
 
         sc = str(mr["ts_code"])
         st = stock_state.get(sc, {})
-        pair_sigs = _evaluate_pair_signals(f_row, st)
+        pair_sigs = _evaluate_pair_signals(f_row, st, signal_meta)
         stock_entry = {
             "ts_code": sc,
             "stock_name": str(mr.get("stock_name") or sc),
@@ -378,8 +399,11 @@ def list_commodities_payload(
                 "rhythm_label": st.get("rhythm_label"),
                 "fwd5_ret": st.get("fwd5_ret"),
                 "fwd20_ret": st.get("fwd20_ret"),
+                "deliverable_inventory_state": str(f_row.get("deliverable_inventory_state") or "NO_RECEIPT_DATA"),
+                "near_term_pricing_state": str(f_row.get("near_term_pricing_state") or "ILLIQUID_OR_SAME"),
+                "industry_inventory_state": str(f_row.get("industry_inventory_state") or "UNKNOWN"),
                 "phys_code": str(f_row.get("phys_code") or "NEUTRAL"),
-                "phys_label": str(f_row.get("phys_label") or "中性分歧"),
+                "phys_label": str(f_row.get("phys_label") or "中性/分歧"),
                 "phys_tone": str(f_row.get("phys_tone") or "muted"),
                 "phys_summary": str(f_row.get("phys_summary") or ""),
                 "oversupply_warn": bool(sig.get("oversupply_warn")),
@@ -413,10 +437,12 @@ def list_commodities_payload(
         "is_replay": is_replay,
         "show_future": bool(is_replay and show_future),
         "oos_label": dc.oos_label(eff_date) if eff_date else "",
+        "signal_version": COMMODITY_SIGNAL_VERSION,
+        "inventory_methodology": COMMODITY_INVENTORY_METHODOLOGY,
         "total_commodities": len(commodities_list),
         "total_links": len(map_rows),
         "unique_stocks": len(all_scodes),
-        "signal_meta": COMMODITY_SIGNAL_META,
+        "signal_meta": signal_meta,
         "radar": radar,
         "groups": groups,
         "commodities": commodities_list,
@@ -474,11 +500,12 @@ def commodity_detail_payload(
     )
 
     latest_f = next((r for r in reversed(trend) if str(r["trade_date"]) <= eff_date), trend[-1])
+    signal_meta = get_commodity_signal_meta()
     stocks: list[dict[str, Any]] = []
     for mr in map_rows:
         sc = str(mr["ts_code"])
         st = stock_state.get(sc, {})
-        pair_sigs = _evaluate_pair_signals(latest_f, st)
+        pair_sigs = _evaluate_pair_signals(latest_f, st, signal_meta)
         stocks.append({
             "ts_code": sc,
             "stock_name": str(mr.get("stock_name") or sc),
@@ -533,7 +560,7 @@ def commodity_detail_payload(
     for f_row in trend:
         td = str(f_row["trade_date"])
         sr = stock_series_map.get(td)
-        psigs = _evaluate_pair_signals(f_row, sr) if sr else []
+        psigs = _evaluate_pair_signals(f_row, sr, signal_meta) if sr else []
         aligned_series.append({
             "trade_date": td,
             "px": f_row.get("px"),
@@ -554,6 +581,12 @@ def commodity_detail_payload(
             "wsr_chg20": f_row.get("wsr_chg20"),
             "wsr_cliff_20d": bool(f_row.get("wsr_cliff_20d")) if f_row.get("wsr_cliff_20d") is not None else False,
             "basis_pct": f_row.get("basis_pct"),
+            "deliverable_inventory_state": f_row.get("deliverable_inventory_state"),
+            "deliverable_inventory_label": f_row.get("deliverable_inventory_label"),
+            "near_term_pricing_state": f_row.get("near_term_pricing_state"),
+            "near_term_pricing_label": f_row.get("near_term_pricing_label"),
+            "industry_inventory_state": f_row.get("industry_inventory_state") or "UNKNOWN",
+            "industry_inventory_label": f_row.get("industry_inventory_label") or "未接入(未知)",
             "phys_code": f_row.get("phys_code"),
             "phys_label": f_row.get("phys_label"),
             "phys_tone": f_row.get("phys_tone"),
@@ -599,15 +632,24 @@ def commodity_detail_payload(
             "wsr_chg20": latest_f.get("wsr_chg20"),
             "wsr_cliff_20d": bool(latest_f.get("wsr_cliff_20d")) if latest_f.get("wsr_cliff_20d") is not None else False,
             "basis_pct": latest_f.get("basis_pct"),
+            "deliverable_inventory_state": str(latest_f.get("deliverable_inventory_state") or "NO_RECEIPT_DATA"),
+            "deliverable_inventory_label": str(latest_f.get("deliverable_inventory_label") or "无交易所注册仓单"),
+            "near_term_pricing_state": str(latest_f.get("near_term_pricing_state") or "ILLIQUID_OR_SAME"),
+            "near_term_pricing_label": str(latest_f.get("near_term_pricing_label") or "同月或低流动未定"),
+            "industry_inventory_state": str(latest_f.get("industry_inventory_state") or "UNKNOWN"),
+            "industry_inventory_label": str(latest_f.get("industry_inventory_label") or "未接入(未知)"),
             "phys_code": str(latest_f.get("phys_code") or "NEUTRAL"),
-            "phys_label": str(latest_f.get("phys_label") or "中性分歧"),
+            "phys_label": str(latest_f.get("phys_label") or "中性/分歧"),
             "phys_tone": str(latest_f.get("phys_tone") or "muted"),
             "phys_summary": str(latest_f.get("phys_summary") or ""),
+            "signal_version": str(latest_f.get("signal_version") or COMMODITY_SIGNAL_VERSION),
         },
+        "signal_version": COMMODITY_SIGNAL_VERSION,
+        "inventory_methodology": COMMODITY_INVENTORY_METHODOLOGY,
         "active_stock": active_stock_info,
         "stocks": stocks,
         "series": aligned_series,
-        "signal_meta": COMMODITY_SIGNAL_META,
+        "signal_meta": signal_meta,
         "benchmark_disclaimer": dc.BENCHMARK_DISCLAIMER,
         "disclaimer": dc.DISCLAIMER,
         "percentile_hint": dc.PERCENTILE_HINT,
@@ -648,13 +690,14 @@ def get_stock_linked_commodities(ts_code: str, anchor_date: str | None) -> list[
     st_map = _fetch_stock_state_at_date([ts_code], eff or str(df_f["trade_date"].max()) if not df_f.empty else "")
     st = st_map.get(ts_code, {})
 
+    signal_meta = get_commodity_signal_meta()
     out: list[dict[str, Any]] = []
     for mr in map_rows:
         fc = str(mr["fut_code"])
         f_row = fut_by_code.get(fc)
         if not f_row:
             continue
-        pair_sigs = _evaluate_pair_signals(f_row, st)
+        pair_sigs = _evaluate_pair_signals(f_row, st, signal_meta)
         out.append({
             "fut_code": fc,
             "fut_name": str(mr["fut_name"]),
@@ -679,10 +722,17 @@ def get_stock_linked_commodities(ts_code: str, anchor_date: str | None) -> list[
             "wsr_unit": str(f_row.get("wsr_unit") or ""),
             "wsr_pct_1y": f_row.get("wsr_pct_1y"),
             "basis_pct": f_row.get("basis_pct"),
+            "deliverable_inventory_state": str(f_row.get("deliverable_inventory_state") or "NO_RECEIPT_DATA"),
+            "deliverable_inventory_label": str(f_row.get("deliverable_inventory_label") or "无交易所注册仓单"),
+            "near_term_pricing_state": str(f_row.get("near_term_pricing_state") or "ILLIQUID_OR_SAME"),
+            "near_term_pricing_label": str(f_row.get("near_term_pricing_label") or "同月或低流动未定"),
+            "industry_inventory_state": str(f_row.get("industry_inventory_state") or "UNKNOWN"),
+            "industry_inventory_label": str(f_row.get("industry_inventory_label") or "未接入(未知)"),
             "phys_code": str(f_row.get("phys_code") or "NEUTRAL"),
-            "phys_label": str(f_row.get("phys_label") or "中性分歧"),
+            "phys_label": str(f_row.get("phys_label") or "中性/分歧"),
             "phys_tone": str(f_row.get("phys_tone") or "muted"),
             "phys_summary": str(f_row.get("phys_summary") or ""),
+            "signal_version": str(f_row.get("signal_version") or COMMODITY_SIGNAL_VERSION),
             "signals": pair_sigs,
         })
     return out

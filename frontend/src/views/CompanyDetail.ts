@@ -244,7 +244,8 @@ export default defineComponent({
                   </span>
                 </div>
                 <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                  <span v-if="cm.phys_label" class="comm-sig-badge" :class="sigBadgeCls(cm.phys_tone)" :title="cm.phys_summary || ''">
+                  <span v-if="cm.phys_label" class="comm-sig-badge" :class="sigBadgeCls(cm.phys_tone)"
+                        :title="(cm.phys_summary || '') + ' ｜ 全行业厂库/社库: ' + (cm.industry_inventory_label || '未接入(未知)')">
                     {{ cm.phys_label }}
                   </span>
                   <span class="comm-sig-badge" :class="sigBadgeCls(cm.fut_signal_tone)">{{ cm.fut_signal_label }}</span>

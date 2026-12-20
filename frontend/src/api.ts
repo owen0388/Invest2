@@ -920,6 +920,17 @@ export interface CommodityStockItem {
   signals: CommodityPairSignal[];
 }
 
+export interface CommodityInventoryMethodology {
+  signal_version: string;
+  indicator_name: string;
+  wsr_pct_1y_spec: string;
+  basis_pct_spec: string;
+  industry_inventory_spec: string;
+  joint_states: Record<string, string>;
+  audit_script: string;
+  stats_artifact: string;
+}
+
 export interface CommodityItem {
   fut_code: string;
   fut_name: string;
@@ -952,10 +963,17 @@ export interface CommodityItem {
   wsr_chg20?: number | null;
   wsr_cliff_20d?: boolean;
   basis_pct?: number | null;
+  deliverable_inventory_state?: string;
+  deliverable_inventory_label?: string;
+  near_term_pricing_state?: string;
+  near_term_pricing_label?: string;
+  industry_inventory_state?: string;
+  industry_inventory_label?: string;
   phys_code?: string;
   phys_label?: string;
   phys_tone?: string;
   phys_summary?: string;
+  signal_version?: string;
   vol?: number | null;
   oi?: number | null;
   stocks?: CommodityStockItem[];
@@ -1004,6 +1022,8 @@ export interface CommoditiesResp extends Envelope {
   is_replay?: boolean;
   show_future?: boolean;
   oos_label?: string;
+  signal_version?: string;
+  inventory_methodology?: CommodityInventoryMethodology;
   total_commodities: number;
   total_links: number;
   unique_stocks?: number;
@@ -1033,6 +1053,12 @@ export interface CommoditySeriesPoint {
   wsr_chg20?: number | null;
   wsr_cliff_20d?: boolean;
   basis_pct?: number | null;
+  deliverable_inventory_state?: string | null;
+  deliverable_inventory_label?: string | null;
+  near_term_pricing_state?: string | null;
+  near_term_pricing_label?: string | null;
+  industry_inventory_state?: string | null;
+  industry_inventory_label?: string | null;
   phys_code?: string | null;
   phys_label?: string | null;
   phys_tone?: string | null;
@@ -1051,6 +1077,8 @@ export interface CommodityDetailResp extends Envelope {
   replay_asof?: string | null;
   is_replay?: boolean;
   show_future?: boolean;
+  signal_version?: string;
+  inventory_methodology?: CommodityInventoryMethodology;
   commodity: CommodityItem;
   active_stock: CommodityStockItem | null;
   stocks: CommodityStockItem[];
@@ -1082,10 +1110,17 @@ export interface LinkedCommodity {
   wsr_unit?: string;
   wsr_pct_1y?: number | null;
   basis_pct?: number | null;
+  deliverable_inventory_state?: string;
+  deliverable_inventory_label?: string;
+  near_term_pricing_state?: string;
+  near_term_pricing_label?: string;
+  industry_inventory_state?: string;
+  industry_inventory_label?: string;
   phys_code?: string;
   phys_label?: string;
   phys_tone?: string;
   phys_summary?: string;
+  signal_version?: string;
   signals: CommodityPairSignal[];
 }
 

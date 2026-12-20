@@ -15,8 +15,8 @@ const RADAR_ORDER = [
 const SIGNAL_FILTERS = [
   { key: "", label: "全部品种" },
   { key: "BUY_SIG", label: "★ 今日有买点共振" },
-  { key: "TIGHT", label: "🔥 低库紧缺" },
-  { key: "OVERSUPPLY", label: "⚠ 双过剩警示" },
+  { key: "TIGHT", label: "🔥 可交割偏紧" },
+  { key: "OVERSUPPLY", label: "⚠ 交割压力·贴水警示" },
   { key: "WARN_SIG", label: "🚨 今日有逃顶警报" },
   { key: "LOW20", label: "2年极低位 (≤20%)" },
   { key: "HIGH80", label: "2年极高位 (≥80%)" },
@@ -208,6 +208,7 @@ export default defineComponent({
         </div>
         <div class="head-meta" v-if="data">
           <span>锚点 {{ data.anchor_date }}</span>
+          <span v-if="data.signal_version">口径 {{ data.signal_version }}</span>
           <span>{{ data.total_commodities }} 品种</span>
           <span>{{ data.unique_stocks }} 只周期龙头</span>
           <span>{{ data.total_links }} 条验真映射</span>
@@ -240,8 +241,8 @@ export default defineComponent({
                    :title="h.proof">
                 <div class="comm-hit-left">
                   <span class="comm-hit-fut">{{ h.fut_name }} <small class="muted">2y {{ fmtPct0(h.fut_pct_2y) }}</small></span>
-                  <span v-if="h.phys_label" class="comm-mini-tag" :class="sigBadgeCls(h.phys_tone || 'muted')" :title="h.phys_summary || ''">
-                    {{ h.oversupply_warn ? '⚠ 双过剩慎追' : h.phys_label }}
+                  <span v-if="h.phys_label" class="comm-mini-tag" :class="sigBadgeCls(h.phys_tone || 'muted')" :title="(h.phys_summary || '') + ' · 全行业厂库/社库: UNKNOWN(未接入)'">
+                    {{ h.oversupply_warn ? '⚠ 贴水压力慎追' : h.phys_label }}
                   </span>
                   <span class="comm-hit-arrow">→</span>
                   <a class="comm-hit-stock" @click.stop="openCompany(h.ts_code)">{{ h.stock_name }}</a>
@@ -350,9 +351,12 @@ export default defineComponent({
                 </div>
               </div>
 
-              <!-- 显性仓单库存 + 期限结构（物理供需温度计） -->
+              <!-- 可交割库存与近端定价压力联合指标（非全社会总库存） -->
               <div v-if="c.phys_summary" class="comm-gauge-meta" style="margin-top:6px;font-size:11.5px;align-items:center;gap:6px;">
-                <span class="comm-mini-tag" :class="sigBadgeCls(c.phys_tone || 'muted')">{{ c.phys_label || '中性分歧' }}</span>
+                <span class="comm-mini-tag" :class="sigBadgeCls(c.phys_tone || 'muted')"
+                      :title="'交易所可交割仓单: ' + (c.deliverable_inventory_label || '–') + ' ｜ 近远月结构: ' + (c.near_term_pricing_label || '–') + ' ｜ 全行业厂库/社库: ' + (c.industry_inventory_label || '未知(未接入)')">
+                  {{ c.phys_label || '中性/分歧' }}
+                </span>
                 <span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" :title="c.phys_summary">
                   {{ c.phys_summary }}
                 </span>

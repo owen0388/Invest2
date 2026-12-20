@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -24,10 +25,40 @@ from ..core.timeutil import now_utc_iso
 from ..db.lake import read_dataset, replace_year_partition, upsert_year_partition
 
 CONFIG_PATH = PROJECT_ROOT / "config" / "commodity_map.yaml"
+SIGNAL_STATS_PATH = PROJECT_ROOT / "config" / "commodity_signal_stats.json"
+COMMODITY_SIGNAL_VERSION = "v2.1"
 EXCHANGES = ("SHFE", "DCE", "CZCE", "GFEX", "INE")
 
-# 5 年实证（2021-09 ~ 2026-12，48 品种换月复权；双轨统计：20日去重独立事件 + 原始日频；T+1真实开盘价买入 - 买卖单边成本 0.106%/0.156%）
-COMMODITY_SIGNAL_META: dict[str, dict[str, Any]] = {
+# 口径透明说明（前端与 API 直接透出，杜绝将可交割仓单误解为全社会总库存）
+COMMODITY_INVENTORY_METHODOLOGY: dict[str, Any] = {
+    "signal_version": COMMODITY_SIGNAL_VERSION,
+    "indicator_name": "可交割库存与近端定价压力联合指标",
+    "wsr_pct_1y_spec": (
+        "交易所注册可交割仓单 250 交易日滚动分位（来自 Tushare fut_wsr 清洗后数据，已剔除广期所小计、"
+        "大商所分库重复行及 INE 国际铜混入）；仅反映交易所交割体系内可交割库存，不等同于全行业厂库+社库总库存。"
+        "若近 20 交易日内出现单日下降 ≥35%（交易所集中注销悬崖），20 日变化置空不误判为去库。"
+    ),
+    "basis_pct_spec": (
+        "近远月定价结构 basis_pct = (近月连续合约 {SYM}L.{EX} 收盘价 / 主力连续合约 {SYM}.{EX} 收盘价) - 1。"
+        "仅在近月≠主力、近月持仓量 OI≥1,000 手且 |basis|≤10% 时采信，前值最多延续 25 交易日并做 5 日滚动均值平滑；"
+        "≥+0.3% 记为近月升水（Backwardation，近端定价偏紧），≤-0.3% 记为近月贴水（Contango/远月升水，近端定价偏弱）。"
+    ),
+    "industry_inventory_spec": (
+        "全行业产业链库存（厂库 + 贸易商社库 + 下游原料/成品库存）当前未接入统一自动化日频数据源，"
+        "系统显式标记为 UNKNOWN，不通过仓单或月差强行推断全行业库存水平。"
+    ),
+    "joint_states": {
+        "TIGHT": "可交割偏紧（交易所仓单偏低/去化 + 近月升水，需结合现货成交验证）",
+        "NEUTRAL": "中性/分歧（仓单与近端月差方向不一或均处中性区间）",
+        "OVERSUPPLY": "交割压力·贴水警示（可交割仓单偏高/累积 + 近月贴水，谨慎看待期货反弹）",
+    },
+    "audit_script": "scripts/audit_commodity_inventory.py",
+    "stats_artifact": "config/commodity_signal_stats.json",
+}
+
+# 信号规则基础定义；stats 与 horizon_text 优先从 scripts/audit_commodity_inventory.py 生成的
+# config/commodity_signal_stats.json 动态加载，并与 COMMODITY_SIGNAL_VERSION 绑定。
+_BASE_SIGNAL_META: dict[str, dict[str, Any]] = {
     "DOUBLE_ICE": {
         "code": "DOUBLE_ICE",
         "label": "股期双冰点共振",
@@ -35,17 +66,9 @@ COMMODITY_SIGNAL_META: dict[str, dict[str, Any]] = {
         "tone": "good",
         "kind": "buy",
         "rule": "股票触发黄金/极限冰点 + 关联期货处于近 2 年低位（≤30%分位）",
-        "stats": {
-            "n": 2253,
-            "dedup_n": 298,
-            "raw_n": 2249,
-            "w5": 55.4, "m5": 0.89, "c5": 16.1,
-            "w20": 60.5, "m20": 2.60, "alpha20": 0.98,
-            "w60": 70.3, "m60": 9.74, "alpha60": 6.02, "p75_60": 20.6,
-            "w120": 51.1, "m120": 0.67,
-            "bear_low_vol_60d": "79.5% (+12.4%)",
-        },
-        "horizon_text": "T+1开盘净收(独立298事件)：20日 60.5%(+2.6%) · 60日 70.3%(+9.7%/超额+6.0%) · 叠加近高远低紧缺 60日 79.0%",
+        "signal_version": COMMODITY_SIGNAL_VERSION,
+        "stats": {},
+        "horizon_text": "请运行 scripts/audit_commodity_inventory.py 生成当期实证统计",
     },
     "EXTREME_BOTTOM_TURN": {
         "code": "EXTREME_BOTTOM_TURN",
@@ -54,17 +77,9 @@ COMMODITY_SIGNAL_META: dict[str, dict[str, Any]] = {
         "tone": "good",
         "kind": "buy",
         "rule": "期货跌至近 2 年极寒区（≤10%分位）且近 5 日复权转阳（>+0.5%）+ 股票估值分位 ≥60",
-        "stats": {
-            "n": 13104,
-            "dedup_n": 1924,
-            "raw_n": 13066,
-            "w5": 45.3, "m5": -0.35, "c5": 6.2,
-            "w20": 52.3, "m20": 0.49, "alpha20": -0.52,
-            "w60": 58.4, "m60": 2.80, "alpha60": -0.47, "p75_60": 14.8,
-            "w120": 61.1, "m120": 5.12,
-            "bear_low_vol_60d": "60日 +2.8%(左侧潜伏)",
-        },
-        "horizon_text": "T+1开盘净收(独立1924事件)：5日雷6.2% · 20日 52.3%(+0.5%) · 60日 58.4%(近高远低紧缺 64.4%/+4.6%)",
+        "signal_version": COMMODITY_SIGNAL_VERSION,
+        "stats": {},
+        "horizon_text": "请运行 scripts/audit_commodity_inventory.py 生成当期实证统计",
     },
     "LOW_WAVE1_BREAK": {
         "code": "LOW_WAVE1_BREAK",
@@ -72,18 +87,10 @@ COMMODITY_SIGNAL_META: dict[str, dict[str, Any]] = {
         "short_label": "低位第1浪",
         "tone": "good",
         "kind": "buy",
-        "rule": "期货近 2 年低位（≤30%分位）+ 复权站稳 MA20 向上 + 10 日涨 ≥3% + 股票低估(≥65)未过热；叠加仓单与期限结构防高库假起爆",
-        "stats": {
-            "n": 6609,
-            "dedup_n": 1126,
-            "raw_n": 6599,
-            "w5": 56.6, "m5": 0.57, "c5": 3.9,
-            "w20": 57.3, "m20": 1.47, "alpha20": 0.38,
-            "w60": 53.0, "m60": 1.09, "alpha60": 0.12, "p75_60": 10.0,
-            "w120": 50.8, "m120": 0.33,
-            "bear_low_vol_60d": "58.9% (超额+2.3%, 5d雷4.5%)",
-        },
-        "horizon_text": "T+1开盘品种级实证(p=0.0019)：低库紧缺60d 71.9%(+5.0%/超额+3.9%) · 中性60.8%(+3.1%) · 双过剩仅48.8%(-0.3%慎追)",
+        "rule": "期货近 2 年低位（≤30%分位）+ 复权站稳 MA20 向上 + 10 日涨 ≥3% + 股票低估(≥65)未过热；结合可交割仓单与近远月结构防贴水压力反弹",
+        "signal_version": COMMODITY_SIGNAL_VERSION,
+        "stats": {},
+        "horizon_text": "请运行 scripts/audit_commodity_inventory.py 生成当期实证统计",
     },
     "HIGH_TOP_ESCAPE": {
         "code": "HIGH_TOP_ESCAPE",
@@ -92,19 +99,47 @@ COMMODITY_SIGNAL_META: dict[str, dict[str, Any]] = {
         "tone": "bad",
         "kind": "warn",
         "rule": "期货近 2 年高位（≥75%分位）复权跌破 MA20 且 10 日跌 ≥3% + 股票仍处高位（20日>5%或60日>15%）",
-        "stats": {
-            "n": 4729,
-            "dedup_n": 1021,
-            "raw_n": 5355,
-            "w5": 38.1, "m5": -1.66, "c5": 23.5,
-            "w20": 37.6, "m20": -4.01, "alpha20": -3.02,
-            "w60": 37.4, "m60": -5.94, "alpha60": -3.88, "p75_60": 4.3,
-            "w120": 32.6, "m120": -8.82,
-            "bear_low_vol_60d": "跑输大盘 -9.1%",
-        },
-        "horizon_text": "T+1开盘净收(独立1021事件)：5日踩雷23.5% · 60日 -5.9%(叠加近低远高过剩60日跌-6.6%/胜率仅36.5%)",
+        "signal_version": COMMODITY_SIGNAL_VERSION,
+        "stats": {},
+        "horizon_text": "请运行 scripts/audit_commodity_inventory.py 生成当期实证统计",
     },
 }
+
+
+def load_commodity_signal_stats(path: Path | None = None) -> dict[str, Any]:
+    """读取由 ``scripts/audit_commodity_inventory.py`` 自动生成的版本化统计产物。"""
+    p = path or SIGNAL_STATS_PATH
+    if not p.exists():
+        return {}
+    try:
+        with p.open("r", encoding="utf-8") as f:
+            return json.load(f) or {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def get_commodity_signal_meta(path: Path | None = None) -> dict[str, dict[str, Any]]:
+    """按当前策略版本动态拼装信号元数据与可复现统计（避免手写死常量漂移）。"""
+    artifact = load_commodity_signal_stats(path)
+    art_signals = artifact.get("signals") or {}
+    art_ver = str(artifact.get("signal_version") or COMMODITY_SIGNAL_VERSION)
+    art_range = artifact.get("date_range") or []
+    out: dict[str, dict[str, Any]] = {}
+    for code, base in _BASE_SIGNAL_META.items():
+        item = dict(base)
+        item["signal_version"] = art_ver
+        item["stats_date_range"] = art_range
+        art = art_signals.get(code)
+        if isinstance(art, dict):
+            item["stats"] = dict(art.get("stats") or {})
+            item["stratified"] = dict(art.get("stratified") or {})
+            if art.get("horizon_text"):
+                item["horizon_text"] = str(art["horizon_text"])
+        out[code] = item
+    return out
+
+
+COMMODITY_SIGNAL_META: dict[str, dict[str, Any]] = get_commodity_signal_meta()
 
 
 def load_commodity_config(path: Path | None = None) -> dict[str, Any]:
@@ -593,15 +628,50 @@ def build_commodity_snapshots(
         .transform(lambda s: s.ffill(limit=25).rolling(5, min_periods=1).mean())
     )
 
-    # 三档物理供需紧缺度（6项反证法验真 p=0.0019：低位第1浪 强紧缺 71.9% / 中性 60.8% / 双过剩 48.8%）
+    # 三独立状态字段（杜绝把交易所仓单直接等同于全社会库存）
     tight_wsr = (fut["wsr_pct_1y"] <= 0.35) | (fut["wsr_chg20"] <= -0.05)
     loose_wsr = (fut["wsr_pct_1y"] >= 0.65) | (fut["wsr_chg20"] >= 0.05)
-    is_tight = tight_wsr & (fut["basis_pct"] >= 0.003)
-    is_oversupply = loose_wsr & (fut["basis_pct"] <= -0.003)
+    has_wsr = fut["wsr_active"] & fut["wsr_pct_1y"].notna()
+
+    # 1) 交易所可交割仓单状态
+    fut["deliverable_inventory_state"] = np.where(
+        ~has_wsr,
+        "NO_RECEIPT_DATA",
+        np.where(tight_wsr, "LOW_OR_DRAW", np.where(loose_wsr, "HIGH_OR_BUILD", "MODERATE")),
+    )
+    fut["deliverable_inventory_label"] = np.where(
+        ~has_wsr,
+        "无交易所注册仓单",
+        np.where(tight_wsr, "可交割仓单偏低/去化", np.where(loose_wsr, "可交割仓单偏高/累积", "可交割仓单适中")),
+    )
+
+    # 2) 近远月定价结构状态（basis_pct = near/main - 1，高流动近月 OI>=1000 且 |basis|<=10%）
+    has_basis = fut["basis_pct"].notna()
+    is_near_prem = fut["basis_pct"] >= 0.003
+    is_near_disc = fut["basis_pct"] <= -0.003
+    fut["near_term_pricing_state"] = np.where(
+        ~has_basis,
+        "ILLIQUID_OR_SAME",
+        np.where(is_near_prem, "NEAR_PREMIUM", np.where(is_near_disc, "NEAR_DISCOUNT", "FLAT")),
+    )
+    fut["near_term_pricing_label"] = np.where(
+        ~has_basis,
+        "同月或低流动未定",
+        np.where(is_near_prem, "近月升水(近端偏紧)", np.where(is_near_disc, "近月贴水(远月升水/近端偏弱)", "近远月平水")),
+    )
+
+    # 3) 全行业厂库/社库总库存状态（未接入可靠日频源前显式标 UNKNOWN，绝不强行推断）
+    fut["industry_inventory_state"] = "UNKNOWN"
+    fut["industry_inventory_label"] = "未接入(未知)"
+
+    # 联合指标（可交割库存与近端定价压力联合判断，绑定 COMMODITY_SIGNAL_VERSION）
+    is_tight = tight_wsr & is_near_prem
+    is_oversupply = loose_wsr & is_near_disc
 
     fut["phys_code"] = np.where(is_tight, "TIGHT", np.where(is_oversupply, "OVERSUPPLY", "NEUTRAL"))
-    fut["phys_label"] = np.where(is_tight, "低库紧缺", np.where(is_oversupply, "双过剩警示", "中性分歧"))
+    fut["phys_label"] = np.where(is_tight, "可交割偏紧", np.where(is_oversupply, "交割压力·贴水警示", "中性/分歧"))
     fut["phys_tone"] = np.where(is_tight, "good", np.where(is_oversupply, "warn", "muted"))
+    fut["signal_version"] = COMMODITY_SIGNAL_VERSION
 
     def _fmt_phys_summary(row: pd.Series) -> str:
         parts: list[str] = []
@@ -610,24 +680,24 @@ def build_commodity_snapshots(
         cliff = bool(row["wsr_cliff_20d"])
         bp = row["basis_pct"]
         if pd.notna(wp):
-            s_w = f"仓单1年{float(wp)*100:.0f}%分位"
+            s_w = f"可交割仓单1年{float(wp)*100:.0f}%分位"
             if cliff:
                 s_w += "(含集中注销)"
             elif pd.notna(wc):
                 if float(wc) <= -0.05:
-                    s_w += f"/去库{float(wc)*100:+.0f}%"
+                    s_w += f"/20日去化{float(wc)*100:+.0f}%"
                 elif float(wc) >= 0.05:
-                    s_w += f"/累库{float(wc)*100:+.0f}%"
+                    s_w += f"/20日累积{float(wc)*100:+.0f}%"
             parts.append(s_w)
         if pd.notna(bp):
             bval = float(bp) * 100
             if bval >= 0.3:
-                parts.append(f"近月升水+{bval:.1f}%(紧缺)")
+                parts.append(f"近月升水+{bval:.1f}%(近端偏紧)")
             elif bval <= -0.3:
-                parts.append(f"近月贴水{bval:.1f}%(过剩)")
+                parts.append(f"近月贴水{bval:.1f}%(远月升水)")
             else:
                 parts.append(f"近远月平水{bval:+.1f}%")
-        return " · ".join(parts) if parts else "暂无仓单/月差数据"
+        return " · ".join(parts) if parts else "暂无可交割仓单/高流动月差数据"
 
     fut["phys_summary"] = fut.apply(_fmt_phys_summary, axis=1)
 
@@ -644,7 +714,12 @@ def build_commodity_snapshots(
         "pct_1y", "pct_2y", "dist_ma20", "dist_ma60",
         "ma_state", "fut_signal_code", "fut_signal_label", "fut_signal_tone",
         "wsr_vol", "wsr_unit", "wsr_pct_1y", "wsr_chg20", "wsr_cliff_20d",
-        "basis_pct", "phys_code", "phys_label", "phys_tone", "phys_summary",
+        "basis_pct",
+        "deliverable_inventory_state", "deliverable_inventory_label",
+        "near_term_pricing_state", "near_term_pricing_label",
+        "industry_inventory_state", "industry_inventory_label",
+        "phys_code", "phys_label", "phys_tone", "phys_summary",
+        "signal_version",
         "year", "fetched_at",
     ]
     trend = trend[keep_cols].reset_index(drop=True)
