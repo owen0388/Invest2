@@ -2368,9 +2368,10 @@ def company_detail(
         if code in s_tel_map:
             empirical_row["tech_telemetry"] = s_tel_map[code]
 
-    from . import commodity_api
+    from . import commodity_api, delivery_api
 
     linked_commodities = commodity_api.get_stock_linked_commodities(code, anchor)
+    fundamental_delivery = delivery_api.get_fundamental_delivery(code, anchor)
 
     return _envelope({
         "anchor_date": anchor,
@@ -2391,7 +2392,21 @@ def company_detail(
         "trend": trend,
         "announcements": announcements,
         "commodities": linked_commodities,
+        "fundamental_delivery": fundamental_delivery,
     })
+
+
+@router.get("/companies/{ts_code}/delivery")
+def company_fundamental_delivery(
+    ts_code: str,
+    asof: str | None = Query(None, description="严格 PIT 查询日期 YYYY-MM-DD"),
+) -> dict[str, Any]:
+    """按指定历史日期严格 PIT 查询单只股票的 6 项透明财务兑现度与同业对比。"""
+    from . import delivery_api, replay
+
+    eff_date, _, _ = replay.resolve_asof(asof)
+    payload = delivery_api.get_fundamental_delivery(ts_code, eff_date)
+    return _envelope({"fundamental_delivery": payload})
 
 
 # ---------------------------------------------------------------- 商品期货周期先导雷达（Phase 3）

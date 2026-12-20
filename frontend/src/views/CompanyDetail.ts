@@ -24,6 +24,8 @@ export default defineComponent({
     const error = ref("");
     const days = ref(250);
     const selectedDate = ref("");
+    const histDelivery = ref<import("../api").FundamentalDelivery | null>(null);
+    let delivAc: AbortController | null = null;
     const dayOptions = [
       { d: 60, label: "近 60 日" },
       { d: 120, label: "近 120 日" },
@@ -44,9 +46,13 @@ export default defineComponent({
       }
     }
     onMounted(load);
-    onBeforeUnmount(() => ac?.abort());
+    onBeforeUnmount(() => {
+      ac?.abort();
+      delivAc?.abort();
+    });
     watch(() => props.tsCode, () => {
       selectedDate.value = "";
+      histDelivery.value = null;
       void load();
     });
     watch(days, load);
@@ -128,11 +134,28 @@ export default defineComponent({
       return `${(v * 100).toFixed(0)}%`;
     }
     const fmtPx = (v: number) => (Number.isFinite(v) ? v.toFixed(2) : "–");
+    async function loadHistDelivery(d: string) {
+      if (delivAc) delivAc.abort();
+      if (!d || (data.value && d === data.value.anchor_date)) {
+        histDelivery.value = null;
+        return;
+      }
+      delivAc = new AbortController();
+      try {
+        const res = await api.companyDelivery(props.tsCode, d, delivAc.signal);
+        histDelivery.value = res.fundamental_delivery ?? null;
+      } catch (e) {
+        if (!isAbortError(e)) histDelivery.value = null;
+      }
+    }
+    const activeDelivery = computed(() => histDelivery.value ?? data.value?.fundamental_delivery ?? null);
     function onSelectDate(d: string) {
       selectedDate.value = d;
+      void loadHistDelivery(d);
     }
     function resetDate() {
       selectedDate.value = "";
+      histDelivery.value = null;
     }
     const empMap = computed(() => {
       const m: Record<string, import("../api").EmpiricalCardData> = {};
@@ -165,6 +188,7 @@ export default defineComponent({
     return {
       data, error, days, dayOptions, trendLabels, trendSeries, finColumns,
       selectedDate, onSelectDate, resetDate, activeEmpirical, activeEmpiricalDate, isHistorical, activeTrendPoint,
+      activeDelivery,
       goBack, openNode, openChain, openCommodity, sigBadgeCls, retCls, pct0, fmtPx,
       money, moneyFromQian, moneyFromWan, num, pct, roleNames, STAGE_LABEL,
     };
@@ -267,6 +291,41 @@ export default defineComponent({
               </div>
             </article>
           </div>
+        </div>
+
+        <div v-if="activeDelivery" class="panel" style="border-left:3px solid #1f6feb;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h2 style="margin:0;">公司财务兑现度 <small class="muted" style="font-weight:400;">FUNDAMENTAL_DELIVERY {{ activeDelivery.version }}</small></h2>
+              <span class="comm-sig-badge" :class="sigBadgeCls(activeDelivery.delivery_tone)">{{ activeDelivery.delivery_label }}</span>
+              <span class="comm-mini-tag muted">{{ activeDelivery.archetype_label }}</span>
+            </div>
+            <div class="muted" style="font-size:12px;">
+              报告期 <strong>{{ activeDelivery.report_end_date }}</strong> · 公告日 <strong>{{ activeDelivery.ann_date }}</strong>
+              · 历史同业：{{ activeDelivery.peer_industry_l2 || '未分类' }}（{{ activeDelivery.peer_sample_n }} 家已披露）
+              <span v-if="isHistorical" style="color:#d97706;margin-left:4px;">· ⏱ 历史PIT({{ activeDelivery.as_of_date }})</span>
+            </div>
+          </div>
+          <p class="hint-line" style="margin:0 0 10px;">
+            {{ activeDelivery.archetype_focus }}（仅展示透明分项与同业分位，不硬凑虚假综合总分）
+          </p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;">
+            <div v-for="dim in activeDelivery.dimensions" :key="dim.key"
+                 style="border:1px solid var(--border,#e5e7eb);border-radius:8px;padding:10px 12px;background:var(--bg-soft,#f8fafc);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+                <span class="muted" style="font-size:12px;">{{ dim.title }}</span>
+                <span class="comm-mini-tag" :class="sigBadgeCls(dim.tone)">{{ dim.status }}</span>
+              </div>
+              <div style="font-size:15px;font-weight:600;margin-bottom:3px;">{{ dim.value_text }}</div>
+              <div v-if="dim.delta_text" class="muted" style="font-size:11.5px;margin-bottom:4px;">{{ dim.delta_text }}</div>
+              <div class="muted" style="font-size:11px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;border-top:1px dashed var(--border,#e5e7eb);padding-top:4px;">
+                <span>同业中位 {{ dim.peer_median_text }}</span>
+                <span v-if="dim.peer_pct !== null && dim.peer_pct !== undefined">同业 <b>{{ dim.peer_pct.toFixed(0) }}%</b> 分位</span>
+                <span>有效 {{ dim.peer_valid_n }}/{{ dim.peer_total_n }}<template v-if="dim.peer_missing_pct !== null && dim.peer_missing_pct > 0"> (缺{{ dim.peer_missing_pct.toFixed(0) }}%)</template></span>
+              </div>
+            </div>
+          </div>
+          <p class="muted" style="font-size:11.5px;margin:8px 0 0;">{{ activeDelivery.pit_note }}</p>
         </div>
 
         <div class="panel">

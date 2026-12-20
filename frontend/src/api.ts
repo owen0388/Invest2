@@ -1124,6 +1124,53 @@ export interface LinkedCommodity {
   signals: CommodityPairSignal[];
 }
 
+export interface FundamentalDeliveryDim {
+  key: string;
+  title: string;
+  value: number | null;
+  value_text: string;
+  delta_text: string;
+  peer_median_text: string;
+  peer_pct: number | null;
+  peer_valid_n: number;
+  peer_total_n: number;
+  peer_missing_pct: number | null;
+  status: string;
+  tone: string;
+  exempt: boolean;
+}
+
+export interface FundamentalDeliveryQuarter {
+  end_date: string;
+  ann_date: string;
+  rev_yoy_pct: number | null;
+  q_dedt_yi: number | null;
+  q_dedt_yoy_text: string;
+  grossprofit_margin: number | null;
+  q_ocf_yi: number | null;
+  roic: number | null;
+  debt_to_assets: number | null;
+}
+
+export interface FundamentalDelivery {
+  version: string;
+  ts_code: string;
+  as_of_date: string;
+  report_end_date: string;
+  ann_date: string;
+  pit_note: string;
+  peer_industry_l1: string;
+  peer_industry_l2: string;
+  peer_sample_n: number;
+  company_archetype: string;
+  archetype_label: string;
+  archetype_focus: string;
+  delivery_label: string;
+  delivery_tone: string;
+  dimensions: FundamentalDeliveryDim[];
+  quarters: FundamentalDeliveryQuarter[];
+}
+
 export interface CompanyDetailResp extends Envelope {
   anchor_date: string;
   oos_label: string;
@@ -1134,6 +1181,7 @@ export interface CompanyDetailResp extends Envelope {
   trend: SeriesPoint[];
   announcements: CompanyAnn[];
   commodities?: LinkedCommodity[];
+  fundamental_delivery?: FundamentalDelivery | null;
 }
 
 function withReplay(params?: Record<string, unknown>): Record<string, unknown> | undefined {
@@ -1182,6 +1230,12 @@ export const api = {
     get<CompanyDetailResp>(
       `/api/companies/${encodeURIComponent(tsCode)}`,
       withReplay(days ? { days } : undefined),
+      signal,
+    ),
+  companyDelivery: (tsCode: string, asof?: string, signal?: AbortSignal) =>
+    get<{ fundamental_delivery: FundamentalDelivery | null }>(
+      `/api/companies/${encodeURIComponent(tsCode)}/delivery`,
+      asof ? { asof } : withReplay(),
       signal,
     ),
   commodities: (signal?: AbortSignal) =>

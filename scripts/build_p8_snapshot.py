@@ -82,6 +82,10 @@ def main() -> int:
     regime_meta = build_market_regime_snapshot(meta.get("anchor_date"), persist=True)
     print(f"[p8] 宏观水温: {regime_meta.get('status')} / {regime_meta.get('rows', 0)} 日 / "
           f"最新 {regime_meta.get('latest_date')} ({regime_meta.get('mkt_regime')})")
+    from app.research.fundamental_delivery import build_fundamental_delivery_snapshot
+    deliv_meta = build_fundamental_delivery_snapshot(meta.get("anchor_date"), persist=True)
+    print(f"[p8] 财务兑现: {deliv_meta.get('status')} / {deliv_meta.get('rows', 0)} 季报行 / "
+          f"{deliv_meta.get('stocks', 0)} 股 (最新报告期 {deliv_meta.get('latest_end_date')})")
     print(f"[p8] 驾驶舱: {cockpit.get('status')} / {cockpit.get('rows')} 个板块 / "
           + " ".join(f"{k}{v}" for k, v in (cockpit.get("zone_counts") or {}).items()))
 
