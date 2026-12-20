@@ -2368,7 +2368,19 @@ def company_detail(
         if code in s_tel_map:
             empirical_row["tech_telemetry"] = s_tel_map[code]
 
-    from . import commodity_api, delivery_api
+    from . import commodity_api, delivery_api, top_risk_api
+
+    tr_dates = sorted({
+        str(x.get("trade_date") or "")
+        for x in ([empirical_row] if empirical_row else []) + empirical_history
+        if x.get("trade_date")
+    })
+    if tr_dates:
+        tr_map = top_risk_api.get_top_risk_map(code, tr_dates)
+        if empirical_row:
+            empirical_row["top_risk"] = tr_map.get(str(empirical_row.get("trade_date") or ""))
+        for row in empirical_history:
+            row["top_risk"] = tr_map.get(str(row.get("trade_date") or ""))
 
     linked_commodities = commodity_api.get_stock_linked_commodities(code, anchor)
     fundamental_delivery = delivery_api.get_fundamental_delivery(code, anchor)

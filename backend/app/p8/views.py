@@ -50,6 +50,7 @@ VIEW_SPECS: dict[str, tuple[str, str]] = {
     "v_commodity_trend": ("research", "p8_commodity_trend"),
     "v_commodity_map": ("research", "p8_commodity_map"),
     "v_fundamental_delivery": ("research", "p8_fundamental_delivery"),
+    "v_top_risk_hist": ("research", "p8_top_risk_hist"),
     "v_zone_shadow": ("findings", "p8_zone_shadow_log"),
     "v_strategy_shadow": ("findings", "p8_strategy_shadow_log"),
     # 上游事实表（只读引用）

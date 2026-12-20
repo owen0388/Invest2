@@ -555,6 +555,36 @@ export interface TechTelemetry {
   elg5: number | null;
 }
 
+export interface TopRiskSnapshot {
+  trade_date: string;
+  ts_code: string;
+  rule_version: string;
+  rule_hash: string;
+  risk_level: "NONE" | "YELLOW" | "ORANGE" | "RED";
+  risk_label: string;
+  short_label: string;
+  risk_tone: string;
+  observation_tag: string;
+  f1_bubble: boolean;
+  f2_volume_stagnation: boolean;
+  f3_industry_weakness: boolean;
+  f4_pit_fundamental_weakness: boolean;
+  triggers: string[];
+  metrics: {
+    bias120: number | null;
+    valuation_odds: number | null;
+    vol_ratio5: number | null;
+    rel_ind_20d: number | null;
+    pit_fin_bad_cnt: number;
+    pit_ann_date: string;
+    l2_name: string;
+  };
+  data_available_at: string;
+  data_quality: string;
+  position_guidance: string;
+  stats_note: string;
+}
+
 export interface EmpiricalCardData {
   trade_date: string;
   valuation_odds: number | null;
@@ -577,6 +607,7 @@ export interface EmpiricalCardData {
   local_temp?: LocalTemp | null;
   strategy_signals?: StrategySignal[];
   tech_telemetry?: TechTelemetry | null;
+  top_risk?: TopRiskSnapshot | null;
   weights: Record<string, number>;
   date_range: string[];
   sample_count: number | null;

@@ -170,6 +170,37 @@ export default defineComponent({
         </div>
       </div>
 
+      <!-- 顶部风险灯（top_risk_v1.0 · 严格盘后PIT隔离，零凌乱收编进 EmpiricalCard） -->
+      <div v-if="mode === 'stock' && empirical.top_risk"
+           class="callout"
+           :class="empirical.top_risk.risk_level === 'RED' ? 'danger' : (empirical.top_risk.risk_level === 'ORANGE' || empirical.top_risk.risk_level === 'YELLOW') ? 'warn' : ''"
+           style="margin:6px 0 10px;padding:8px 12px;display:flex;flex-direction:column;gap:4px;"
+           :style="empirical.top_risk.risk_level === 'NONE' ? 'background:#f8fafc;border-color:#e2e8f0;' : ''">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="zone-pill"
+                  :class="empirical.top_risk.risk_level === 'RED' ? 'zone-risk' : (empirical.top_risk.risk_level === 'ORANGE' || empirical.top_risk.risk_level === 'YELLOW') ? 'zone-edge' : 'zone-normal'">
+              顶部风险灯：{{ empirical.top_risk.risk_label }}
+            </span>
+            <span class="tag" style="font-size:10.5px;color:#64748b;">
+              {{ empirical.top_risk.rule_version }} · {{ empirical.top_risk.observation_tag }}
+            </span>
+          </div>
+          <span class="muted" style="font-size:11px;" :title="'规则哈希 ' + empirical.top_risk.rule_hash">
+            {{ empirical.top_risk.data_available_at }}
+          </span>
+        </div>
+        <div v-if="empirical.top_risk.triggers && empirical.top_risk.triggers.length" style="font-size:12px;font-weight:600;">
+          触发依据：{{ empirical.top_risk.triggers.join(' ； ') }}
+        </div>
+        <div style="font-size:12px;">
+          <strong>仓位参考</strong>：{{ empirical.top_risk.position_guidance }}
+        </div>
+        <div v-if="empirical.top_risk.stats_note" class="muted" style="font-size:11.5px;">
+          {{ empirical.top_risk.stats_note }}
+        </div>
+      </div>
+
       <div v-if="empirical.tech_telemetry"
            style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 8px;font-size:11.5px;">
         <span class="muted">技术/业绩遥测：</span>
