@@ -38,7 +38,7 @@ else {
 }
 
 Write-Output "=== [2/2] push to server ==="
-$syncArgs = @()
-if ($Full) { $syncArgs += "-Full" }
+$syncArgs = @{}
+if ($Full) { $syncArgs["Full"] = $true }
 & "$PSScriptRoot\sync_to_server.ps1" @syncArgs
 exit $LASTEXITCODE
