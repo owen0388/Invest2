@@ -10,9 +10,13 @@ from __future__ import annotations
 
 import json
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 
 from . import views
+
+_AUDIT_V22_PATH = Path(__file__).resolve().parents[3] / "config" / "strategy_audit_v2_2.json"
+STRATEGY_VERSION = "v2.2_anti_bubble"
 
 # ------------------------------------------------------------------ 统一实证胜率与中位数涨幅字典
 # 所有统计值均来自本地 5 年（503 万条个股样本）与 7.5 年（32 万条板块样本 / 4.5 万条产业链样本）零未来函数实证
@@ -46,12 +50,22 @@ STRATEGY_STATS: dict[str, dict[str, Any]] = {
         "group": "GOLDEN_CAP_PRO",
         "label": "★ 黄金冰点 Pro·高股息硬底",
         "tone": "left",
-        "summary": "5日64.6%(+2.4%,雷9.6%) · 20日69.4%(+6.5%) · 60日68.8%(+7.9%)",
+        "summary": "5日67.7%(雷7.7%) · 20日77.6%(+10.8%/等月58.5%) · 60日80.9%(+14.0%)",
         "horizons": [
-            {"h": "5日", "win": "64.6%", "med": "+2.40%", "crash": "9.6%"},
-            {"h": "20日", "win": "69.4%", "med": "+6.53%"},
-            {"h": "60日", "win": "68.8%", "med": "+7.94%", "p75": "+21.5%"},
-            {"h": "120日", "win": "55.3%", "med": "+3.34%"},
+            {"h": "5日", "win": "67.7%", "med": "+3.02%", "crash": "7.7%"},
+            {"h": "20日", "win": "77.6%", "med": "+10.80%"},
+            {"h": "60日", "win": "80.9%", "med": "+14.00%", "p75": "+26.0%"},
+        ],
+    },
+    "BUBBLE_CRASH_WARN": {
+        "group": "BUBBLE_CRASH_WARN",
+        "label": "⚠ 泡沫腰斩·高危博弈（已拦截黄金冰点Pro）",
+        "tone": "risk",
+        "summary": "5日踩雷18.3% · 60日胜率46.9%(-1.9%/等月41.9%) · 2026年60日仅26.7%(-13.4%)",
+        "horizons": [
+            {"h": "5日", "win": "53.2%", "med": "+0.50%", "crash": "18.3%"},
+            {"h": "20日", "win": "58.5%", "med": "+3.70%"},
+            {"h": "60日", "win": "46.9%", "med": "-1.90%"},
         ],
     },
     "PR_PRO_MA60_UP": {
@@ -423,7 +437,113 @@ T1_AUDIT_BY_GROUP: dict[str, dict[str, Any]] = {
             "BEAR_LOW_VOL": {"label": "地量低估熊市(当下)", "text": "⚠ 地量熊市20日仅 30.7% · 建议暂以低位冰点为主、右侧等放量", "fit": "warn"},
         },
     },
+    "BUBBLE_CRASH_WARN": {
+        "dedup_n": 2657,
+        "raw_n": 11000,
+        "overall": "T+1开盘净收：5日踩雷 18.3% · 60日胜率仅 46.9%(-1.9%) · 等月加权 41.9% · 2026年60日仅 26.7%(-13.4%)",
+        "equal_month_note": "等月加权（防大底月虚高）：20日 50.5% · 60日 41.9% · 2026熊市60日 26.7%(-13.4%)",
+        "by_regime": {
+            "BULL": {"label": "牛市", "text": "⚠ 高PB/多倍大牛腰斩股禁止按低估冰点抄底，仅作高危博弈观察", "fit": "warn"},
+            "RANGE": {"label": "震荡市", "text": "⚠ 泡沫破裂股60日胜率低于50%，严禁当作高胜率黄金冰点重仓", "fit": "warn"},
+            "BEAR": {"label": "熊市", "text": "⚠ 熊市杀泡沫60日胜率跌破30%、中位大亏，切忌左侧硬扛", "fit": "warn"},
+            "BEAR_LOW_VOL": {"label": "地量低估熊市(当下)", "text": "☠ 当下杀泡沫高危区（2026同类60日仅26.7%/-13.4%），已强行拦截黄金冰点Pro", "fit": "warn"},
+        },
+    },
 }
+
+
+def _hydrate_v22_audit() -> None:
+    """若本地存在 scripts/audit_gc_pro_v2_2.py 生成的审计 JSON，动态绑定真实 T+1 实盘统计（避免常量过期）。"""
+    if not _AUDIT_V22_PATH.exists():
+        return
+    try:
+        data = json.loads(_AUDIT_V22_PATH.read_text(encoding="utf-8"))
+        st_map = data.get("strategies") or {}
+    except Exception:  # noqa: BLE001
+        return
+
+    def _p(v: Any, signed: bool = False) -> str:
+        if v is None:
+            return "–"
+        f = float(v)
+        return f"{f:+.2f}%" if signed else f"{f:.1f}%"
+
+    for sc in ("GC_PRO_DIV_ELG", "GC_PRO_LOWPB_ROE", "GC_PRO_DIV", "BUBBLE_CRASH_WARN", "DIVIDEND_DIP"):
+        s = st_map.get(sc)
+        if not s or not s.get("dedup_n") or sc not in STRATEGY_STATS:
+            continue
+        hz = [
+            {"h": "5日", "win": _p(s.get("win_5")), "med": _p(s.get("med_5"), True), "crash": _p(s.get("crash_5"))},
+            {"h": "20日", "win": _p(s.get("win_20")), "med": _p(s.get("med_20"), True)},
+            {"h": "60日", "win": _p(s.get("win_60")), "med": _p(s.get("med_60"), True)},
+        ]
+        if s.get("p75_60") is not None and sc != "BUBBLE_CRASH_WARN":
+            hz[2]["p75"] = f"{float(s['p75_60']):+.1f}%"
+        if s.get("win_120") is not None and sc != "BUBBLE_CRASH_WARN":
+            hz.append({"h": "120日", "win": _p(s.get("win_120")), "med": _p(s.get("med_120"), True)})
+        STRATEGY_STATS[sc]["horizons"] = hz
+        em20 = _p(s.get("em_win_20"))
+        em60 = _p(s.get("em_win_60"))
+        y26 = f"{_p(s.get('y2026_win_60'))}({_p(s.get('y2026_med_60'), True)})"
+        STRATEGY_STATS[sc]["summary"] = (
+            f"T+1去重(N={s['dedup_n']}) · 5日{_p(s.get('win_5'))}(雷{_p(s.get('crash_5'))}) · "
+            f"20日{_p(s.get('win_20'))}({_p(s.get('med_20'), True)}/等月{em20}) · "
+            f"60日{_p(s.get('win_60'))}({_p(s.get('med_60'), True)}/等月{em60}) · 2026年60日{y26}"
+        )
+
+    # 同步刷新 T1_AUDIT_BY_GROUP（GOLDEN_CAP_PRO / BUBBLE_CRASH_WARN / DIVIDEND_DIP）
+    reg_labels = {"BULL": "牛市", "RANGE": "震荡市", "BEAR": "熊市", "BEAR_LOW_VOL": "地量低估熊市(当下)"}
+    for grp_key in ("GOLDEN_CAP_PRO", "BUBBLE_CRASH_WARN", "DIVIDEND_DIP"):
+        s = st_map.get(grp_key)
+        if not s or not s.get("dedup_n"):
+            continue
+        em20 = _p(s.get("em_win_20"))
+        em60 = _p(s.get("em_win_60"))
+        y26_w = _p(s.get("y2026_win_60"))
+        y26_m = _p(s.get("y2026_med_60"), True)
+        y26_n = int(s.get("y2026_n_60") or 0)
+        exc20 = _p(s.get("exc_20"), True)
+        exc60 = _p(s.get("exc_60"), True)
+        overall = (
+            f"T+1开盘净收：5日{_p(s.get('win_5'))}(雷{_p(s.get('crash_5'))}) · "
+            f"20日{_p(s.get('win_20'))}({_p(s.get('med_20'), True)}/超额{exc20}) · "
+            f"60日{_p(s.get('win_60'))}({_p(s.get('med_60'), True)}/超额{exc60})"
+        )
+        em_note = (
+            f"防聚集反验（等月加权）：20日 {em20} · 60日 {em60} ｜ "
+            f"2026熊市实测(N={y26_n})：60日 {y26_w}（中位 {y26_m}）"
+        )
+        by_reg_out: dict[str, dict[str, str]] = {}
+        for rk, rlbl in reg_labels.items():
+            rs = (s.get("by_regime") or {}).get(rk) or {}
+            rn = int(rs.get("n") or 0)
+            if grp_key == "BUBBLE_CRASH_WARN":
+                fit = "warn"
+                txt = (
+                    f"☠ 泡沫腰斩高危区(N={rn})：5日雷{_p(rs.get('crash_5'))} · "
+                    f"60日{_p(rs.get('win_60'))}({_p(rs.get('med_60'), True)})，已拦截黄金冰点Pro"
+                    if rn >= 10 else "☠ 泡沫腰斩高危区，已拦截黄金冰点Pro"
+                )
+            else:
+                w60 = float(rs.get("win_60") or 50.0)
+                fit = "best" if w60 >= 65.0 else "good" if w60 >= 53.0 else "caution" if w60 >= 45.0 else "warn"
+                txt = (
+                    f"N={rn} · 5日雷{_p(rs.get('crash_5'))} · 20日{_p(rs.get('win_20'))}({_p(rs.get('med_20'), True)}) · "
+                    f"60日{_p(rs.get('win_60'))}({_p(rs.get('med_60'), True)}/超额{_p(rs.get('exc_60'), True)})"
+                    if rn >= 10 else f"样本偏少(N={rn})，以全周期等月胜率 {em60} 为主参考"
+                )
+            by_reg_out[rk] = {"label": rlbl, "text": txt, "fit": fit}
+        T1_AUDIT_BY_GROUP[grp_key] = {
+            "dedup_n": int(s["dedup_n"]),
+            "raw_n": int(s["raw_n"]),
+            "strategy_version": str(data.get("strategy_version") or STRATEGY_VERSION),
+            "overall": overall,
+            "equal_month_note": em_note,
+            "by_regime": by_reg_out,
+        }
+
+
+_hydrate_v22_audit()
 
 
 def _resolve_regime_bucket(market_regime: dict[str, Any] | None) -> str:
@@ -455,8 +575,10 @@ def _make_signal(
         t1_audit = {
             "dedup_n": audit_src["dedup_n"],
             "raw_n": audit_src["raw_n"],
-            "cost_note": "T+1开盘买 · 买0.106%+卖0.156% · 20日去重",
+            "strategy_version": audit_src.get("strategy_version", STRATEGY_VERSION),
+            "cost_note": "T+1开盘买(剔涨停) · 买0.106%+卖0.156% · 20日去重",
             "overall": audit_src["overall"],
+            "equal_month_note": audit_src.get("equal_month_note", ""),
             "regime_key": rb,
             "regime_label": reg_info["label"] if reg_info else rb,
             "regime_text": reg_info["text"] if reg_info else "",
@@ -601,13 +723,12 @@ def evaluate_stock_strategies(
         st_join = ""
         st_cols = ", NULL AS name, NULL AS circ_mv, NULL AS amt20, '' AS risk_tags, NULL AS sr_roe, NULL AS sr_np_yoy, NULL AS sr_pe, NULL AS sr_dv, NULL AS board_rhythm"
 
-    # 动态检测 emp_tbl 是否含逐日 PIT 扩展列（dv_pit / elg5_pit / mf5_pit / pe_pit / pb_pct_pit / roe_pit / debt_pit）
+    # 动态检测 emp_tbl 是否含逐日 PIT 扩展列（含 v2.2 三重防泡沫列 pb_pit / pb_cs_pit / runup2y_pit）
     emp_cols_avail = set(views.query(f"SELECT * FROM {emp_tbl} LIMIT 0").columns)
-    pit_sel_parts = []
-    for c in ("dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pct_pit", "roe_pit", "debt_pit"):
-        pit_sel_parts.append(c if c in emp_cols_avail else f"NULL AS {c}")
+    pit_fields = ("dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pit", "pb_cs_pit", "pb_pct_pit", "runup2y_pit", "roe_pit", "debt_pit")
+    pit_sel_parts = [c if c in emp_cols_avail else f"NULL AS {c}" for c in pit_fields]
     pit_e_cols = ", " + ", ".join(pit_sel_parts)
-    pit_out_cols = ", " + ", ".join(f"e.{c}" for c in ("dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pct_pit", "roe_pit", "debt_pit"))
+    pit_out_cols = ", " + ", ".join(f"e.{c}" for c in pit_fields)
 
     sql = f"""
     WITH e AS (
@@ -711,7 +832,10 @@ def evaluate_stock_strategies(
         elg5 = float(r["elg5_pit"]) if r.get("elg5_pit") is not None else None
         mf5 = float(r["mf5_pit"]) if r.get("mf5_pit") is not None else None
         pe = float(r["pe_pit"]) if r.get("pe_pit") is not None else None
+        pb_val = float(r["pb_pit"]) if r.get("pb_pit") is not None else None
+        pb_cs = float(r["pb_cs_pit"]) if r.get("pb_cs_pit") is not None else None
         pb_pct = float(r["pb_pct_pit"]) if r.get("pb_pct_pit") is not None else None
+        runup2y = float(r["runup2y_pit"]) if r.get("runup2y_pit") is not None else None
         roe = float(r["roe_pit"]) if r.get("roe_pit") is not None else None
         debt_ratio = float(r["debt_pit"]) if r.get("debt_pit") is not None else None
 
@@ -770,6 +894,10 @@ def evaluate_stock_strategies(
             "vol_ratio": round(vol_ratio, 2) if vol_ratio is not None else None,
             "ma60_up": ma60_up,
             "dv_ttm": round(dv, 2) if dv is not None else None,
+            "pb": round(pb_val, 2) if pb_val is not None else None,
+            "pb_cs_pct": round(pb_cs, 4) if pb_cs is not None else None,
+            "pb_pct_3y": round(pb_pct, 4) if pb_pct is not None else None,
+            "runup_2y": round(runup2y, 2) if runup2y is not None else None,
             "roe": round(roe, 1) if roe is not None else None,
             "q_dedt_yi": round(q_dedt / 1e8, 2) if q_dedt is not None else None,
             "q_dedt_qoq": round(q_dedt_qoq, 1) if q_dedt_qoq is not None else None,
@@ -788,29 +916,72 @@ def evaluate_stock_strategies(
 
         sigs: list[dict[str, Any]] = []
 
-        # 1) 黄金冰点 Pro（实时与回放走完全统一的 PIT 特征路径）
-        if rc == "GOLDEN_CAPITULATION":
+        # v2.2 三重防泡沫硬闸门（绝对PB + 全A横截面分位 + 自身3年PB分位 + 近2年最大涨幅倍数）
+        has_ab_cols = "pb_pit" in emp_cols_avail and "pb_cs_pit" in emp_cols_avail and "runup2y_pit" in emp_cols_avail
+        if has_ab_cols:
+            anti_bubble_ok = (
+                pb_val is not None and pb_val <= 5.0
+                and pb_cs is not None and pb_cs <= 0.75
+                and pb_pct is not None and pb_pct <= 0.40
+                and runup2y is not None and runup2y < 4.5
+            )
+            is_bubble_crash = (
+                (pb_val is not None and pb_val > 6.0)
+                or (pb_cs is not None and pb_cs > 0.85)
+                or (runup2y is not None and runup2y >= 5.0)
+            )
+        else:
+            anti_bubble_ok = True
+            is_bubble_crash = False
+
+        gc_not_overheat = (
+            gate != "VETO"
+            and (ret5 is None or ret5 < 0.10)
+            and (bias20 is None or bias20 < 0.08)
+        )
+
+        # 1) 黄金冰点 Pro（v2.2 三重防泡沫硬闸门 + 实时与回放 100% 统一 PIT 路径）
+        if rc == "GOLDEN_CAPITULATION" and anti_bubble_ok and gc_not_overheat:
+            ab_txt = (
+                f"（PB {pb_val:.2f} / 全A {pb_cs*100:.0f}%分位 / 自身3年 {pb_pct*100:.0f}% / 近2年 {runup2y:.1f}倍，通过三重防泡沫锁）"
+                if (pb_val is not None and pb_cs is not None and pb_pct is not None and runup2y is not None)
+                else ""
+            )
             if dv is not None and dv >= 2.5 and elg5 is not None and elg5 > 0:
                 sigs.append(_make_signal(
                     "GC_PRO_DIV_ELG",
-                    f"黄金冰点 + 股息率 {dv:.2f}% ≥ 2.5% + 近5日超大单净流入 +{elg5:.0f}万，安全垫与机构托底共振",
+                    f"黄金冰点 + 股息率 {dv:.2f}% ≥ 2.5% + 近5日超大单净流入 +{elg5:.0f}万{ab_txt}",
                     market_regime=market_regime, ret5=ret5,
                 ))
             elif low_pb_mkt and roe is not None and roe >= 8.0:
                 sigs.append(_make_signal(
                     "GC_PRO_LOWPB_ROE",
-                    f"黄金冰点 + 全A PB分位 {float(pb_mkt)*100:.1f}% ≤ 35% + ROE {roe:.1f}% ≥ 8%，大周期低估质优共振",
+                    f"黄金冰点 + 全A PB分位 {float(pb_mkt)*100:.1f}% ≤ 35% + ROE {roe:.1f}% ≥ 8%{ab_txt}",
                     market_regime=market_regime, ret5=ret5,
                 ))
             elif dv is not None and dv >= 2.5:
                 sigs.append(_make_signal(
                     "GC_PRO_DIV",
-                    f"黄金冰点 + 股息率 {dv:.2f}% ≥ 2.5%，现金分红构筑下跌硬底，5日踩雷率腰斩至 9.6%",
+                    f"黄金冰点 + 股息率 {dv:.2f}% ≥ 2.5%{ab_txt}",
                     market_regime=market_regime, ret5=ret5,
                 ))
+        elif rc in ("GOLDEN_CAPITULATION", "CAPITULATION") and is_bubble_crash:
+            parts_b: list[str] = []
+            if pb_val is not None:
+                parts_b.append(f"PB={pb_val:.2f}")
+            if pb_cs is not None:
+                parts_b.append(f"全A横截面 {pb_cs*100:.0f}%分位")
+            if runup2y is not None:
+                parts_b.append(f"近2年最高/最低={runup2y:.1f}倍")
+            sigs.append(_make_signal(
+                "BUBBLE_CRASH_WARN",
+                f"{'、'.join(parts_b)}，属于高位多倍泡沫破裂股，已强行拦截黄金冰点Pro（切勿按低估安全垫抄底）",
+                market_regime=market_regime,
+            ))
 
-        # 2) 优选右侧 & 优选右侧 Pro
-        if rc == "RIGHT_SWEET" and gate in ("PASS", "CAUTION"):
+        # 2) 优选右侧 & 优选右侧 Pro（叠加防近2年超级泡沫过滤 runup2y < 4.5）
+        not_super_bubble = (runup2y is None or runup2y < 4.5)
+        if rc == "RIGHT_SWEET" and gate in ("PASS", "CAUTION") and not_super_bubble:
             pullback_shrink = (
                 bias20 is not None and 0.0 <= bias20 <= 0.03
                 and vol_ratio is not None and vol_ratio <= 0.85
@@ -865,6 +1036,7 @@ def evaluate_stock_strategies(
             and pb_pct is not None and pb_pct <= 0.30
             and ret20 is not None and ret20 <= -0.03
             and (mf5 is None or mf5 > 0)
+            and not_super_bubble
         ):
             mf_txt = f"近5日主力净流入 +{mf5:.0f}万" if mf5 is not None else "筹码稳定"
             sigs.append(_make_signal(

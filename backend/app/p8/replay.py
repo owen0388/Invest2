@@ -651,6 +651,15 @@ def build_action_brief(anchor: str, is_replay: bool, market_regime: dict[str, An
             date_clause = "trade_date = ?" if is_replay else f"trade_date = (SELECT max(trade_date) FROM {emp_tbl})"
             b_date_clause = "trade_date = ?" if is_replay else f"trade_date = (SELECT max(trade_date) FROM {b_tbl})"
             params_q: list[Any] = [anchor, anchor] if is_replay else []
+            emp_cols = set(views.query(f"SELECT * FROM {emp_tbl} LIMIT 0").columns)
+            anti_bub_sql = (
+                "AND pb_pit IS NOT NULL AND pb_pit <= 5.0 "
+                "AND pb_cs_pit IS NOT NULL AND pb_cs_pit <= 0.75 "
+                "AND pb_pct_pit IS NOT NULL AND pb_pct_pit <= 0.40 "
+                "AND runup2y_pit IS NOT NULL AND runup2y_pit < 4.5"
+                if {"pb_pit", "pb_cs_pit", "pb_pct_pit", "runup2y_pit"}.issubset(emp_cols)
+                else ""
+            )
             sdf = views.query(
                 f"""
                 WITH st AS (
@@ -664,6 +673,7 @@ def build_action_brief(anchor: str, is_replay: bool, market_regime: dict[str, An
                     SELECT ts_code, composite_score, quintile, risk_gate
                     FROM {emp_tbl}
                     WHERE {date_clause} AND rhythm_code = 'GOLDEN_CAPITULATION' AND risk_gate IN ('PASS', 'CAUTION')
+                      {anti_bub_sql}
                 ),
                 b AS (
                     SELECT board_id, rhythm_code AS board_rhythm

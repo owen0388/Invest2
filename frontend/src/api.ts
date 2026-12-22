@@ -491,8 +491,10 @@ export interface StrategyHorizon {
 export interface StrategyT1Audit {
   dedup_n: number;
   raw_n: number;
+  strategy_version?: string;
   cost_note: string;
   overall: string;
+  equal_month_note?: string;
   regime_key: string;
   regime_label: string;
   regime_text: string;
@@ -545,6 +547,10 @@ export interface TechTelemetry {
   vol_ratio: number | null;
   ma60_up: boolean;
   dv_ttm: number | null;
+  pb?: number | null;
+  pb_cs_pct?: number | null;
+  pb_pct_3y?: number | null;
+  runup_2y?: number | null;
   roe: number | null;
   q_dedt_yi?: number | null;
   q_dedt_qoq?: number | null;

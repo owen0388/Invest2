@@ -242,10 +242,19 @@ def _collect_day_triggers(anchor: str) -> list[dict[str, Any]]:
     # 1. 个股策略（黄金冰点 / 黄金冰点 Pro / 高股息低估买阴）
     sigs_map, tel_map = strategies.evaluate_stock_strategies(anchor, is_replay=False, market_regime=mr_row)
     if views.table_exists("v_empirical_stock"):
+        ecols = set(views.query("SELECT * FROM v_empirical_stock LIMIT 0").columns)
+        ab_clause = (
+            "AND pb_pit IS NOT NULL AND pb_pit <= 5.0 "
+            "AND pb_cs_pit IS NOT NULL AND pb_cs_pit <= 0.75 "
+            "AND pb_pct_pit IS NOT NULL AND pb_pct_pit <= 0.40 "
+            "AND runup2y_pit IS NOT NULL AND runup2y_pit < 4.5"
+            if {"pb_pit", "pb_cs_pit", "pb_pct_pit", "runup2y_pit"}.issubset(ecols)
+            else ""
+        )
         gdf = views.query(
             "SELECT ts_code, name, valuation_odds FROM v_empirical_stock "
             "WHERE trade_date = (SELECT max(trade_date) FROM v_empirical_stock) "
-            "AND rhythm_code = 'GOLDEN_CAPITULATION'"
+            f"AND rhythm_code = 'GOLDEN_CAPITULATION' AND risk_gate IN ('PASS', 'CAUTION') {ab_clause}"
         )
         for r in views.records(gdf):
             tc = str(r["ts_code"])

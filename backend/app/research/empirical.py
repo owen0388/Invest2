@@ -177,18 +177,18 @@ def _assign_stock_rhythm(
     bias60 = close / ma60.replace(0, np.nan) - 1.0
     prof = pe_ttm > 0
 
-    is_cap = (bias60 <= -0.18) & (dd60 <= -0.28) & prof
-    is_gold = is_cap & (mf_ok.fillna(False) if mf_ok is not None else False)
-    is_left = (pb_pct <= 0.30) & (turn_pct <= 0.35) & (close > ma5) & (close < ma60) & (ret5 >= 0.0) & (ret5 < 0.07) & prof
     is_overheat = (ret5 >= 0.10) | (bias20 >= 0.08)
+    is_cap = (bias60 <= -0.18) & (dd60 <= -0.28) & prof & (~is_overheat.fillna(False))
+    is_gold = is_cap & (risk_gate != "VETO") & (mf_ok.fillna(False) if mf_ok is not None else False)
+    is_left = (pb_pct <= 0.30) & (turn_pct <= 0.35) & (close > ma5) & (close < ma60) & (ret5 >= 0.0) & (ret5 < 0.07) & prof
     is_right = (close > ma20) & (bias20 <= 0.05) & (ret5 < 0.08) & (turn_pct.fillna(0.5) < 0.80) & (risk_gate != "VETO")
     is_bear = (close < ma20) & (close < ma60)
 
     return pd.Series(
         np.select(
-            [is_gold.fillna(False), is_cap.fillna(False), is_left.fillna(False),
-             is_overheat.fillna(False), is_right.fillna(False), is_bear.fillna(False)],
-            ["GOLDEN_CAPITULATION", "CAPITULATION", "LEFT_TRIAL", "SHORT_OVERHEAT", "RIGHT_SWEET", "BEAR_WEAK"],
+            [is_overheat.fillna(False), is_gold.fillna(False), is_cap.fillna(False),
+             is_left.fillna(False), is_right.fillna(False), is_bear.fillna(False)],
+            ["SHORT_OVERHEAT", "GOLDEN_CAPITULATION", "CAPITULATION", "LEFT_TRIAL", "RIGHT_SWEET", "BEAR_WEAK"],
             default="NEUTRAL",
         ),
         index=close.index,
@@ -570,7 +570,9 @@ def build_board_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
             "elg5_pit": None if pd.isna(r.get("elg5")) else round(float(r["elg5"]), 1),
             "mf5_pit": None if pd.isna(r.get("mf5")) else round(float(r["mf5"]), 1),
             "pe_pit": None if pd.isna(r.get("pe_ttm")) else round(float(r["pe_ttm"]), 2),
+            "pb_pit": None if pd.isna(r.get("pb_pos")) else round(float(r["pb_pos"]), 3),
             "pb_pct_pit": None if pd.isna(r.get("pb_pct_3y")) else round(float(r["pb_pct_3y"]), 4),
+            "runup2y_pit": None if pd.isna(r.get("runup_2y")) else round(float(r["runup_2y"]), 3),
             "roe_pit": None if pd.isna(r.get("roe_yearly")) else round(float(r["roe_yearly"]), 2),
             "debt_pit": None if pd.isna(r.get("debt_to_assets")) else round(float(r["debt_to_assets"]), 2),
             **odds,
@@ -687,6 +689,9 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
     df["dd60"] = df["close_bwd"] / df["peak60"] - 1.0
     df["peak120"] = grp["close_bwd"].transform(lambda s: s.rolling(120, min_periods=20).max())
     df["dd120"] = df["close_bwd"] / df["peak120"] - 1.0
+    df["max500"] = grp["close_bwd"].transform(lambda s: s.rolling(500, min_periods=120).max())
+    df["min500"] = grp["close_bwd"].transform(lambda s: s.rolling(500, min_periods=120).min())
+    df["runup_2y"] = df["max500"] / df["min500"].replace(0, np.nan)
     df["bias20"] = df["close_bwd"] / df["ma20"].replace(0, np.nan) - 1.0
     df["mf5"] = grp["net_mf_amount"].transform(lambda s: s.rolling(5, min_periods=3).sum())
     df["main5"] = grp["main_net"].transform(lambda s: s.rolling(5, min_periods=3).sum())
@@ -930,7 +935,9 @@ def build_stock_empirical(day: str | None = None) -> tuple[pd.DataFrame, dict[st
             "elg5_pit": None if pd.isna(r.get("elg5")) else round(float(r["elg5"]), 1),
             "mf5_pit": None if pd.isna(r.get("mf5")) else round(float(r["mf5"]), 1),
             "pe_pit": None if pd.isna(r.get("pe_ttm")) else round(float(r["pe_ttm"]), 2),
+            "pb_pit": None if pd.isna(r.get("pb_pos")) else round(float(r["pb_pos"]), 3),
             "pb_pct_pit": None if pd.isna(r.get("pb_pct_3y")) else round(float(r["pb_pct_3y"]), 4),
+            "runup2y_pit": None if pd.isna(r.get("runup_2y")) else round(float(r["runup_2y"]), 3),
             "roe_pit": None if pd.isna(r.get("roe_yearly")) else round(float(r["roe_yearly"]), 2),
             "debt_pit": None if pd.isna(r.get("debt_to_assets")) else round(float(r["debt_to_assets"]), 2),
             **odds,
@@ -1165,7 +1172,9 @@ def build_chain_empirical(
             "elg5_pit": None if pd.isna(r.get("elg5")) else round(float(r["elg5"]), 1),
             "mf5_pit": None if pd.isna(r.get("mf5")) else round(float(r["mf5"]), 1),
             "pe_pit": None if pd.isna(r.get("pe_ttm")) else round(float(r["pe_ttm"]), 2),
+            "pb_pit": None if pd.isna(r.get("pb_pos")) else round(float(r["pb_pos"]), 3),
             "pb_pct_pit": None if pd.isna(r.get("pb_pct_3y")) else round(float(r["pb_pct_3y"]), 4),
+            "runup2y_pit": None if pd.isna(r.get("runup_2y")) else round(float(r["runup_2y"]), 3),
             "roe_pit": None if pd.isna(r.get("roe_yearly")) else round(float(r["roe_yearly"]), 2),
             "debt_pit": None if pd.isna(r.get("debt_to_assets")) else round(float(r["debt_to_assets"]), 2),
             **odds,
@@ -1231,11 +1240,11 @@ def _score_extra_market_stocks(
         return pd.DataFrame(), pd.DataFrame()
     code_set = set(all_codes)
 
-    # 读取日线与 basic（增量模式从 min_write_year-2 起读，确保 250 日滚动分位零误差预热）
+    # 读取日线与 basic（增量模式从 min_write_year-3 起读，确保 720 日 PB 分位与 500 日 2 年涨幅倍数零误差预热）
     if min_write_year is not None:
-        start_2y = f"{max(2019, min_write_year - 2)}-01-01"
+        start_2y = f"{max(2019, min_write_year - 3)}-01-01"
     else:
-        start_2y = f"{max(2019, int(anchor[:4]) - 6)}-01-01"
+        start_2y = f"{max(2019, int(anchor[:4]) - 7)}-01-01"
     bwd = read_dataset("stock_daily_bwd", "normalized", start=start_2y, end=anchor, date_col="trade_date")
     basic = read_dataset("stock_daily_basic", "normalized", start=start_2y, end=anchor, date_col="trade_date")
     if bwd.empty or basic.empty:
@@ -1285,6 +1294,9 @@ def _score_extra_market_stocks(
     df["ret20"] = g["close_bwd"].transform(lambda s: s / s.shift(20) - 1.0)
     df["peak60"] = g["close_bwd"].transform(lambda s: s.rolling(60, min_periods=20).max())
     df["dd60"] = df["close_bwd"] / df["peak60"] - 1.0
+    df["max500"] = g["close_bwd"].transform(lambda s: s.rolling(500, min_periods=120).max())
+    df["min500"] = g["close_bwd"].transform(lambda s: s.rolling(500, min_periods=120).min())
+    df["runup_2y"] = df["max500"] / df["min500"].replace(0, np.nan)
     df["bias20"] = df["close_bwd"] / df["ma20"].replace(0, np.nan) - 1.0
     df["vol20"] = g["ret1"].transform(lambda s: s.rolling(20, min_periods=10).std())
     df["turn20"] = g["turn"].transform(lambda s: s.rolling(20, min_periods=10).mean())
@@ -1292,10 +1304,10 @@ def _score_extra_market_stocks(
     df["elg5"] = g["elg_net"].transform(lambda s: s.rolling(5, min_periods=3).sum())
     df["bp"] = np.where(df["pb"] > 0, 1.0 / df["pb"], np.nan)
     df["ep"] = np.where(df["pe_ttm"] > 0, 1.0 / df["pe_ttm"], np.nan)
-    # 用近 250 日滚动自身分位（速度极快，适合全市场 5,400 只）
+    # 统一 3 年（720 交易日）滚动自身分位，与核心股口径 100% 一致
     df["pb_pos"] = df["pb"].where(df["pb"] > 0)
-    df["pb_pct_3y"] = df.groupby("ts_code", observed=True)["pb_pos"].transform(lambda s: s.rolling(250, min_periods=30).rank(pct=True))
-    df["turn_pct_3y"] = df.groupby("ts_code", observed=True)["turn"].transform(lambda s: s.rolling(250, min_periods=30).rank(pct=True))
+    df["pb_pct_3y"] = df.groupby("ts_code", observed=True)["pb_pos"].transform(lambda s: s.rolling(720, min_periods=60).rank(pct=True))
+    df["turn_pct_3y"] = df.groupby("ts_code", observed=True)["turn"].transform(lambda s: s.rolling(720, min_periods=60).rank(pct=True))
 
     # 裁剪输出日期窗口：增量模式仅保留 min_write_year 起；全量模式保留近 hist_days 个交易日
     if min_write_year is not None:
@@ -1412,19 +1424,21 @@ def _score_extra_market_stocks(
     df["elg5_pit"] = df["elg5"]
     df["mf5_pit"] = df["mf5"]
     df["pe_pit"] = df["pe_ttm"]
+    df["pb_pit"] = df["pb_pos"]
     df["pb_pct_pit"] = df["pb_pct_3y"]
+    df["runup2y_pit"] = df["runup_2y"]
     df["roe_pit"] = df["roe_yearly"]
     df["debt_pit"] = df["debt_to_assets"]
     hist_cols = [
         "trade_date", "ts_code", "valuation_odds", "fundamental_accel",
         "trend_structure", "chain_resonance", "composite_score",
         "quintile", "risk_gate", "risk_flag_count", "risk_mask", "rhythm_code",
-        "dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pct_pit", "roe_pit", "debt_pit",
+        "dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pit", "pb_pct_pit", "runup2y_pit", "roe_pit", "debt_pit",
     ]
     hist_df = df[hist_cols].copy()
     for c in ("valuation_odds", "fundamental_accel", "trend_structure", "chain_resonance", "composite_score"):
         hist_df[c] = hist_df[c].round(1).astype("float32")
-    for c in ("dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pct_pit", "roe_pit", "debt_pit"):
+    for c in ("dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pit", "pb_pct_pit", "runup2y_pit", "roe_pit", "debt_pit"):
         hist_df[c] = hist_df[c].astype("float32")
     hist_df["quintile"] = hist_df["quintile"].astype("int8")
     hist_df["risk_flag_count"] = hist_df["risk_flag_count"].astype("int8")
@@ -1501,7 +1515,9 @@ def _score_extra_market_stocks(
             "elg5_pit": None if pd.isna(r.get("elg5")) else round(float(r["elg5"]), 1),
             "mf5_pit": None if pd.isna(r.get("mf5")) else round(float(r["mf5"]), 1),
             "pe_pit": None if pd.isna(r.get("pe_ttm")) else round(float(r["pe_ttm"]), 2),
+            "pb_pit": None if pd.isna(r.get("pb_pos")) else round(float(r["pb_pos"]), 3),
             "pb_pct_pit": None if pd.isna(r.get("pb_pct_3y")) else round(float(r["pb_pct_3y"]), 4),
+            "runup2y_pit": None if pd.isna(r.get("runup_2y")) else round(float(r["runup_2y"]), 3),
             "roe_pit": None if pd.isna(r.get("roe_yearly")) else round(float(r["roe_yearly"]), 2),
             "debt_pit": None if pd.isna(r.get("debt_to_assets")) else round(float(r["debt_to_assets"]), 2),
             **odds,
@@ -1537,14 +1553,16 @@ def build_empirical_snapshots(
         stock_panel["elg5_pit"] = stock_panel["elg5"]
         stock_panel["mf5_pit"] = stock_panel["mf5"]
         stock_panel["pe_pit"] = stock_panel["pe_ttm"]
+        stock_panel["pb_pit"] = stock_panel["pb_pos"]
         stock_panel["pb_pct_pit"] = stock_panel["pb_pct_3y"]
+        stock_panel["runup2y_pit"] = stock_panel["runup_2y"]
         stock_panel["roe_pit"] = stock_panel["roe_yearly"]
         stock_panel["debt_pit"] = stock_panel["debt_to_assets"]
         sh_cols = [
             "trade_date", "ts_code", "valuation_odds", "fundamental_accel",
             "trend_structure", "chain_resonance", "composite_score",
             "quintile", "risk_gate", "risk_flag_count", "risk_mask", "rhythm_code",
-            "dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pct_pit", "roe_pit", "debt_pit",
+            "dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pit", "pb_pct_pit", "runup2y_pit", "roe_pit", "debt_pit",
         ]
         if min_write_year is not None:
             core_hist = stock_panel[stock_panel["trade_date"] >= f"{min_write_year}-01-01"][sh_cols].copy()
@@ -1553,7 +1571,7 @@ def build_empirical_snapshots(
             core_hist = stock_panel[stock_panel["trade_date"].isin(keep_d)][sh_cols].copy()
         for c in ("valuation_odds", "fundamental_accel", "trend_structure", "chain_resonance", "composite_score"):
             core_hist[c] = core_hist[c].round(1).astype("float32")
-        for c in ("dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pct_pit", "roe_pit", "debt_pit"):
+        for c in ("dv_pit", "elg5_pit", "mf5_pit", "pe_pit", "pb_pit", "pb_pct_pit", "runup2y_pit", "roe_pit", "debt_pit"):
             core_hist[c] = core_hist[c].astype("float32")
         core_hist["quintile"] = core_hist["quintile"].astype("int8")
         core_hist["risk_flag_count"] = core_hist["risk_flag_count"].astype("int8")
@@ -1578,6 +1596,13 @@ def build_empirical_snapshots(
             stock_hist_frames.append(extra_hist)
 
     stock_hist = pd.concat(stock_hist_frames, ignore_index=True) if stock_hist_frames else pd.DataFrame()
+    # 全市场合并后计算真正的全 A 逐日横截面 PB 分位（0=全A最便宜，1=全A最贵），实时快照与历史序列 100% 同口径
+    if not stock_hist.empty and "pb_pit" in stock_hist.columns:
+        stock_hist["pb_cs_pit"] = (
+            stock_hist.groupby("trade_date")["pb_pit"].rank(pct=True).astype("float32")
+        )
+    if not stock_df.empty and "pb_pit" in stock_df.columns:
+        stock_df["pb_cs_pit"] = stock_df["pb_pit"].rank(pct=True).round(4)
 
     fetched_at = now_utc_iso()
 
